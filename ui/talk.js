@@ -1,7 +1,7 @@
 'use strict';
 /* Two panes. Chat: conversations and their plans; a switch by the prompt says whether the next message plans or codes.
    Inquiries: a forum of questions with branching replies. They run side by side. */
-const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, picks: {}, offline: !!window.MAP_DATA, sample: false };
+const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, picks: {}, stick: true, offline: !!window.MAP_DATA, sample: false };
 const api = async (what, body = {}) => { const r = await fetch('api/do/' + what + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw Error(await r.text()); return r.json(); };
 const agentOptions = () => store.get('agent', {});
 const chatNow = () => T.chats.find((c) => c.id === T.chat) || null;
@@ -104,28 +104,34 @@ const refsBox = (at) => T.refs[at].length ? `<div class="chips">${T.refs[at].map
 const composer = (key, hint, button, extra, refs) => `<form class="write" data-form="${key}">${refs}<div class="line"><textarea rows="1" data-keep="${key}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea></div><div class="r">${extra || `<span class="dim">${w('writeHint')}</span>`}<button class="main">${button}</button></div></form>`;
 /* What the next message does. It sits by the prompt because that's all it changes. */
 const modeSwitch = () => `<div class="seg" role="group" aria-label="${w('modeWhat')}">${['plan', 'code'].map((m) => `<button type="button" data-mode="${m}" aria-pressed="${S.mode === m}" title="${esc(w('mode_' + m + '_why'))}${keyText('mode_' + m) ? ` (${keyText('mode_' + m)})` : ''}">${w('mode_' + m)}</button>`).join('')}</div>`;
+/* The chat stays at its newest line, also when the panel or the text box changes size. Scrolling up lets go; scrolling back down holds on again. */
+function keepDown(sc) {
+  let was = { h: 0, c: 0, t: 0 }; const see = () => { was = { h: sc.scrollHeight, c: sc.clientHeight, t: sc.scrollTop }; };
+  sc.addEventListener('scroll', () => { const same = sc.scrollHeight === was.h && sc.clientHeight === was.c; if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 30) T.stick = true; else if (same && sc.scrollTop < was.t) T.stick = false; see(); }, { passive: true });
+  const o = new ResizeObserver(() => { if (T.stick && chatNow()) sc.scrollTop = sc.scrollHeight; see(); }); for (const x of [sc, ...sc.children]) o.observe(x);
+}
 function drawChat() {
   const el = bodyOf('chat'); if (!el || el.closest('.pane').hidden) return;
-  if (!el.firstChild) el.innerHTML = '<div class="t1"></div><div class="scroll" tabindex="-1"><div class="t2"></div><div class="t3"></div></div><div class="t4"></div>';
-  const [a, sc, d] = el.children, [b, c3] = sc.children, c = chatNow(), low = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60, run = running();
+  if (!el.firstChild) el.innerHTML = '<div class="t1"></div><div class="scroll" tabindex="-1"><div class="t2"></div><div class="t3"></div></div><div class="t4"></div>', keepDown(el.children[1]);
+  const [a, sc, d] = el.children, [b, c3] = sc.children, c = chatNow(), run = running();
   const opt = (x) => `<option value="${x.id}"${x.id === T.chat ? ' selected' : ''}>${x.plan ? `${x.plan.steps.filter((s) => s.done).length}/${x.plan.steps.length}  ` : ''}${esc(planName(x))}</option>`, plans = T.chats.filter(isPlan), loose = T.chats.filter((x) => !isPlan(x));
   put(a, c ? `<div class="r bar2"><button data-allchats>&lt; ${w('allChats')}</button><select id="workon" data-chats aria-label="${w('chats')}">${plans.length ? `<optgroup label="${w('plans')}">${plans.map(opt).join('')}</optgroup>` : ''}${loose.length ? `<optgroup label="${w('withoutPlan')}">${loose.map(opt).join('')}</optgroup>` : ''}</select><button data-newchat>+ ${w('newChat')}</button></div>${c.plan ? strip(c) : ''}` : '');
   a.hidden = !c;
   if (!(b.contains(document.activeElement) && document.activeElement.matches('input'))) put(b, planCard(c));
   put(c3, c ? c.turns.map((t, i) => turnHtml(c, t, i === c.turns.length - 1)).join('') : chatList());
   const work = run || T.chats.some((x) => x.building), plan = S.mode === 'plan'; put(d, composer('chat', w(plan ? (c?.plan ? 'hint_change' : 'hint_plan') : 'hint_code'), work ? w('waiting') : w(plan ? (c?.plan ? 'sendChange' : 'sendPlan') : 'sendCode'), modeSwitch(), refsBox('chat'))); d.querySelector('.main').disabled = !!work;
-  if (low) sc.scrollTop = sc.scrollHeight;
+  if (c && T.stick) sc.scrollTop = sc.scrollHeight; else if (!c && sc.dataset.of) sc.scrollTop = 0; sc.dataset.of = c?.id || '';
 }
 async function sendChat(text, more = {}) {
   text = text.trim(); if (!text || !mayRun()) return false; if (running()) { say(w('busy')); return false; }
   const refs = more.refs || T.refs.chat, r = await api('say', { ...(T.issue && text.startsWith(`#${T.issue.n} `) ? { issue: T.issue } : {}), chat: T.chat, mode: S.mode, text, refs, options: agentOptions(), ...more }).catch((e) => { say(e.message, 5000); return { failed: true }; });
-  if (r.failed || r.busy || r.empty) return false; if (!more.refs) { T.refs.chat = []; T.issue = null; } if (r.chat) pickChat(r.chat); T.follow = true; drawTalk(); return true;
+  if (r.failed || r.busy || r.empty) return false; if (!more.refs) { T.refs.chat = []; T.issue = null; } if (r.chat) pickChat(r.chat); T.stick = true; drawTalk(); return true;
 }
 let talkOf = '';
 const pickChat = (id) => { T.chat = id; store.set('chat:' + talkOf, id); };
 function setMode(m, focus = true) { S.mode = m; keepPanes(); if (!Tiles.has(S.tree, 'chat')) showPane('chat'); drawTalk(); if (focus) focusPrompt('chat'); }
 const savePlan = (c) => { if (!T.offline) api('plan', { chat: c.id, plan: c.plan }).catch(() => {}); drawTalk(); };
-async function buildPlan() { const c = chatNow(), to = untilStep(c.plan); if (to < 0 || !mayRun()) return; S.mode = 'code'; keepPanes(); T.follow = true; drawTalk(); const r = await api('build', { chat: c.id, until: c.plan.steps[to].id, options: agentOptions() }).catch((e) => { say(e.message, 5000); return {}; }); if (r.busy) say(w('busy')); }
+async function buildPlan() { const c = chatNow(), to = untilStep(c.plan); if (to < 0 || !mayRun()) return; S.mode = 'code'; keepPanes(); T.stick = true; drawTalk(); const r = await api('build', { chat: c.id, until: c.plan.steps[to].id, options: agentOptions() }).catch((e) => { say(e.message, 5000); return {}; }); if (r.busy) say(w('busy')); }
 
 // ---------- Ask: inquiries as posts and threads ----------
 const stateOf = (p) => p.comments.some((c) => c.running) ? 'answering' : p.solved ? 'solved' : 'open';
@@ -165,7 +171,7 @@ function drawAsk() {
 const talkTitle = (id) => id === 'chat' ? (chatNow() ? planName(chatNow()) : '') : id === 'ask' ? T.posts.find((p) => p.id === T.post)?.title || '' : '';
 let titled = '';
 function drawTalk() {
-  if (!P) return; drawAsk(); drawChat(); if (T.follow) { const s = bodyOf('chat')?.querySelector('.scroll'); if (s) s.scrollTop = s.scrollHeight; T.follow = false; }
+  if (!P) return; drawAsk(); drawChat();
   const now = talkTitle('chat') + '\n' + talkTitle('ask'); if (now !== titled) { titled = now; drawTitles(); }
   drawState(); if (!document.querySelector('.plan li:hover')) hintFiles([]);
 }
@@ -192,7 +198,7 @@ function stopRun() { const r = running(); if (r) api('stop', { id: r.turn.id }).
 
 // ---------- what clicks, typing and forms do ----------
 $('main').addEventListener('input', (e) => { const k = e.target.dataset.keep; if (!k) return; T.draft[k] = e.target.value; if (k.startsWith('answer:')) countAnswers(chatNow().turns.at(-1)); if (e.target.matches('textarea')) tall(e.target); if (k === 'findpost' && !e.isComposing) { T.find = e.target.value; drawTalk(); } });
-$('main').addEventListener('change', (e) => { const t = e.target, c = chatNow(); if (t.matches('[data-chats]')) { pickChat(t.value || null); T.follow = true; drawTalk(); } else if (t.matches('[data-sort]')) { T.sort = t.value; drawTalk(); } else if (t.matches('[data-goal]') && c) { c.plan.goal = t.value; savePlan(c); } else if (t.matches('[data-step]') && c) { c.plan.steps[t.dataset.step].title = t.value; savePlan(c); } });
+$('main').addEventListener('change', (e) => { const t = e.target, c = chatNow(); if (t.matches('[data-chats]')) { pickChat(t.value || null); T.stick = true; drawTalk(); } else if (t.matches('[data-sort]')) { T.sort = t.value; drawTalk(); } else if (t.matches('[data-goal]') && c) { c.plan.goal = t.value; savePlan(c); } else if (t.matches('[data-step]') && c) { c.plan.steps[t.dataset.step].title = t.value; savePlan(c); } });
 $('main').addEventListener('submit', (e) => { const f = e.target.closest('[data-form]'); if (f) { e.preventDefault(); submitTalk(f.dataset.form); } });
 async function submitTalk(form) {
   const v = (k) => (T.draft[k] || '').trim(), clear = (...ks) => { for (const k of ks) { delete T.draft[k]; for (const x of document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`)) x.value = ''; } };
@@ -209,15 +215,15 @@ $('main').addEventListener('click', async (e) => {
   const t = e.target.closest('.talk button'); if (!t) return; const d = t.dataset, c = chatNow(), p = T.posts.find((x) => x.id === T.post), has = (k) => k in d, go = (a, b) => { if (!T.offline) api(a, b).catch((x) => say(x.message, 5000)); };
   if (has('unref')) { T.refs[t.closest('.pane').dataset.pane].splice(+d.unref, 1); drawTalk(); } else if (has('mode')) setMode(d.mode); else if (has('stop')) go('stop', { id: d.stop }); else if (has('accounts')) openSettings('accounts'); else if (has('gcommit')) commitTurn(d.gcommit);
   else if (has('newchat')) { pickChat(null); focusPrompt('chat'); } else if (has('allchats')) { pickChat(null); drawTalk(); }
-  else if (has('openchat') || has('workon')) { pickChat(d.openchat || d.workon); if (has('workon')) S.mode = 'code'; T.follow = false; keepPanes(); drawTalk(); bodyOf('chat').querySelector('.scroll').scrollTop = 0; }
+  else if (has('openchat') || has('workon')) { pickChat(d.openchat || d.workon); if (has('workon')) S.mode = 'code'; T.stick = true; keepPanes(); drawTalk(); }
   else if (has('dropchat')) { if (await sure(w('deleteChatSure'))) go('dropChat', { chat: d.dropchat }); }
   else if (has('tick')) { const s = c.plan.steps[d.tick]; s.done = !s.done; savePlan(c); } else if (has('cut')) { c.plan.steps.splice(+d.cut, 1); savePlan(c); } else if (has('add')) { c.plan.steps.push({ id: 'n' + Date.now().toString(36), title: '', files: [], done: false }); savePlan(c); bodyOf('chat').querySelector(`[data-step="${c.plan.steps.length - 1}"]`)?.focus(); }
-  else if (has('showplan')) bodyOf('chat').querySelector('.scroll').scrollTop = 0; else if (has('run')) buildPlan(); else if (has('until')) { c.plan.until = c.plan.steps[+d.until].id; savePlan(c); }
+  else if (has('showplan')) { T.stick = false; bodyOf('chat').querySelector('.scroll').scrollTop = 0; } else if (has('run')) buildPlan(); else if (has('until')) { c.plan.until = c.plan.steps[+d.until].id; savePlan(c); }
   else if (has('pick')) { const [id, i, j] = d.pick.split(':'), x = c.turns.find((y) => y.id === id), a = x.report.asks[i]; if (x.report.asks.length > 1) { const k = T.picks[id] ||= {}; if (k[i] === +j) delete k[i]; else k[i] = +j; drawTalk(); } else sendChat(`${a.question}\n${a.options[j].label}`, { refs: [], mode: x.mode }); }
   else if (has('answers')) sendAnswers(c.turns.find((y) => y.id === d.answers));
   else if (has('again')) { const x = c.turns.find((y) => y.id === d.again); sendChat(x.text, { refs: x.refs, mode: x.mode }); }
   else if (has('allow')) { const x = c.turns.find((y) => y.id === d.allow); sendChat(`${w('sayAllowed')}\n${x.denied.map((y) => y.command).join('\n')}`, { mode: 'code', refs: [], allow: x.denied.map((y) => `${y.tool}(${y.command})`) }); }
-  else if (has('undo')) { if (await sure(w('undoSure'))) go('undo', { chat: c.id, turn: d.undo }); } else if (has('more')) { T.more.has(d.more) ? T.more.delete(d.more) : T.more.add(d.more); drawTalk(); } else if (has('full2')) { T.full.has(d.full2) ? T.full.delete(d.full2) : T.full.add(d.full2); drawTalk(); }
+  else if (has('undo')) { if (await sure(w('undoSure'))) go('undo', { chat: c.id, turn: d.undo }); } else if (has('more')) { T.stick = false; T.more.has(d.more) ? T.more.delete(d.more) : T.more.add(d.more); drawTalk(); } else if (has('full2')) { T.stick = false; T.full.has(d.full2) ? T.full.delete(d.full2) : T.full.add(d.full2); drawTalk(); }
   else if (has('write')) { T.writing = !T.writing; drawTalk(); if (T.writing) focusPrompt('ask'); } else if (has('post')) { T.post = d.post; T.writing = false; T.replyTo = null; drawTalk(); } else if (has('posts')) { T.post = null; T.replyTo = null; drawTalk(); }
   else if (has('cancel')) { T.writing = false; T.replyTo = null; T.refs.ask = []; drawTalk(); } else if (has('reply')) { T.replyTo = T.replyTo === d.reply ? null : d.reply; drawTalk(); if (T.replyTo) bodyOf('ask').querySelector(`[data-keep="reply:${T.replyTo}"]`)?.focus(); }
   else if (has('fold2')) { T.folded.has(d.fold2) ? T.folded.delete(d.fold2) : T.folded.add(d.fold2); drawTalk(); } else if (has('retry')) go('retry', { post: p.id, comment: d.retry, options: agentOptions() });
@@ -235,7 +241,7 @@ for (const [ev, on] of [['pointerover', 1], ['pointerout', 0], ['focusin', 1], [
 function takeTalk(d, root) { talkOf = root; T.chats = d.chats || []; T.posts = d.posts || []; T.sample = !!d.sample; T.chat = store.get('chat:' + root, null); if (!chatNow()) T.chat = null; }
 function hear(m) { // news from the app's engine
   const swap = (list, x) => { const i = list.findIndex((y) => y.id === x.id); if (i < 0) list.unshift(x); else list[i] = x; };
-  if (m.type === 'chat') { const isNew = !T.chats.some((c) => c.id === m.chat.id); swap(T.chats, m.chat); if (isNew) { T.chat = m.chat.id; T.follow = true; } drawTalk(); }
+  if (m.type === 'chat') { const isNew = !T.chats.some((c) => c.id === m.chat.id); swap(T.chats, m.chat); if (isNew) { T.chat = m.chat.id; T.stick = true; } drawTalk(); }
   if (m.type === 'post') { swap(T.posts, m.post); drawTalk(); }
   if (m.type === 'gone') { T.chats = T.chats.filter((c) => c.id !== m.gone); T.posts = T.posts.filter((p) => p.id !== m.gone); if (T.chat === m.gone) T.chat = null; if (T.post === m.gone) T.post = null; drawTalk(); }
   if (m.type === 'signin') signinNews(m.signin);
