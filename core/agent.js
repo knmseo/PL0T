@@ -23,7 +23,7 @@ Leave a list empty when there is nothing to say.`,
   ask: `You are answering a question about this project, posted like a forum thread. You can read files but not change them.
 Answer in the language of the question. Put the answer in the first sentence, then only the detail that helps. Prefer plain words, and explain any term you need.
 Refer to files by their path from the project root, in backticks. Say so when you aren't sure or when the code doesn't settle it. If the user is wrong about something, say that plainly.`,
-  prep: `You are in PREP mode: helping the user think a project through before anything is built. You can read this project's files and search the web, but not change anything. The folder may still be empty.
+  prep: `You are in PREP mode: helping the user think a project through before anything is built. You can search the web. There is no code to look at and nothing to change here: the plan is imported into a code project later.
 The user has several chats open side by side that all share one plan and one set of notes. Messages may start with what changed since you last spoke; treat it as known, don't repeat it.
 Answer in the language of the question. Teach as you answer: give the answer first, then how it is usually done, the real alternatives with what each costs, and what you would pick here and why. Use headings and lists when they help. Explain any term the user may not know. Look things up when they may have changed, and link the source.
 Challenge a weak idea plainly. Ask at most three questions, only ones whose answer changes the plan.
@@ -77,7 +77,7 @@ class Agent {
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); const sys = path.join(this.dir, `system-${mode}.txt`); fs.writeFileSync(sys, SYSTEM[mode]);
     args.push('--append-system-prompt-file', sys);
     if (mode === 'code') args.push('--permission-mode', 'acceptEdits', '--tools', WRITE, '--allowedTools', ...FREE.flatMap((c) => [`Bash(${c} *)`, `PowerShell(${c} *)`]), ...allow, '--disallowedTools', ...NEVER);
-    else args.push('--permission-mode', 'plan', '--tools', mode === 'prep' ? READ + ',WebSearch,WebFetch' : READ, ...(mode === 'prep' ? ['--allowedTools', 'WebSearch', 'WebFetch'] : []), '--strict-mcp-config', '--disallowedTools', ...NEVER.slice(-3));
+    else args.push('--permission-mode', 'plan', '--tools', mode === 'prep' ? 'WebSearch,WebFetch' : READ, ...(mode === 'prep' ? ['--allowedTools', 'WebSearch', 'WebFetch'] : []), '--strict-mcp-config', '--disallowedTools', ...NEVER.slice(-3));
     if (extra.model) args.push('--model', extra.model); if (extra.effort) args.push('--effort', extra.effort); if (extra.budget > 0) args.push('--max-budget-usd', String(extra.budget));
     if (session) { args.push('--resume', session); if (fork) args.push('--fork-session'); }
     return new Promise((done) => {

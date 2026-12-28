@@ -1,9 +1,10 @@
 'use strict';
-/* Prep: thinking a project through before building it. Each preparation has one plan, any number of chats, and notes.
+/* Prep: thinking a project through before building it. These projects are apart from the code projects in Dev: each has one plan, any number of chats, and notes.
+   Dev can import a plan from here; nothing goes the other way.
    The chats share everything: before a chat speaks, it's told what changed in the plan, the notes and the other chats since it last did.
    Every change to the plan is kept as a version, like a commit, so any of them can be looked at and brought back. */
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const { split } = require('./agent.js');
+const { split, Agent } = require('./agent.js'), { home } = require('./desk.js');
 const id = (n = 4) => crypto.randomBytes(n).toString('hex');
 const list = (x) => (Array.isArray(x) ? x : []), str = (x, n = 600) => (typeof x === 'string' ? x.slice(0, n) : x == null || typeof x === 'object' ? '' : String(x).slice(0, n));
 const EMPTY = () => ({ goal: '', parts: [] });
@@ -69,11 +70,12 @@ class Prep {
 
   /* Everything this chat hasn't heard yet: the plan if it changed, new notes, and what was said in the other chats */
   news(p, c) {
-    const out = [], v = p.log[p.log.length - 1]?.v || 0, first = !c.seen.at, notes = p.notes.filter((n) => n.at > c.seen.at), said = p.chats.filter((x) => x !== c).flatMap((x) => x.turns.filter((t) => t.gist && (t.at + (t.took || 0)) > c.seen.at).map((t) => ({ x, t }))).slice(-12);
+    const out = [], own = c.session ? [] : c.turns.filter((t) => t.gist).slice(-8), v = p.log[p.log.length - 1]?.v || 0, first = !c.seen.at, notes = p.notes.filter((n) => n.at > c.seen.at), said = p.chats.filter((x) => x !== c).flatMap((x) => x.turns.filter((t) => t.gist && (t.at + (t.took || 0)) > c.seen.at).map((t) => ({ x, t }))).slice(-12);
     if (first || v !== c.seen.v) out.push(`THE PLAN NOW (version ${v}${first ? '' : ', use these ids'}):\n${planText(p.plan)}`);
     if (notes.length) out.push(`${first ? 'NOTES KEPT SO FAR' : 'NEW NOTES'}:\n${notes.map(noteText).join('\n')}`);
     const gone = (p.gone || []).filter((n) => !first && n.at > c.seen.at); if (gone.length) out.push(`NOTES THE USER REMOVED, no longer count on them:\n${gone.map((n) => '- ' + n.text).join('\n')}`);
     if (said.length) out.push(`SAID IN THE OTHER CHATS OF THIS PREPARATION:\n${said.map(({ x, t }) => `- (${x.title || 'chat'}) The user asked: ${t.text.slice(0, 200).replace(/\s+/g, ' ')}\n  You answered: ${t.gist}`).join('\n')}`);
+    if (own.length) out.push(`SAID EARLIER IN THIS CHAT:\n${own.map((t) => `- The user asked: ${t.text.slice(0, 200).replace(/\s+/g, ' ')}\n  You answered: ${t.gist}`).join('\n')}`);
     return out.length ? out.join('\n\n') + '\n\n---\n\n' : '';
   }
   async say({ prep, chat, text, options }) {
@@ -88,4 +90,11 @@ class Prep {
     c.active = Date.now(); this.tell(p); return { chat: c.id };
   }
 }
-module.exports = { Prep, tidyPlan, diff, merge, stepsOf, planText };
+/* Prep has one agent of its own, working in an empty folder. Plans made when Prep was still part of a code project are copied here once. */
+function openPrep(send) {
+  const root = path.join(home(), 'prep'); fs.mkdirSync(root, { recursive: true, mode: 0o700 }); const agent = new Agent(root, send), first = !fs.existsSync(path.join(agent.dir, 'prep.json')), prep = new Prep(agent, send); if (!first) return prep;
+  for (const d of fs.readdirSync(home(), { withFileTypes: true })) { if (!d.isDirectory()) continue; let old; try { old = JSON.parse(fs.readFileSync(path.join(home(), d.name, 'prep.json'), 'utf8')).preps; } catch { continue; }
+    for (const p of list(old)) if (p?.plan && Array.isArray(p.chats) && Array.isArray(p.log) && (p.log.length || p.chats.some((c) => c.turns.length))) prep.data.preps.push({ ...p, title: p.title || d.name.replace(/-[0-9a-f]{8}$/, ''), chats: p.chats.map((c) => ({ ...c, session: null, seen: { v: 0, at: 0 }, turns: c.turns.map((t) => (t.running ? { ...t, running: false, error: 'stopped' } : t)) })) }); } // Claude's own memory of a chat stays with the old folder, so the chat is told again
+  prep.data.preps.sort((a, b) => (b.active || 0) - (a.active || 0)); prep.flush(); return prep;
+}
+module.exports = { Prep, openPrep, tidyPlan, diff, merge, stepsOf, planText };

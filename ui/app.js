@@ -13,7 +13,7 @@ const base = (p) => p.replace(/\/$/, '').split('/').pop();
 const dirOf = (p) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 const num = (n, unit) => lang === 'ko' ? (unit === 'files' || unit === 'lines' ? n + w(unit) : w(unit) + ' ' + n) : n + ' ' + (n === 1 ? w(unit).replace(/ies$/, 'y').replace(/s$/, '') : w(unit));
 
-let P, files, tree, closed, map, out, into, callers, defaultClosed;
+let P, files = new Map(), spots = new Map(), tree, closed, map, out, into, callers, defaultClosed;
 /* mode: what the next chat message does, plan or code. into: where attached things go, chat or ask. */
 const S = { pick: null, only: null, lit: null, litName: '', docs: [], act: null, codeOf: null, pins: new Set(), lines: store.get('lines', true), view: { x: 0, y: 0, z: 1 }, fresh: new Set(), auto: true, focus: 'map', full: null, mode: 'plan', into: 'chat', tree: null, off: new Set(), was: {} };
 /* Every open file is a "doc": what it shows, what is unfolded, where you came from. S.open, S.fn and so on mean the active one. */
@@ -25,7 +25,7 @@ const docOf = (id) => S.docs.find((d) => d.id === 'f' + id.slice(1)) || null; //
 
 /* How much to show: 0 minimal, 1 relaxed, 2 dense. The map starts with that many files at most; you can open any folder. */
 const level = () => lookPref().dense, FOLD = [0, 40, 84];
-function setLevel(n) { n = Math.max(0, Math.min(2, n)); const now = lookPref(), was = now.dense; store.set('look', { ...now, dense: n }); applyLook(); if (P && n !== was) { defaultClosed = quietFolders(tree, P.links, FOLD[n]); closed = new Set(defaultClosed); keepClosed(); S.auto = true; resetTalk(); placePanes(); drawAll(); frameMap(); } say(`${w('y_dense')}: ${w('y_d' + n)}`); }
+function setLevel(n) { n = Math.max(0, Math.min(2, n)); const now = lookPref(), was = now.dense; store.set('look', { ...now, dense: n }); applyLook(); if (P && n !== was) { defaultClosed = quietFolders(tree, P.links, FOLD[n]); closed = new Set(defaultClosed); spots.clear(); keepClosed(); S.auto = true; resetTalk(); placePanes(); drawAll(); frameMap(); } say(`${w('y_dense')}: ${w('y_d' + n)}`); }
 
 // ---------- project ----------
 function take(project) {
@@ -36,7 +36,7 @@ function take(project) {
   callers = new Map();
   for (const f of P.files) for (const [id, flow] of [[null, f.load], ...f.funcs.map((x) => [x.id, x.flow])]) for (const i of flow) if (i.to && i.to[1] != null) { const k = (i.to[0] || f.path) + '#' + i.to[1]; (callers.get(k) || callers.set(k, []).get(k)).push({ file: f.path, fn: id, line: i.l }); }
   tree = buildTree(P.files);
-  if (first) { defaultClosed = quietFolders(tree, P.links, FOLD[level()]); const kept = store.get('closed:' + here(), null); closed = new Set(kept || defaultClosed); startPanes(); }
+  if (first) { defaultClosed = quietFolders(tree, P.links, FOLD[level()]); const kept = store.get('closed:' + here(), null); closed = new Set(kept || defaultClosed); spots = new Map(kept ? Object.entries(store.get('spots:' + here(), {})) : []); startPanes(); }
   else for (const f of P.files) { const o = before.get(f.path); if (!o || o.text !== f.text) S.fresh.add(f.path); }
   if (S.pick && !S.pick.endsWith('/') && !files.has(S.pick)) S.pick = null;
   S.docs = S.docs.filter((d) => files.has(d.path)); if (!doc()) S.act = S.docs[0]?.id ?? null; if (!first) syncPanes();
@@ -48,7 +48,7 @@ const changedSet = () => { const now = new Set([...Object.keys(P.git?.changed ||
 // ---------- map ----------
 const visible = (p) => { let d = p; while (d) { d = dirOf(d); if (closed.has(d)) { let top = d; for (let u = dirOf(d); u; u = dirOf(u)) if (closed.has(u)) top = u; return top + '/'; } } return p; };
 function drawMap() {
-  map = layoutTree(tree, closed); map.at = new Map(map.blocks.map((b) => [b.id, b])); map.fr = new Map(map.frames.map((f) => [f.path + '/', f]));
+  const had = spots.size; map = layoutTree(tree, closed, spots); if (spots.size !== had) keepSpots(); map.at = new Map(map.blocks.map((b) => [b.id, b])); map.fr = new Map(map.frames.map((f) => [f.path + '/', f]));
   const mod = P.git?.changed || {}, open = new Set(S.docs.map((d) => d.path));
   $('blocks').innerHTML = map.frames.map((f) => `<div class="frame${f.depth ? '' : ' root'}" data-f="${esc(f.path)}/" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px"><button class="fname" tabindex="-1" data-folder="${esc(f.path)}/">${f.depth ? '<span data-fold>[-]</span>' : ''}${esc(f.name || P.name)}/</button></div>`).join('')
     + map.blocks.map((b) => b.dir ? `<button class="blk dir" tabindex="-1" data-id="${esc(b.id)}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px"><span><u data-fold>[+]</u>${esc(b.dir.name)}/</span><span>${num(b.dir.all.length, 'files')}</span></button>`
@@ -106,6 +106,7 @@ function select(id, keep) {
   paint(); drawInfo(); drawTitles(); if (id && !keep) reveal(id);
 }
 const keepClosed = () => store.set('closed:' + here(), [...closed]);
+const keepSpots = () => store.set('spots:' + here(), Object.fromEntries(spots)); // where things are on the map, so they are still there next time
 function toggleFolder(id, want) { const p = id.replace(/\/$/, ''); if (!p) return; const was = boxOf(id), v = S.view, sx = was.x * v.z + v.x, sy = was.y * v.z + v.y; if (want ?? !closed.has(p)) closed.add(p); else closed.delete(p); keepClosed(); drawMap(); const now = boxOf(id); if (now) { v.x = sx - now.x * v.z; v.y = sy - now.y * v.z; } look(); drawInfo(); }
 
 // ---------- side panel ----------
@@ -279,7 +280,7 @@ function drawLegend(step) {
   else h = w('lgNone');
   $('legend').innerHTML = h;
 }
-function drawAll() { if (!P) return drawHome(); drawBars(); drawMap(); look(); for (const d of S.docs) asDoc(d, () => drawInside(true)); drawInfo(); drawCodes(); drawTitles(); drawTalk(); drawGit(); }
+function drawAll() { if (!P) return R.on ? drawPrep() : drawHome(); drawNew(); drawBars(); drawMap(); look(); for (const d of S.docs) asDoc(d, () => drawInside(true)); drawInfo(); drawCodes(); drawTitles(); drawTalk(); drawGit(); }
 let noteT; const say = (t, ms = 1600) => { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => $('note').classList.remove('on'), ms); };
 const refOf = (path, x) => '@' + path + (x ? ` (${plainTitle(x).trim()}, ${'line ' + x.line})` : '');
 async function copy(path) { const x = S.open === path && S.fn != null ? files.get(path).funcs.find((k) => k.id === S.fn) : null, t = refOf(path, x); try { await navigator.clipboard.writeText(t); say(w('copied') + ': ' + t); } catch { say(w('copyFail') + t, 6000); } }
@@ -326,7 +327,7 @@ pane.addEventListener('click', (e) => { if (drag?.moved || e.target.closest('#to
 pane.addEventListener('dblclick', (e) => { if (e.target.closest('[data-fold]')) return; const b = e.target.closest('[data-id],[data-folder]'); if (!b) return; const id = b.dataset.id || b.dataset.folder; id.endsWith('/') ? toggleFolder(id) : openFile(id); });
 pane.addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-id],[data-folder]'); if (!b) return; e.preventDefault(); const id = b.dataset.id || b.dataset.folder; if (id === '/') return; select(id, true); showMenu(e.clientX, e.clientY, id); });
 $('bIn').onclick = () => zoom(1.3); $('bOut').onclick = () => zoom(1 / 1.3); $('bFit').onclick = () => fit();
-$('bLines').onclick = () => act('lines'); $('bOpenAll').onclick = () => { closed.clear(); keepClosed(); drawMap(); fit(); }; $('bTidy').onclick = () => { closed = new Set(defaultClosed); keepClosed(); drawMap(); fit(); drawInfo(); };
+$('bLines').onclick = () => act('lines'); $('bOpenAll').onclick = () => { closed.clear(); keepClosed(); drawMap(); fit(); }; $('bTidy').onclick = () => { closed = new Set(defaultClosed); spots.clear(); keepClosed(); drawMap(); fit(); drawInfo(); };
 $('bFind').onclick = showFinder;
 function setLang(l) { lang = l; store.set('lang', l); for (const b of document.querySelectorAll('.codeBody')) b.file = null; resetTalk(); drawAll(); }
 $('bSet').onclick = () => openSettings();

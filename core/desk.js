@@ -21,9 +21,7 @@ function savePrefs() { if (!timer) return; clearTimeout(timer); timer = null; wr
 const dataDir = (root) => path.join(home(), path.basename(root).replace(/[^\w.-]/g, '_') + '-' + crypto.createHash('sha1').update(root).digest('hex').slice(0, 8));
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } }, same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
 const recent = () => { const l = read('projects.json', []); return (Array.isArray(l) ? l : []).filter((x) => x && typeof x.path === 'string'); };
-/* How many plans a project has in Prep, for the start page */
-const prepsOf = (root) => { try { return JSON.parse(fs.readFileSync(path.join(dataDir(root), 'prep.json'), 'utf8')).preps.filter((p) => p.log.length || p.chats.some((c) => c.turns.length)).length; } catch { return 0; } };
-const listed = () => recent().map((x) => ({ path: x.path, name: path.basename(x.path) || x.path, in: short(path.dirname(x.path)), at: x.at, gone: !isDir(x.path), preps: prepsOf(x.path) }));
+const listed = () => recent().map((x) => ({ path: x.path, name: path.basename(x.path) || x.path, in: short(path.dirname(x.path)), at: x.at, gone: !isDir(x.path) }));
 const used = (dir) => write('projects.json', [{ path: dir, at: Date.now() }, ...recent().filter((x) => !same(x.path, dir))].slice(0, 30));
 const forget = (dir) => write('projects.json', recent().filter((x) => !same(x.path, dir)));
 const short = (p) => { const h = os.homedir(); return same(p, h) ? '~' : p.startsWith(h + path.sep) ? '~' + p.slice(h.length) : p; };

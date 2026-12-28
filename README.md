@@ -2,7 +2,7 @@
 
 See your project while Claude Code works on it. PL0T draws a code project as a live map (every file, what uses what, and what is inside each file) with Claude Code running in the background.
 
-PL0T has two pages. **Prep** is for thinking a project through: ask, compare and plan. **Dev** is for building it.
+PL0T has two sides, each with projects of its own. **Prep** is for thinking an idea through: ask, compare and plan. It needs no folder or code. **Dev** is for building: its projects are folders on your computer. A plan gets from Prep to Dev only when you import it.
 
 | In Dev | What it's for | What Claude can change |
 |---|---|---|
@@ -13,7 +13,7 @@ PL0T has two pages. **Prep** is for thinking a project through: ask, compare and
 | Git, Diff | Commit by plan step, push and pull, branches, history, conflicts, pull requests, issues | Nothing. Only you press these buttons |
 | Details, files, Code | What a file uses, its variables, functions and loops, and the code itself | |
 
-**Prep.** Ask anything, such as "How are game files usually structured?". Claude reads the project and looks things up on the web, but can't change files. Have several chats open side by side: they share the plan, the notes, and the gist of what was said in the others. The plan stays on the left like a git history. Every change to it is a version that you can open and go back to. **Use in Dev** turns the whole plan, or just some of its parts, into a plan to build. If you change it in Prep later, Dev offers to take the changes and keeps the steps that are done.
+**Prep.** Ask anything, such as "How are game files usually structured?". Claude answers and looks things up on the web. It can't see or change any files on your computer. Have several chats open side by side: they share the plan, the notes, and the gist of what was said in the others. The plan stays on the left like a git history. Every change to it is a version that you can open and go back to. To build from it, open a project in Dev, set the chat to Plan and choose **Import from Prep**, for the whole plan or just some of its parts. If the plan changes in Prep later, Dev offers to take the changes and keeps the steps that are done.
 
 **Plans in Dev.** Each chat can hold a plan, and you can keep as many as you like. The plan's name in the chat opens the list of all of them. In Code, the box above the prompt shows which plan you're building and what's next, and lets you choose the step to stop after. Build then runs one step at a time up to that step, so each can be checked and undone. It pauses early if something fails, needs your OK, or Claude has a question.
 
@@ -31,12 +31,12 @@ Then open the PL0T folder and double-click **Add to desktop** (`.cmd` on Windows
 
 - **The window** is Chrome, Edge or Brave showing only PL0T, with a profile of its own. Without one of those, it opens as a tab in your normal browser. On a Mac, the Dock shows the browser's icon while it's open.
 - **Closing it** ends PL0T. If Claude is still working, it finishes first; double-click the icon to get back to it.
-- **To update:** Settings, General, Check for updates.
+- **To update:** PL0T looks for a new version when it opens and every six hours. When there is one, a button at the top shows what changed and installs it. Settings, General has the same, the notes of earlier versions, and a switch to turn the notice off.
 - **Moved the PL0T folder, or Node.js?** Run Add to desktop again.
 - **On the taskbar or Dock,** pin the desktop icon, not the open window.
 - **If it doesn't open,** look in `.pl0t/log.txt` in your home folder. `log-before.txt` beside it is from the time before.
 
-It opens on a list of your projects, once under Dev and once under Prep. Pick one, open a folder, get one from GitHub, or start a new project, which makes an empty folder. It runs on this computer only, and updates whenever a file is saved, so you can keep it beside Claude Code or Codex.
+It opens on a list of your projects, code projects under Dev and plans under Prep. In Dev, open a folder, get one from GitHub, or start a new project, which makes an empty folder. In Prep, a new project only needs a name. It runs on this computer only, and updates whenever a file is saved, so you can keep it beside Claude Code or Codex.
 
 To run it from a terminal instead, in your normal browser: `node core/server.js`, or `node core/server.js /path/to/project`.
 
@@ -47,12 +47,11 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | Move around | Drag, wheel to zoom | Arrow keys, `+` `-` `0` |
 | See what a file uses and what uses it | Click it | Arrow keys |
 | Look inside a file | Double-click | `Enter` |
-| Open or close a folder | Click its `[-]` or `[+]` | `Enter` |
+| Open or close a folder. It stays where it is; only what it would cover makes room | Click its `[-]` or `[+]` | `Enter` |
 | Find a file, function or variable | Find | `Ctrl K` or `⌘ K` |
 | See every use of a variable | Click it inside a file | |
 | Copy a reference to paste into a prompt | Right-click | `C` |
 | Attach a file to the prompt, or ask about it | Right-click | `Space`, `?` |
-| Switch between Dev and Prep | Dev, Prep, top left | `Alt` `R` |
 | Move between chats in Prep | Click one | `Alt` + arrows |
 | Switch Chat between Plan and Code | Plan, Code, beside the prompt | `Alt` `P`, `Alt` `C` |
 | Go to Inquiries | Inquiries, at the top | `Alt` `I` |
@@ -146,8 +145,8 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/github.js` is pull requests, issues, forks and downloads, through gh
 - `core/prep.js` keeps Prep: its chats, the plan with every version, and the notes
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
-- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `prep.js` the Prep page, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
-- `core/update.js` updates PL0T itself. The version number shown on the first page is the one in `package.json`
+- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `layout.js` where things go on the map, `prep.js` the Prep page, `news.js` new versions and what changed, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
+- `core/update.js` updates PL0T itself. The version number is the one in `package.json`. To release one, raise that number, add its notes to the top of `CHANGELOG.md` in the same shape as the others, and push. Everyone's PL0T then offers it
 - `desktop/open.js` is what the icon runs, `browser.js` its window, `shortcut.js` makes the icon
 - `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in, `test/prep.js` checks Prep, `test/window.js` checks the icon's program: `npm test`
 

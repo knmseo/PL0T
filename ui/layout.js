@@ -38,22 +38,42 @@ function quietFolders(root, links, most = 84) {
   return closed;
 }
 
-function layoutTree(root, closed) {
-  const S = SIZE, blocks = [], frames = [];
-  const measure = (n) => {
-    const boxes = [];
-    if (n.files.length) { const c = Math.max(1, Math.min(6, Math.round(Math.sqrt(n.files.length * (S.h + S.gap) * 1.3 / (S.w + S.gap))))), r = Math.ceil(n.files.length / c); boxes.push({ files: n.files, c, w: c * (S.w + S.gap) - S.gap, h: r * (S.h + S.gap) - S.gap }); }
-    const dirs = [...n.dirs.values()].map((d) => closed.has(d.path) ? { dir: d, shut: true, w: S.folderW, h: S.folderH } : { dir: d, ...measure(d) });
-    dirs.sort((a, b) => (a.shut ? 1 : 0) - (b.shut ? 1 : 0) || b.h - a.h || a.dir.path.localeCompare(b.dir.path)); boxes.push(...dirs);
-    const g = S.pad + 3, area = boxes.reduce((s, b) => s + (b.w + g) * (b.h + g), 0), maxW = Math.max(...boxes.map((b) => b.w), Math.sqrt(area * 2.3));
+/* Where everything goes. The first time a folder is shown, its contents are packed neatly, and from then on each thing keeps that spot (spots).
+   A folder that opens grows right and down from its corner and pushes away only what it would cover; closing it lets those go back.
+   So the same folders open always give the same map, and nothing jumps. Forgetting the spots packs the map again. */
+function layoutTree(root, closed, spots = new Map()) {
+  const S = SIZE, blocks = [], frames = [], g = S.pad + 3;
+  const pack = (boxes) => {
+    const l = [...boxes].sort((a, b) => (b.files ? 1 : 0) - (a.files ? 1 : 0) || (a.shut ? 1 : 0) - (b.shut ? 1 : 0) || b.h - a.h || a.key.localeCompare(b.key)), area = l.reduce((s, b) => s + (b.w + g) * (b.h + g), 0), maxW = Math.max(...l.map((b) => b.w), Math.sqrt(area * 2.3)), at = {};
     /* shelves: fill a row, stacking short boxes under each other where they fit */
-    let x = 0, y = 0, rowH = 0, W = 0, col = null;
-    for (const b of boxes) {
-      if (col && b.w <= col.w && col.y + g + b.h <= y + rowH) { b.x = col.x; b.y = col.y + g; col.y = b.y + b.h; continue; }
+    let x = 0, y = 0, rowH = 0, col = null;
+    for (const b of l) {
+      const put = (bx, by) => { at[b.key] = { x: bx, y: by, w: b.w, h: b.h, ...(b.c ? { c: b.c } : {}) }; };
+      if (col && b.w <= col.w && col.y + g + b.h <= y + rowH) { put(col.x, col.y + g); col.y += g + b.h; continue; }
       if (x && x + b.w > maxW + 1) { x = 0; y += rowH + g; rowH = 0; }
-      b.x = x; b.y = y; col = { x, w: b.w, y: y + b.h }; x += b.w + g; rowH = Math.max(rowH, b.h); W = Math.max(W, b.x + b.w);
+      put(x, y); col = { x, w: b.w, y: y + b.h }; x += b.w + g; rowH = Math.max(rowH, b.h);
     }
-    return { boxes, w: W + S.pad * 2, h: y + rowH + S.pad + S.head };
+    return at;
+  };
+  /* Start from the kept spots and push apart what overlaps now. Things only ever move right or down, away from what was there first. */
+  const spread = (boxes, at) => {
+    for (const b of boxes) { const k = at[b.key]; b.x = k.x; b.y = k.y; }
+    for (let turn = 0, moved = true; moved && turn < 400; turn++) {
+      moved = false;
+      for (const a of boxes) for (const b of boxes) {
+        if (a === b || a.x + a.w + g <= b.x || b.x + b.w + g <= a.x || a.y + a.h + g <= b.y || b.y + b.h + g <= a.y) continue;
+        const A = at[a.key], B = at[b.key], right = A.x + A.w <= B.x ? a.x + a.w + g - b.x : Infinity, down = A.y + A.h <= B.y ? a.y + a.h + g - b.y : Infinity;
+        if (right === Infinity && down === Infinity) continue; moved = true; if (down <= right) b.y += down; else b.x += right; // the pair comes round again the other way, so one of the two always knows where to go
+      }
+    }
+  };
+  const measure = (n) => {
+    const kept = spots.get(n.path), boxes = [];
+    if (n.files.length) { const c = kept?.files?.c || Math.max(1, Math.min(6, Math.round(Math.sqrt(n.files.length * (S.h + S.gap) * 1.3 / (S.w + S.gap))))), r = Math.ceil(n.files.length / c); boxes.push({ key: 'files', files: n.files, c, w: c * (S.w + S.gap) - S.gap, h: r * (S.h + S.gap) - S.gap }); }
+    for (const d of n.dirs.values()) boxes.push(closed.has(d.path) ? { key: '/' + d.path, dir: d, shut: true, w: S.folderW, h: S.folderH } : { key: '/' + d.path, dir: d, ...measure(d) });
+    let at = kept; if (!at) spots.set(n.path, at = pack(boxes));
+    for (const b of boxes) if (!at[b.key]) at[b.key] = { x: 0, y: Math.max(0, ...Object.values(at).map((k) => k.y + k.h + g)), w: b.w, h: b.h, ...(b.c ? { c: b.c } : {}) }; // new since then: below the rest
+    spread(boxes, at); return { boxes, w: Math.max(0, ...boxes.map((b) => b.x + b.w)) + S.pad * 2, h: Math.max(0, ...boxes.map((b) => b.y + b.h)) + S.pad + S.head };
   };
   const place = (n, m, ox, oy, depth) => {
     frames.push({ path: n.path, name: n.name, x: ox, y: oy, w: m.w, h: m.h, depth, count: n.all.length });

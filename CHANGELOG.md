@@ -1,0 +1,34 @@
+# What's new
+
+Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
+
+## 1.2.0, 28 December 2026
+- PL0T tells you when a new version is out. The button at the top shows what changed and installs it.
+- Prep has projects of its own, apart from the code projects in Dev. The main page lists them on the right.
+- To build from a Prep plan, open Plan in the Dev chat and choose **Import from Prep**. That is now the only link between the two.
+- Prep plans you already had have moved to the new list.
+- On the map, folders open and close where they are. Only what a folder would cover makes room, and it goes back when you close it.
+
+## 1.1.2, 28 December 2026
+- A new icon.
+
+## 1.1.1, 28 December 2026
+- New logos: a large one on the main page and a small one everywhere else.
+
+## 1.1.0, 28 December 2026
+- A new main page, with Dev on the left and Prep on the right.
+- Prep: ask, compare and plan before you build. Several chats share one plan, and every change to the plan is kept.
+- A clearer chat in Dev, with a list of all your plans and the step to stop after.
+- New project makes an empty folder to start in.
+
+## 1.0.3, 28 December 2026
+- PL0T no longer stops while its window is open, and finds its way back after a gap.
+
+## 1.0.2, 28 December 2026
+- The chat stays at its newest message, unless you scroll up.
+
+## 1.0.1, 28 December 2026
+- When Claude asks several questions, answer all of them and then send them together.
+
+## 1.0.0, 28 December 2026
+- The first version with a desktop icon, a window of its own and updates from Settings.
