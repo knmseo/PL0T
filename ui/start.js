@@ -6,8 +6,8 @@ applyLook();
 const openPage = (url) => { if (window.WINDOW) api('link', { url }).catch(() => {}); else window.open(url, '_blank', 'noopener'); };
 document.addEventListener('click', (e) => { const a = window.WINDOW && e.target.closest('a[target=_blank]'); if (a) { e.preventDefault(); openPage(a.href); } }, true);
 /* Opening PL0T twice moves it to the new window. What you were typing comes along, also when it restarts after an update. */
-const ME = Math.random().toString(36).slice(2), leaveDraft = () => { if (P) try { localStorage.setItem('typed', JSON.stringify({ in: here(), at: Date.now(), draft: T.draft, refs: T.refs })); } catch { /* it stays behind */ } };
-function takeDraft() { try { const d = JSON.parse(localStorage.getItem('typed')); if (!d || d.in !== here()) return; localStorage.removeItem('typed'); if (Date.now() - d.at > 60000) return; Object.assign(T.draft, d.draft); T.refs = d.refs; resetTalk(); drawTalk(); drawGit(); } catch { /* nothing was left */ } }
+const ME = Math.random().toString(36).slice(2), leaveDraft = () => { if (P) try { localStorage.setItem('typed', JSON.stringify({ in: here(), at: Date.now(), draft: T.draft, refs: T.refs, picks: T.picks })); } catch { /* it stays behind */ } };
+function takeDraft() { try { const d = JSON.parse(localStorage.getItem('typed')); if (!d || d.in !== here()) return; localStorage.removeItem('typed'); if (Date.now() - d.at > 60000) return; Object.assign(T.draft, d.draft); T.refs = d.refs; T.picks = d.picks || {}; resetTalk(); drawTalk(); drawGit(); } catch { /* nothing was left */ } }
 function movedAway() { leaveDraft(); window.close(); setTimeout(() => { document.body.innerHTML = `<p class="gone">${w('v_moved')}</p>`; }, 400); }
 let restarting = false;
 async function enterProject() {

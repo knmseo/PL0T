@@ -1,7 +1,7 @@
 'use strict';
 /* Two panes. Chat: conversations and their plans; a switch by the prompt says whether the next message plans or codes.
    Inquiries: a forum of questions with branching replies. They run side by side. */
-const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, offline: !!window.MAP_DATA, sample: false };
+const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, picks: {}, offline: !!window.MAP_DATA, sample: false };
 const api = async (what, body = {}) => { const r = await fetch('api/do/' + what + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw Error(await r.text()); return r.json(); };
 const agentOptions = () => store.get('agent', {});
 const chatNow = () => T.chats.find((c) => c.id === T.chat) || null;
@@ -63,6 +63,19 @@ function planCard(c) {
     <ol>${p.steps.map((s, i) => { const inRange = !s.done && i >= from && i <= to; return `<li class="${s.done ? 'done' : i === from ? 'now' : ''}${inRange ? ' in3' : ''}${i === to ? ' last' : ''}" data-files="${esc(s.files.map((f) => f.replace(/^\+\s*/, '')).join('|'))}"><button class="tick" data-tick="${i}" title="${w(s.done ? 'markTodo' : 'markDone')}" aria-label="${w(s.done ? 'markTodo' : 'markDone')}">${s.done ? '[x]' : i === from ? '[&gt;]' : '[ ]'}</button><div><div class="stepline"><span class="dim">${i + 1}.</span><input class="bare" data-keep="step:${s.id}" data-step="${i}" aria-label="${w('step')} ${i + 1}" value="${esc(s.title)}"></div><div class="chips">${s.files.map((f) => fileChip(f)).join('')}</div></div><span class="row2">${s.done ? '' : i === to ? `<button class="stop on" aria-pressed="true" disabled>${w('stopHere')}</button>` : `<button class="stop" data-until="${i}" aria-pressed="false"${busy ? ' disabled' : ''}>${w('stopHere')}</button>`}<button data-cut="${i}"${busy ? ' disabled' : ''} aria-label="${w('remove')}">x</button></span></li>`; }).join('')}</ol>
     <div class="acts"><button data-add${busy ? ' disabled' : ''}>+ ${w('step')}</button></div></div>`;
 }
+/* One question: picking an answer sends it. Several: pick or type an answer to each, then send them together. */
+const answerTo = (t, i) => [t.report.asks[i].options[T.picks[t.id]?.[i]]?.label, (T.draft[`answer:${t.id}:${i}`] || '').trim()].filter(Boolean).join('\n');
+const answered = (t) => t.report.asks.filter((a, i) => answerTo(t, i)).length;
+function answersText(t) { return answered(t) ? t.report.asks.map((a, i) => `${i + 1}. ${a.question}\n${answerTo(t, i) || 'No answer. Pick what fits best and tell me what you chose.'}`).join('\n\n') : ''; }
+function dropAnswers(t) { delete T.picks[t.id]; for (const k of Object.keys(T.draft)) if (k.startsWith(`answer:${t.id}:`)) delete T.draft[k]; }
+const asksHtml = (t, last) => {
+  const l = t.report.asks, many = l.length > 1, n = many ? answered(t) : 0;
+  return l.map((a, i) => `<div class="ask1"><div class="hi">${many ? `${i + 1}. ` : ''}${inlineText(a.question)}</div>${a.options.map((o, j) => `<button class="opt" data-pick="${t.id}:${i}:${j}"${many ? ` aria-pressed="${T.picks[t.id]?.[i] === j}"` : ''}${last ? '' : ' disabled'}><b>${j + 1}</b> ${esc(o.label)}${o.changes.length ? ` <span class="dim">${w('changes')} ${esc(o.changes.map((x) => files.has(x) ? base(x) : x).join(', '))}</span>` : ''}</button>`).join('')}${many && last ? `<input type="text" class="own" data-keep="answer:${t.id}:${i}" placeholder="${w(a.options.length ? 'a_own' : 'a_type')}" aria-label="${esc(a.question)}">` : ''}</div>`).join('')
+    + (many && last ? `<div class="acts"><button data-answers="${t.id}" class="${n === l.length ? 'main' : ''}"${n ? '' : ' disabled'}>${w('a_send')}</button><span class="dim" data-count>${n} / ${l.length}</span></div>` : '');
+};
+/* While typing only the count changes, so the text box is never redrawn under you */
+function countAnswers(t) { const b = document.querySelector(`[data-answers="${t.id}"]`), n = answered(t); if (!b) return; b.disabled = !n; b.classList.toggle('main', n === t.report.asks.length); b.nextElementSibling.textContent = `${n} / ${t.report.asks.length}`; }
+async function sendAnswers(t) { const x = answersText(t); if (x && await sendChat(x, { refs: [], mode: t.mode })) { dropAnswers(t); drawTalk(); } }
 function turnHtml(c, t, last) {
   const r = t.report, line = (k, v, cls = '') => `<dt>${w(k)}</dt><dd class="${cls}">${v}</dd>`, many = (l) => l.map((x) => `<div>${inlineText(x)}</div>`).join('');
   const lv = level(), more = lv === 2 || T.more.has(t.id); let folded = 0; // Relaxed folds away what it chose and what's next. Minimal folds the findings too
@@ -74,7 +87,7 @@ function turnHtml(c, t, last) {
     if (r.decided.length && !more) folded += r.decided.length; else if (r.decided.length) h += line('decided', r.decided.map((d) => `<div>${inlineText(d.chose)}${d.instead ? ` <span class="dim">${w('insteadOf')} ${inlineText(d.instead)}</span>` : ''}${d.why ? `<br><span class="dim">${inlineText(d.why)}</span>` : ''}</div>`).join(''));
   }
   if (t.files?.length) h += line('filesL', `<div class="chips">${t.files.map((f) => fileChip((f.how === 'new' ? '+ ' : '') + f.path, f.off ? ' off' : '')).join('')}</div>${t.files.some((f) => f.off) ? `<div class="warn">! ${w('offPlan')}</div>` : ''}`);
-  if (r?.asks.length) h += line('asks', r.asks.map((a, i) => `<div class="hi">${inlineText(a.question)}</div>${a.options.map((o, j) => `<button class="opt" data-pick="${t.id}:${i}:${j}"${last ? '' : ' disabled'}><b>${j + 1}</b> ${esc(o.label)}${o.changes.length ? ` <span class="dim">${w('changes')} ${esc(o.changes.map((x) => files.has(x) ? base(x) : x).join(', '))}</span>` : ''}</button>`).join('')}`).join(''));
+  if (r?.asks.length) h += line('asks', asksHtml(t, last));
   if (r?.next && more) h += line('next', inlineText(r.next)); else if (r?.next) folded++;
   h += '</dl>';
   if (!r && t.full) h += `<div class="md">${md(t.full)}</div>`;
@@ -178,17 +191,18 @@ function focusPrompt(id = Tiles.has(S.tree, S.into) ? S.into : 'chat') { if (!pl
 function stopRun() { const r = running(); if (r) api('stop', { id: r.turn.id }).catch(() => {}); }
 
 // ---------- what clicks, typing and forms do ----------
-$('main').addEventListener('input', (e) => { const k = e.target.dataset.keep; if (!k) return; T.draft[k] = e.target.value; if (e.target.matches('textarea')) tall(e.target); if (k === 'findpost' && !e.isComposing) { T.find = e.target.value; drawTalk(); } });
+$('main').addEventListener('input', (e) => { const k = e.target.dataset.keep; if (!k) return; T.draft[k] = e.target.value; if (k.startsWith('answer:')) countAnswers(chatNow().turns.at(-1)); if (e.target.matches('textarea')) tall(e.target); if (k === 'findpost' && !e.isComposing) { T.find = e.target.value; drawTalk(); } });
 $('main').addEventListener('change', (e) => { const t = e.target, c = chatNow(); if (t.matches('[data-chats]')) { pickChat(t.value || null); T.follow = true; drawTalk(); } else if (t.matches('[data-sort]')) { T.sort = t.value; drawTalk(); } else if (t.matches('[data-goal]') && c) { c.plan.goal = t.value; savePlan(c); } else if (t.matches('[data-step]') && c) { c.plan.steps[t.dataset.step].title = t.value; savePlan(c); } });
 $('main').addEventListener('submit', (e) => { const f = e.target.closest('[data-form]'); if (f) { e.preventDefault(); submitTalk(f.dataset.form); } });
 async function submitTalk(form) {
   const v = (k) => (T.draft[k] || '').trim(), clear = (...ks) => { for (const k of ks) { delete T.draft[k]; for (const x of document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`)) x.value = ''; } };
-  if (form === 'chat') { const text = v('chat'); if (await sendChat(text)) { clear('chat'); drawTalk(); } return; }
+  if (form === 'chat') { const t = chatNow()?.turns.at(-1), set = t?.report?.asks.length > 1 ? answersText(t) : '', text = [set, v('chat')].filter(Boolean).join('\n\n'); if (await sendChat(text)) { clear('chat'); if (set) dropAnswers(t); drawTalk(); } return; }
   if (form === 'post') { if (!v('title') || !mayRun()) return; const r = await api('post', { title: v('title'), text: v('body'), refs: T.refs.ask, options: agentOptions() }).catch((x) => say(x.message, 5000)); if (r?.post) { clear('title', 'body'); T.refs.ask = []; T.writing = false; T.post = r.post; drawTalk(); focusPane('ask'); } return; }
   const id = form.slice(6); if (!v(form) || !mayRun()) return; const r = await api('reply', { post: T.post, parent: id === T.post ? null : id, text: v(form) + (T.refs.ask.length ? '\n\n' + T.refs.ask.map((x) => '`' + x.path + '`' + (x.fn ? ` (${x.fn})` : '')).join(' ') : ''), options: agentOptions() }).catch((x) => say(x.message, 5000)); if (r?.comment) { clear(form); T.refs.ask = []; T.replyTo = null; drawTalk(); }
 }
 function talkKey(e) { // true when handled. Enter sends, Shift+Enter makes a new line
-  const f = e.target.closest('[data-form]'); if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return false; if (e.target.matches('.bare')) { e.preventDefault(); e.target.blur(); return true; }
+  const f = e.target.closest('[data-form]'); if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return false;
+  if (e.target.matches('.own')) { e.preventDefault(); if (e.isComposing) return true; const t = chatNow().turns.at(-1), i = t.report.asks.findIndex((a, k) => !answerTo(t, k)); if (i < 0) sendAnswers(t); else document.querySelector(`[data-keep="answer:${t.id}:${i}"]`).focus(); return true; } if (e.target.matches('.bare')) { e.preventDefault(); e.target.blur(); return true; }
   if (!f || e.shiftKey) return false; if (e.target.matches('[data-keep="title"]')) { e.preventDefault(); f.querySelector('textarea').focus(); return true; } if (e.target.matches('textarea')) { e.preventDefault(); submitTalk(f.dataset.form); return true; } return false;
 }
 $('main').addEventListener('click', async (e) => {
@@ -199,7 +213,8 @@ $('main').addEventListener('click', async (e) => {
   else if (has('dropchat')) { if (await sure(w('deleteChatSure'))) go('dropChat', { chat: d.dropchat }); }
   else if (has('tick')) { const s = c.plan.steps[d.tick]; s.done = !s.done; savePlan(c); } else if (has('cut')) { c.plan.steps.splice(+d.cut, 1); savePlan(c); } else if (has('add')) { c.plan.steps.push({ id: 'n' + Date.now().toString(36), title: '', files: [], done: false }); savePlan(c); bodyOf('chat').querySelector(`[data-step="${c.plan.steps.length - 1}"]`)?.focus(); }
   else if (has('showplan')) bodyOf('chat').querySelector('.scroll').scrollTop = 0; else if (has('run')) buildPlan(); else if (has('until')) { c.plan.until = c.plan.steps[+d.until].id; savePlan(c); }
-  else if (has('pick')) { const [id, i, j] = d.pick.split(':'), x = c.turns.find((y) => y.id === id), a = x.report.asks[i]; sendChat(`${a.question}\n${a.options[j].label}`, { refs: [], mode: x.mode }); }
+  else if (has('pick')) { const [id, i, j] = d.pick.split(':'), x = c.turns.find((y) => y.id === id), a = x.report.asks[i]; if (x.report.asks.length > 1) { const k = T.picks[id] ||= {}; if (k[i] === +j) delete k[i]; else k[i] = +j; drawTalk(); } else sendChat(`${a.question}\n${a.options[j].label}`, { refs: [], mode: x.mode }); }
+  else if (has('answers')) sendAnswers(c.turns.find((y) => y.id === d.answers));
   else if (has('again')) { const x = c.turns.find((y) => y.id === d.again); sendChat(x.text, { refs: x.refs, mode: x.mode }); }
   else if (has('allow')) { const x = c.turns.find((y) => y.id === d.allow); sendChat(`${w('sayAllowed')}\n${x.denied.map((y) => y.command).join('\n')}`, { mode: 'code', refs: [], allow: x.denied.map((y) => `${y.tool}(${y.command})`) }); }
   else if (has('undo')) { if (await sure(w('undoSure'))) go('undo', { chat: c.id, turn: d.undo }); } else if (has('more')) { T.more.has(d.more) ? T.more.delete(d.more) : T.more.add(d.more); drawTalk(); } else if (has('full2')) { T.full.has(d.full2) ? T.full.delete(d.full2) : T.full.add(d.full2); drawTalk(); }
