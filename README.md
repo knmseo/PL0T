@@ -30,7 +30,7 @@ Then open the PL0T folder and double-click **Add to desktop** (`.cmd` on Windows
 - **To update:** Settings, General, Check for updates.
 - **Moved the PL0T folder, or Node.js?** Run Add to desktop again.
 - **On the taskbar or Dock,** pin the desktop icon, not the open window.
-- **If it doesn't open,** look in `.pl0t/log.txt` in your home folder.
+- **If it doesn't open,** look in `.pl0t/log.txt` in your home folder. `log-before.txt` beside it is from the time before.
 
 It opens on a blank page: pick a project, then its panels. It runs on this computer only, and updates whenever a file is saved, so you can keep it beside Claude Code or Codex.
 

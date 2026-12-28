@@ -20,7 +20,9 @@ function openProject(dir, send) {
    window: it runs behind its own window instead of a terminal (desktop/open.js); restart: starts it again after an update. */
 function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), window = false, restart = null } = {}) {
   if (root) { root = path.resolve(root); if (!fs.statSync(root).isDirectory()) throw Error('Not a folder: ' + root); }
-  const listeners = new Set(); let now = null, left = false, seen = Date.now();
+  const listeners = new Set(); let now = null, seen = Date.now(), flying = 0, coming = Date.now() + 120000; // until then a page is expected to show up
+  /* Pages that are open. One only leaves this list when it says goodbye: a lost connection is not a closed window (a sleeping laptop, a slow project). */
+  const pages = new Set(); let newest = ''; // their names start with the time they opened, so an older window that finds its way back can be told to close
   const busy = () => downloading() || !!now && (!!now.git.busy || now.agent.data.chats.some((c) => c.building || c.turns.some((t) => t.running)) || now.agent.data.posts.some((p) => p.comments.some((c) => c.running)));
   const update = async () => { if (busy()) return { why: 'busy' }; const r = await news.update(); if (r.ok && restart) { r.restarts = true; setTimeout(restart, 300); } return r; };
   const send = (msg) => { const line = `data: ${JSON.stringify(msg)}\n\n`; for (const r of listeners) r.write(line); };
@@ -29,7 +31,8 @@ function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), w
   const open = ({ path: p }) => { const dir = desk.clean(p); if (!desk.isDir(dir)) return { why: 'nofolder' }; if (desk.tooBig(dir)) return { why: 'big' }; if (now?.dir !== dir) go(dir); return { ok: true }; };
   if (root) go(root);
   const server = http.createServer((req, res) => {
-    seen = Date.now(); const url = new URL(req.url, 'http://x'), host = (req.headers.host || '').replace(/:\d+$/, '');
+    seen = Date.now(); const url = new URL(req.url, 'http://x'), live = url.pathname === '/api/events'; if (!live) { flying++; res.on('close', () => { flying--; seen = Date.now(); }); }
+    const host = (req.headers.host || '').replace(/:\d+$/, '');
     const reply = (code, type, body) => { res.writeHead(code, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }); res.end(body); };
     if (host !== '127.0.0.1' && host !== 'localhost') return reply(403, 'text/plain', 'Local only');
     if (url.pathname.startsWith('/api/')) {
@@ -39,7 +42,7 @@ function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), w
       if (url.pathname === '/api/browse') return json(desk.browse(url.searchParams.get('path')));
       if (!now && /^\/api\/(project|talk|git|hub)/.test(url.pathname)) return reply(409, 'text/plain', 'No project is open');
       if (url.pathname === '/api/project') { try { return reply(200, 'application/json', JSON.stringify(readProject(now.dir))); } catch (e) { return reply(500, 'text/plain', String(e.message)); } }
-      if (url.pathname === '/api/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write(': hi\n\n'); left = false; listeners.add(res); req.on('close', () => { listeners.delete(res); seen = Date.now(); }); return; }
+      if (url.pathname === '/api/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write(': hi\n\n'); coming = 0; const me = url.searchParams.get('me') || ''; if (newest && parseInt(me) < parseInt(newest)) { res.end(`data: ${JSON.stringify({ type: 'moved', to: newest })}\n\n`); return; } if (me) pages.add(me); listeners.add(res); req.on('close', () => { listeners.delete(res); seen = Date.now(); }); return; }
       if (url.pathname === '/api/talk') return reply(200, 'application/json', JSON.stringify(now.agent.data));
       const wait = (p) => { p.then(json).catch((e) => reply(500, 'text/plain', String(e.message))); };
       if (url.pathname === '/api/repos') return wait(repos());
@@ -54,7 +57,7 @@ function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), w
         let body = ''; req.setEncoding('utf8'); req.on('data', (d) => { body += d; if (body.length > 2e6) req.destroy(); });
         req.on('end', async () => {
           let b; try { b = JSON.parse(body || '{}'); } catch { return reply(400, 'text/plain', 'Bad request'); }
-          const { agent, git, hub } = now || {}, MINE = { download: () => download(b, send), stopDownload: () => stopDownload(), open: () => open(b), close: () => { now?.close(); now = null; }, forget: () => { desk.forget(String(b.path)); return { list: desk.listed() }; }, pref: () => desk.setPref(b.k, b.v), bye: () => { left = true; }, onlyMe: () => send({ type: 'moved', to: String(b.me) }), link: () => ({ ok: openOut(b.url) }), version: () => news.version(), check: () => news.check(), update: () => update(), signin: () => ({ started: signIn(b.who, send) }) };
+          const { agent, git, hub } = now || {}, MINE = { download: () => download(b, send), stopDownload: () => stopDownload(), open: () => open(b), close: () => { now?.close(); now = null; }, forget: () => { desk.forget(String(b.path)); return { list: desk.listed() }; }, pref: () => desk.setPref(b.k, b.v), bye: () => { pages.delete(String(b.me)); coming = 0; }, onlyMe: () => { newest = String(b.me); for (const x of pages) if (x !== String(b.me)) pages.delete(x); send({ type: 'moved', to: String(b.me) }); }, link: () => ({ ok: openOut(b.url) }), version: () => news.version(), check: () => news.check(), update: () => update(), signin: () => ({ started: signIn(b.who, send) }) };
           const DO = { say: () => { const go = agent.say(b); return Promise.race([go, new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]); }, build: () => Promise.race([agent.build(b), new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]), stop: () => agent.stop(b.id), plan: () => agent.setPlan(b.chat, b.plan || {}), undo: () => agent.undoTurn(b.chat, b.turn), dropChat: () => agent.dropChat(b.chat), post: () => agent.post(b), reply: () => agent.reply(b), mark: () => agent.mark(b), retry: () => agent.retry(b), dropPost: () => agent.dropPost(b.post), git: () => git.act(b), hub: () => hub.act(b) };
           const fn = Object.hasOwn(MINE, act[1]) ? MINE[act[1]] : Object.hasOwn(DO, act[1]) ? DO[act[1]] : null; if (!fn) return reply(404, 'text/plain', 'Not found'); if (!now && !Object.hasOwn(MINE, act[1])) return reply(409, 'text/plain', 'No project is open');
           try { reply(200, 'application/json', JSON.stringify((await fn()) ?? {})); } catch (e) { reply(500, 'text/plain', String(e.message)); }
@@ -65,9 +68,10 @@ function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), w
     const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1), type = TYPES[path.extname(name)];
     if (!type || !/^[\w.-]+$/.test(name) || !fs.existsSync(path.join(UI, name))) return reply(404, 'text/plain', 'Not found');
     if (name !== 'index.html' || url.searchParams.get('key') !== key) return reply(200, type, fs.readFileSync(path.join(UI, name)));
+    if (name === 'index.html') coming = Date.now() + 60000;
     reply(200, type, fs.readFileSync(path.join(UI, name), 'utf8').replace('<!-- settings -->', () => `<script>window.WINDOW = ${window}; window.VERSION = ${JSON.stringify(VERSION)}; window.PREFS = ${JSON.stringify(Object.fromEntries(desk.allPrefs())).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ' ')}</script>`));
   });
-  return new Promise((ok, no) => { server.on('error', no); server.listen(port, '127.0.0.1', () => ok({ url: `http://127.0.0.1:${server.address().port}/?key=${key}`, status: () => ({ port: server.address()?.port, key, dir: now?.dir, watched: listeners.size, left, quiet: Date.now() - seen, busy: busy() }), stop: () => { now?.close(); desk.savePrefs(); stopSignIn(); for (const r of listeners) r.end(); server.close(); } })); });
+  return new Promise((ok, no) => { server.on('error', no); server.listen(port, '127.0.0.1', () => ok({ url: `http://127.0.0.1:${server.address().port}/?key=${key}`, status: () => ({ port: server.address()?.port, key, dir: now?.dir, watched: listeners.size, pages: pages.size, loading: flying > 0 || Date.now() < coming, quiet: Date.now() - seen, busy: busy() }), stop: () => { now?.close(); desk.savePrefs(); stopSignIn(); for (const r of listeners) r.end(); server.close(); } })); });
 }
 module.exports = { start };
 

@@ -125,3 +125,5 @@ Object.assign(WORDS.en, { v_check: "Check for updates", v_checking: "Checking", 
 Object.assign(WORDS.ko, { v_check: "업데이트 확인", v_checking: "확인 중", v_latest: "최신 버전입니다.", v_get: "업데이트하고 다시 시작", v_getOnly: "업데이트", v_updating: "업데이트 중", v_restarting: "PL0T 다시 시작 중", v_done: "업데이트했습니다. PL0T를 멈췄다가 다시 켜면 적용됩니다.", v_busy: "Claude나 git이 아직 작업 중입니다. 끝난 뒤에 업데이트하세요.", v_nofetch: "업데이트를 확인하지 못했습니다.", v_noupdate: "업데이트하지 못했습니다. PL0T 폴더의 파일이 바뀌어 있습니다.", v_noclone: "git으로 받은 것이 아니라서 스스로 업데이트할 수 없습니다.", v_nogit: "git이 없어 스스로 업데이트할 수 없습니다.", v_moved: "PL0T가 다른 창에 열려 있습니다. 이 창은 닫아도 됩니다." });
 Object.assign(WORDS.en, { a_own: "Add a note, or type your own answer", a_type: "Type your answer", a_send: "Send answers" });
 Object.assign(WORDS.ko, { a_own: "덧붙이거나 직접 답하기", a_type: "답을 쓰세요", a_send: "답 보내기" });
+Object.assign(WORDS.en, { reconnecting: "Reconnecting to PL0T", lostWindow: "PL0T stopped. Double-click its icon to open it again. Your files and chats are saved." });
+Object.assign(WORDS.ko, { reconnecting: "PL0T에 다시 연결하는 중", lostWindow: "PL0T가 멈췄습니다. 아이콘을 더블클릭해 다시 여세요. 파일과 대화는 저장되어 있습니다." });
