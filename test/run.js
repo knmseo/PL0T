@@ -27,6 +27,7 @@ const tests = {
     }
   },
   'a closed pane comes back where it was'() { const t = { dir: 'row', r: .6, a: 'map', b: { dir: 'col', r: .4, a: 'info', b: 'code' } }, x = T.remove(t, 'code'); assert.deepEqual(T.insert(x.tree, 'code', x.was.by, x.was.side, x.was.share), t); },
+  'a calm map opens the busy folders first, and none when asked for the least'() { const t = buildTree(P.files), dirs = []; const walk = (n) => { for (const d of n.dirs.values()) { dirs.push(d.path); walk(d); } }; walk(t); assert.equal(quietFolders(t, P.links, 0).size, dirs.length); assert(!quietFolders(t, P.links, 40).has('lib')); },
   'no two blocks overlap on the map'() { const t = buildTree(P.files), m = layoutTree(t, quietFolders(t, P.links)); for (const a of m.blocks) for (const b of m.blocks) if (a !== b) assert(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, a.id + ' / ' + b.id); },
 };
 let bad = 0; for (const [n, t] of Object.entries(tests)) try { t(); console.log('ok   ' + n); } catch (e) { bad++; console.log('FAIL ' + n + '\n     ' + e.message.split('\n').slice(0, 12).join('\n     ')); }

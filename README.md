@@ -22,12 +22,12 @@ You need [Node.js](https://nodejs.org) 20 or newer. For Chat and Inquiries, also
 ```
 git clone https://github.com/knmseo/PL0T
 cd PL0T
-node core/server.js /path/to/your/project
+node core/server.js
 ```
 
 There is nothing to install or build. To update later, run `git pull`.
 
-The map opens in your browser. Leave out the path and it asks for the folder. It runs on this computer only, and updates whenever a file is saved, so you can keep it beside Claude Code or Codex.
+It opens in your browser on a blank page: pick a project, then a layout. To go straight to a project, add its path: `node core/server.js /path/to/project`. It runs on this computer only, and updates whenever a file is saved, so you can keep it beside Claude Code or Codex.
 
 To run it as a desktop window instead (downloads Electron once):
 
@@ -51,6 +51,9 @@ npm run desktop
 | Switch Chat between Plan and Code | Plan, Code, beside the prompt | `Alt` `P`, `Alt` `C` |
 | Go to Inquiries | Inquiries, at the top | `Alt` `I` |
 | Go to Git, or straight to the commit message | Git, at the top | `Alt` `G`, `Alt` `Shift` `G` |
+| Switch project | The project's name, top left | `Alt` `O` |
+| Switch, save or close a layout | Layout | `Alt` `L` |
+| Show more or less on screen | Layout, or Settings, Appearance | `Alt` `]`, `Alt` `[` |
 | Settings | Settings | `Ctrl ,` or `⌘ ,` |
 | Go back | Back | `Backspace` or `Esc` |
 
@@ -73,7 +76,11 @@ Not in the panel: blame, submodules, worktrees, commit signing setup. Pull reque
 
 ### Panes
 
-The screen is tiled, like a tiling window manager: panes always fill it and never overlap. Your layout is remembered for each project.
+A project opens empty. Pick a layout (Look around, Plan and code, Ask questions, Commit and push, or one you saved), continue where you left off, or open a single panel. Settings can skip this and go straight to the last layout. Switching layouts closes open files.
+
+The screen is tiled, like a tiling window manager: panes always fill it and never overlap.
+
+Three levels set how much is on screen. **Relaxed** is the default. **Dense** has tighter spacing, more open folders and every part of each answer. **Minimal** keeps folders closed and shows only what was done.
 
 | To do this | Mouse | Keyboard |
 |---|---|---|
@@ -88,11 +95,11 @@ On a Mac, `Alt` is `⌥ Option`.
 
 The line above the map says what is lit up and why. Lines in the accent colour go to what a file uses. Blue lines come from what uses it. Dashed lines are page links and mentions.
 
-Each open file gets its own pane. Following a link inside a file stays in that pane; `Ctrl` or `⌘` click opens another. Code follows the file you're in, and Pin keeps it so two files can be compared.
+Each open file gets its own pane, with its code one button away. Following a link inside a file stays in that pane; `Ctrl` or `⌘` click opens another. Code follows the file you're in, and Pin keeps it so two files can be compared.
 
 ## Your data
 
-Chats and inquiries are kept in `.pl0t` in your home folder. Nothing is added to the project. Before each Code turn the app stores a snapshot in git's own storage, without touching your history or staged files, so the turn can be undone.
+Chats, inquiries, settings, layouts and the project list are kept in `.pl0t` in your home folder. Nothing is added to the project. Before each Code turn the app stores a snapshot in git's own storage, without touching your history or staged files, so the turn can be undone.
 
 Claude Code runs with the hooks and settings of the project you open, so only open projects you trust.
 
@@ -110,10 +117,11 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/other-readers.js` reads HTML, CSS, SQL and Python
 - `core/project.js` reads the folder and connects the files
 - `core/server.js` serves the map on this computer and watches for saves
+- `core/desk.js` keeps settings and the project list, and browses folders
 - `core/watch.js` notices saves
 - `core/git.js` is everything the Git panel can do
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
-- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `git.js` Git and Diff, `settings.js` settings
+- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `git.js` Git and Diff, `settings.js` settings, `home.js` the start page and layouts
 - `desktop/main.js` is the desktop window
 - `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories: `npm test`
 

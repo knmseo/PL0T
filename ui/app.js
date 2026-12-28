@@ -3,7 +3,9 @@
 const FIXED = ['map', 'info', 'chat', 'ask', 'git', 'diff', 'code']; // plus one pane per open file (f1, f2 …) and one per pinned code (c1, c2 …)
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('map:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('map:' + k, JSON.stringify(v)); } catch { /* not kept */ } } };
+/* Your settings. The app keeps them in a file (window.PREFS); a preview without the app uses the browser instead. */
+const store = window.PREFS ? { get: (k, d) => structuredClone(window.PREFS[k] ?? d), set(k, v) { window.PREFS[k] = v == null ? null : structuredClone(v); fetch('api/do/pref' + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k, v }) }).catch(() => {}); } }
+  : { get(k, d) { try { return JSON.parse(localStorage.getItem('map:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('map:' + k, JSON.stringify(v)); } catch { /* not kept */ } } };
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || ''), CTRL = isMac ? '⌘' : 'Ctrl ';
 let lang = store.get('lang', 'en');
 const w = (k) => WORDS[lang][k] ?? WORDS.en[k] ?? k;
@@ -21,6 +23,10 @@ const asDoc = (d, f) => { const was = S.act; S.act = d.id; try { return f(); } f
 const bodyOf = (id) => document.querySelector(`.pane[data-pane="${id}"]>.body`);
 const docOf = (id) => S.docs.find((d) => d.id === 'f' + id.slice(1)) || null; // for f1 and c1
 
+/* How much to show: 0 minimal, 1 relaxed, 2 dense. The map starts with that many files at most; you can open any folder. */
+const level = () => lookPref().dense, FOLD = [0, 40, 84];
+function setLevel(n) { n = Math.max(0, Math.min(2, n)); const now = lookPref(), was = now.dense; store.set('look', { ...now, dense: n }); applyLook(); if (P && n !== was) { defaultClosed = quietFolders(tree, P.links, FOLD[n]); closed = new Set(defaultClosed); keepClosed(); S.auto = true; resetTalk(); placePanes(); drawAll(); frameMap(); } say(`${w('y_dense')}: ${w('y_d' + n)}`); }
+
 // ---------- project ----------
 function take(project) {
   const first = !P, before = files;
@@ -30,7 +36,7 @@ function take(project) {
   callers = new Map();
   for (const f of P.files) for (const [id, flow] of [[null, f.load], ...f.funcs.map((x) => [x.id, x.flow])]) for (const i of flow) if (i.to && i.to[1] != null) { const k = (i.to[0] || f.path) + '#' + i.to[1]; (callers.get(k) || callers.set(k, []).get(k)).push({ file: f.path, fn: id, line: i.l }); }
   tree = buildTree(P.files);
-  if (first) { defaultClosed = quietFolders(tree, P.links); const kept = store.get('closed:' + P.name, null); closed = new Set(kept || defaultClosed); startPanes(); }
+  if (first) { defaultClosed = quietFolders(tree, P.links, FOLD[level()]); const kept = store.get('closed:' + here(), null); closed = new Set(kept || defaultClosed); startPanes(); }
   else for (const f of P.files) { const o = before.get(f.path); if (!o || o.text !== f.text) S.fresh.add(f.path); }
   if (S.pick && !S.pick.endsWith('/') && !files.has(S.pick)) S.pick = null;
   S.docs = S.docs.filter((d) => files.has(d.path)); if (!doc()) S.act = S.docs[0]?.id ?? null; if (!first) syncPanes();
@@ -73,7 +79,7 @@ function paint() {
     const n = near(S.pick), me = boxOf(S.pick), done = new Set();
     const draw = (m, dir) => { for (const [k, ls] of m) { const v = visible(k); if (!cls.has(v)) cls.set(v, dir ? 'near uses' : 'near used'); const key = v + dir; if (done.has(key) || !me || !S.lines) continue; done.add(key); const b = boxOf(k); if (!b || b === me) continue; const soft = ls.every((l) => Object.keys(l.how).every((h) => h === 'opens' || h === 'names')); svg += dir ? curve(me, b, 'var(--acc)', 1.5, soft, 'a') : curve(b, me, 'var(--in)', 1.5, soft, 'i'); } };
     if (S.only !== 'used') draw(n.uses, 1); if (S.only !== 'uses') draw(n.used, 0);
-  } else if (S.lines && !S.lit) { // nothing picked: only how folders lean on each other
+  } else if (S.lines && !S.lit && level()) { // nothing picked: only how folders lean on each other
     const sum = new Map();
     for (const l of P.links) { if (l.how.opens && Object.keys(l.how).length === 1) continue; const a = visible(l.from), b = visible(l.to), A = a.endsWith('/') ? a : dirOf(a) + '/', B = b.endsWith('/') ? b : dirOf(b) + '/'; if (A === B || A === '/' || B === '/' || A.startsWith(B) || B.startsWith(A)) continue; const k = A + '\0' + B; sum.set(k, (sum.get(k) || 0) + 1); }
     for (const [k, n] of [...sum].sort((a, b) => b[1] - a[1]).slice(0, 18)) { const [A, B] = k.split('\0'), a = boxOf(A), b = boxOf(B); if (a && b) svg += curve(a, b, 'var(--line2)', Math.min(5, 1 + n / 14), false, 'g'); }
@@ -99,7 +105,7 @@ function select(id, keep) {
   S.pick = id; S.lit = null; S.only = null; if (id && !id.endsWith('/')) { let d = dirOf(id), any = false; while (d) { if (closed.delete(d)) any = true; d = dirOf(d); } if (any) { keepClosed(); drawMap(); look(); } }
   paint(); drawInfo(); drawTitles(); if (id && !keep) reveal(id);
 }
-const keepClosed = () => store.set('closed:' + P.name, [...closed]);
+const keepClosed = () => store.set('closed:' + here(), [...closed]);
 function toggleFolder(id, want) { const p = id.replace(/\/$/, ''); if (!p) return; const was = boxOf(id), v = S.view, sx = was.x * v.z + v.x, sy = was.y * v.z + v.y; if (want ?? !closed.has(p)) closed.add(p); else closed.delete(p); keepClosed(); drawMap(); const now = boxOf(id); if (now) { v.x = sx - now.x * v.z; v.y = sy - now.y * v.z; } look(); drawInfo(); }
 
 // ---------- side panel ----------
@@ -173,11 +179,11 @@ function drawInside(keep) {
   const el = bodyOf(S.act), f = files.get(S.open), at = el.scrollTop, q = S.q || '';
   const crumbs = f.path.split('/');
   let h = `<div class="crumb">${S.back.length ? `<button data-back>&lt; ${esc(base(S.back[S.back.length - 1].path))}</button>` : ''}<span>${crumbs.map((c, i) => i === crumbs.length - 1 ? `<span class="hi">${esc(c)}</span>` : `<span class="dim">${esc(c)} /</span>`).join(' ')}</span><span class="gap"></span>`
-    + (f.funcs.length > 1 ? `<input class="fq" placeholder="${w('filter')}" aria-label="${w('filter')}" value="${esc(q)}"><button data-all="${S.shown.size ? 0 : 1}">${w(S.shown.size ? 'collapseAll' : 'expandAll')}</button>` : '') + `<button data-copy="${esc(f.path)}">${w('copy')}</button></div>`;
+    + (f.funcs.length > 1 ? `<input class="fq" placeholder="${w('filter')}" aria-label="${w('filter')}" value="${esc(q)}"><button data-all="${S.shown.size ? 0 : 1}">${w(S.shown.size ? 'collapseAll' : 'expandAll')}</button>` : '') + `${S.off.has('code') && /Script|HTML|CSS|SQL|Python/.test(f.lang) ? `<button data-show="code">${w('p_code')}</button>` : ''}<button data-copy="${esc(f.path)}">${w('copy')}</button></div>`;
   if (f.note) h += `<div class="say"><small>${w(f.lang === 'HTML' ? 'pageNote' : 'comment')}</small>${esc(f.note)}</div>`;
   if (f.failed) h += `<p class="warn">${w('syntax')}</p>`;
   const structured = /Script|HTML|CSS|SQL|Python/.test(f.lang);
-  if (!structured) h += `<p class="dim">${w(f.hidden ? 'hidden' : f.text ? 'plain' : 'noCode')}</p>`;
+  if (!structured) h += f.hidden || !f.text ? `<p class="dim">${w(f.hidden ? 'hidden' : 'noCode')}</p>` : `<div class="code">${esc(f.text).split('\n').slice(0, 5000).map((l, i) => `<div data-n="${i + 1}"><span>${l || ' '}</span></div>`).join('')}</div>`;
   else {
     const hit = (s) => !q || s.toLowerCase().includes(q.toLowerCase());
     const gs = f.globals.map((v, i) => [v, i]).filter(([v]) => hit(v.n));
@@ -254,6 +260,7 @@ function closeFile(id) {
 
 // ---------- bars, menu, finder ----------
 function drawBars() {
+  if (!P) return;
   $('name').textContent = P.name; $('branch').textContent = branchText(); $('branch').title = w('g_branchWhy'); $('kFind').textContent = keyText('find'); document.documentElement.lang = lang;
   for (const e of document.querySelectorAll('[data-w]')) e.textContent = w(e.dataset.w);
   const c = changedSet(); $('bChanged').textContent = w('changed') + ' ' + c.set.size; $('bChanged').title = w(c.why); $('bChanged').classList.toggle('on', S.litName === 'changed');
@@ -262,7 +269,7 @@ function drawBars() {
   $('foot').innerHTML = '<button id="state"></button>' + [['open', 'kOpen'], ['back', 'kBack'], ['attach', 'kAttach'], ['lines', 'kLines'], ['copy', 'kCopy']].map(([a, t]) => `<button data-do="${a}">${w(t)} <kbd>${keyText(a)}</kbd></button>`).join('') + `<span class="gap"></span><span class="dim keys">${[['kPane', 'focusRight'], ['kMovePane', 'moveRight'], ['kSize', 'grow'], ['kFull', 'full']].map(([t, k]) => keyText(k) ? w(t) + ' ' + keyText(k) : '').filter(Boolean).join('  ')}</span><span class="dim keys">${num(P.files.length, 'files')}</span>`; drawState();
 }
 /* The panes you can switch on and off, at the top. A bracket means it's open. */
-function drawTabs() { $('panes').innerHTML = FIXED.filter((id) => id !== 'diff' || Tiles.has(S.tree, 'diff')).map((id) => { const code = id === 'code', on = narrow() ? !!placed.panes[id] : code ? Tiles.has(S.tree, 'code') || S.pins.size > 0 : Tiles.has(S.tree, id), none = code && !S.docs.length, k = keyText('pane_' + id); return `<button data-tab="${id}" aria-pressed="${on}"${none ? ' disabled' : ''} title="${none ? w('p_code') + ', ' + w('needFile') : w('why_p_' + id) + (k ? ` (${k})` : '')}">${w('p_' + id)}</button>`; }).join(''); }
+function drawTabs() { $('panes').innerHTML = FIXED.filter((id) => (id !== 'diff' || Tiles.has(S.tree, 'diff')) && (id !== 'code' || S.docs.length)).map((id) => { const code = id === 'code', on = narrow() ? !!placed.panes[id] : code ? Tiles.has(S.tree, 'code') || S.pins.size > 0 : Tiles.has(S.tree, id), none = code && !S.docs.length, k = keyText('pane_' + id); return `<button data-tab="${id}" aria-pressed="${on}"${none ? ' disabled' : ''} title="${none ? w('p_code') + ', ' + w('needFile') : w('why_p_' + id) + (k ? ` (${k})` : '')}">${w('p_' + id)}</button>`; }).join(''); }
 /* One line above the map says what the colours mean right now */
 function drawLegend(step) {
   let h; const c = S.lit && (S.litName === 'changed' ? changedSet() : null), b = (attr, t) => ` <button ${attr} tabindex="-1">${w(t)}</button>`;
@@ -272,7 +279,7 @@ function drawLegend(step) {
   else h = w('lgNone');
   $('legend').innerHTML = h;
 }
-function drawAll() { drawBars(); drawMap(); look(); for (const d of S.docs) asDoc(d, () => drawInside(true)); drawInfo(); drawCodes(); drawTitles(); drawTalk(); drawGit(); }
+function drawAll() { if (!P) return drawHome(); drawBars(); drawMap(); look(); for (const d of S.docs) asDoc(d, () => drawInside(true)); drawInfo(); drawCodes(); drawTitles(); drawTalk(); drawGit(); }
 let noteT; const say = (t, ms = 1600) => { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => $('note').classList.remove('on'), ms); };
 const refOf = (path, x) => '@' + path + (x ? ` (${plainTitle(x).trim()}, ${'line ' + x.line})` : '');
 async function copy(path) { const x = S.open === path && S.fn != null ? files.get(path).funcs.find((k) => k.id === S.fn) : null, t = refOf(path, x); try { await navigator.clipboard.writeText(t); say(w('copied') + ': ' + t); } catch { say(w('copyFail') + t, 6000); } }
@@ -349,21 +356,21 @@ $('main').addEventListener('auxclick', (e) => { const l = e.button === 1 && link
 $('main').addEventListener('contextmenu', (e) => { const l = linkAt(e); if (!l || !files.has(l.path)) return; e.preventDefault(); openMenu(e.clientX, e.clientY, [...(l.inFile ? [['openHere', () => { S.act = l.from; openFile(l.path, l.fn, l.line, true); }]] : []), ['openNew', () => openFile(l.path, l.fn, l.line)], ['attach', () => addRef(refFor(l.path, l.fn))], ['askAbout', () => askAbout(refFor(l.path, l.fn))], ['copy', () => copy(l.path)]]); });
 
 // ---------- panes: tiled, never overlapping ----------
-const START = () => $('main').clientWidth >= 900 ? { dir: 'row', r: .56, a: { dir: 'col', r: .6, a: 'map', b: 'ask' }, b: 'chat' } : { dir: 'col', r: .42, a: 'map', b: 'chat' };
-const fresh = () => { S.tree = START(); S.off = new Set(FIXED.filter((id) => id !== 'code' && !Tiles.has(S.tree, id))); S.was = {}; };
 const HOME = { file: { by: ['map'], side: 'right', share: .5 }, code: { by: ['info'], side: 'bottom', share: .62 }, info: { by: ['map'], side: 'bottom', share: .42 }, ask: { by: ['map'], side: 'bottom', share: .4 }, map: { by: [], side: 'left' }, chat: { by: [], side: 'right' } };
 const narrow = () => innerWidth <= 600, boxes = () => ({ x: 0, y: 0, w: $('main').clientWidth, h: $('main').clientHeight });
 let placed = { panes: {}, bars: [] }, talkSeen = '', gitSeen = '';
-const keepPanes = () => store.set('tiles:' + P.name, { mode: S.mode, tree: S.tree, off: [...S.off], was: S.was, docs: S.docs.map((d) => ({ id: d.id, path: d.path })), pins: [...S.pins], act: S.act });
-function startPanes() {
-  const k = store.get('tiles:' + P.name, null) || {};
-  if (Array.isArray(k.docs) && store.get('reopen', true)) { S.docs = k.docs.filter((d) => files.has(d.path) && /^f\d+$/.test(d.id)).map((d) => ({ ...d, fn: null, mark: null, shown: new Set(), q: '', top: 0, back: [] })); S.pins = new Set(k.pins); S.act = S.docs.some((d) => d.id === k.act) ? k.act : S.docs[0]?.id ?? null; S.pick = S.open; }
-  const names = [...FIXED, ...S.docs.flatMap((d) => [d.id, 'c' + d.id.slice(1)])];
-  if (k.tree === null || (k.tree && Tiles.valid(k.tree, names))) Object.assign(S, { tree: k.tree, off: new Set([...k.off, ...FIXED.filter((id) => id !== 'code' && !Tiles.has(k.tree, id))]), was: k.was || {} }); else fresh();
-  if (k.mode === 'code') S.mode = 'code';
-  syncPanes(); S.focus = Tiles.has(S.tree, 'map') ? 'map' : Tiles.leaves(S.tree)[0];
+/* An empty screen isn't kept, so the last real one can be brought back */
+const keepPanes = () => { if (!S.tree || !P) return; session.set(here()); store.set('tiles:' + here(), { mode: S.mode, tree: S.tree, off: [...S.off], was: S.was, docs: S.docs.map((d) => ({ id: d.id, path: d.path })), pins: [...S.pins], act: S.act }); };
+function restorePanes(k) {
+  S.docs = (k.docs || []).filter((d) => files.has(d.path) && /^f\d+$/.test(d.id)).map((d) => ({ ...d, fn: null, mark: null, shown: new Set(), q: '', top: 0, back: [] })); S.pins = new Set(k.pins); S.act = S.docs.some((d) => d.id === k.act) ? k.act : S.docs[0]?.id ?? null; S.pick = S.open;
+  const names = [...FIXED, ...(k.docs || []).flatMap((d) => [d.id, 'c' + String(d.id).slice(1)])]; if (!k.tree || !Tiles.valid(k.tree, names)) return;
+  Object.assign(S, { full: null, tree: k.tree, off: new Set([...(k.off || []), ...FIXED.filter((id) => id !== 'code' && !Tiles.has(k.tree, id))]), was: k.was || {} }); syncPanes(); S.focus = Tiles.has(S.tree, 'map') ? 'map' : Tiles.leaves(S.tree)[0];
 }
-function resetPanes() { S.full = null; fresh(); S.pins.clear(); S.last = null; S.auto = true; syncPanes(); drawAll(); frameMap(); }
+/* A project opens empty, with a choice of layouts. After a page reload it carries on where it was. */
+function startPanes() {
+  S.saved = store.get('tiles:' + here(), null); if (S.saved?.mode === 'code') S.mode = 'code'; S.off = new Set(FIXED);
+  if (S.saved?.tree && (session.get() === here() || store.get('openWith', 'choose') === 'last')) restorePanes(S.saved); else syncPanes();
+}
 /* Which panes should exist right now. Files each have one; Code exists while some open file has no pinned code of its own. */
 const wantedPanes = () => [...FIXED.filter((id) => id !== 'code' && !S.off.has(id)), ...S.docs.map((d) => d.id), ...(!S.off.has('code') && S.docs.some((d) => !S.pins.has(d.id)) ? ['code'] : []), ...S.docs.filter((d) => S.pins.has(d.id)).map((d) => 'c' + d.id.slice(1))];
 function spotFor(id) { // where a new pane goes
@@ -378,6 +385,7 @@ function spotFor(id) { // where a new pane goes
   if (id === 'diff') { const c = now.chat, to = c && c.h >= 480 && c.w >= 380 ? 'chat' : big(Object.keys(now).filter((x) => x !== 'git')) || 'git'; return { by: [to], side: now[to] ? (to === 'chat' ? 'bottom' : long(now[to])) : 'right', share: .55 }; }
   if (/^c\d/.test(id)) { const f = 'f' + id.slice(1); return { by: [f], side: now[f] ? long(now[f]) : 'right', share: .5 }; }
   if (id === 'code') { const f = [S.act, ...S.docs.map((d) => d.id)].find((x) => now[x]); if (f) return { by: [f], side: long(now[f]), share: .5 }; }
+  if (id === 'ask' || id === 'info') { const b = now.map; if (b && Object.keys(now).length === 1) return { by: ['map'], side: long(b), share: .5 }; }
   return HOME[id];
 }
 function syncPanes() {
@@ -405,7 +413,7 @@ function placePanes() {
   markFocus();
   if ($('bars').children.length !== placed.bars.length) $('bars').innerHTML = placed.bars.map(() => '<div></div>').join('');
   placed.bars.forEach((b, i) => { const e = $('bars').children[i]; e.className = 'split ' + b.dir + (e.classList.contains('on') ? ' on' : ''); e.dataset.i = i; Object.assign(e.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' }); });
-  $('empty').hidden = !!tree; mapResized();
+  $('empty').hidden = !!tree; document.body.classList.toggle('blankpage', !tree); drawStart(); mapResized();
   const seen = ['chat', 'ask'].filter((x) => placed.panes[x]).join(); if (seen !== talkSeen) { talkSeen = seen; if (map) drawTalk(); }
   const git = ['git', 'diff'].filter((x) => placed.panes[x]).join(); if (git !== gitSeen) { gitSeen = git; if (map) drawGit(); }
 }
@@ -432,7 +440,7 @@ function setFocus(id) {
   if (narrow()) { placePanes(); drawTabs(); } markFocus();
 }
 function focusPane(id) { if (!Tiles.has(S.tree, id) || (S.full && S.full !== id)) id = S.full || Tiles.leaves(S.tree)[0]; if (!id) return; setFocus(id); const b = bodyOf(id); if (b && !b.contains(document.activeElement)) b.focus({ preventScroll: true }); }
-function showPane(id) { if (S.full && S.full !== id) S.full = null; S.off.delete(id); syncPanes(); drawCodes(); drawTitles(); focusPane(id); }
+function showPane(id) { const bare = !S.tree; if (S.full && S.full !== id) S.full = null; S.off.delete(id); syncPanes(); drawCodes(); drawTitles(); if (id === 'code') for (const d of S.docs) asDoc(d, () => drawInside(true)); focusPane(id); if (bare) { S.auto = true; frameMap(); } }
 function closePane(id) {
   if (!Tiles.has(S.tree, id)) return; if (/^f\d/.test(id)) return closeFile(id);
   if (/^c\d/.test(id)) S.pins.delete(docOf(id).id), S.off.add('code'); else S.off.add(id);
@@ -440,15 +448,6 @@ function closePane(id) {
 }
 function fullPane(id) { S.full = S.full === id ? null : id; placePanes(); drawTitles(); focusPane(id); }
 function movePane(id, target, side) { S.full = null; S.tree = Tiles.move(S.tree, id, target, side); keepPanes(); placePanes(); drawTitles(); focusPane(id); }
-function paneMenu() {
-  const r = $('bPanes').getBoundingClientRect(), here = (id) => Tiles.has(S.tree, id), codeOn = here('code') || S.pins.size;
-  const items = FIXED.map((id) => ['', id === 'code' && !S.docs.length ? null : () => (here(id) ? closePane(id) : showPane(id)), keyText('pane_' + id), `${(id === 'code' ? codeOn : here(id)) ? '[x]' : '[ ]'} ${w('p_' + id)}${id === 'code' && !S.docs.length ? `, <small>${w('needFile')}</small>` : ''}`]);
-  if (S.docs.length) items.push(null, ...S.docs.map((d, i) => ['', () => focusPane(d.id), keyText('file_' + (i + 1)), `${d.id === S.act ? '&gt;' : '&nbsp;'} ${esc(base(d.path))} <small>${esc(dirOf(d.path))}</small>`]), null, ['closeFiles', () => { S.docs = []; S.pins.clear(); S.act = null; S.full = null; S.focus = 'map'; syncPanes(); drawAll(); if (S.auto) fit(); focusPane('map'); }]);
-  else items.push(null);
-  items.push(['resetPanes', () => { resetPanes(); focusPane(S.act || 'map'); }]);
-  openMenu(r.left, r.bottom + 4, items);
-}
-$('bPanes').onclick = (e) => { e.stopPropagation(); $('menu').hidden ? paneMenu() : hideMenu(); };
 new ResizeObserver(() => { if (P) placePanes(); }).observe($('main'));
 
 // dragging a pane by its title (or anywhere in it with Alt held), and dragging the borders

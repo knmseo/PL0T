@@ -22,7 +22,8 @@ const Tiles = (() => {
   const swap = (t, x, y) => typeof t === 'string' ? (t === x ? y : t === y ? x : t) : { ...t, a: swap(t.a, x, y), b: swap(t.b, x, y) };
   const move = (t, id, target, side) => id === target ? t : side === 'middle' ? swap(t, id, target) : insert(remove(t, id).tree, id, target, side, target ? .5 : undefined);
   /* Pixel boxes for every pane and every border between panes */
-  function place(t, box, gap = 6) {
+  let space = 6;
+  function place(t, box, gap = space) {
     const panes = {}, bars = [];
     const go = (n, b, path) => {
       if (!n) return; if (typeof n === 'string') { panes[n] = b; return; }
@@ -59,6 +60,6 @@ const Tiles = (() => {
   }
   const preview = (b, side, share = .5) => side === 'middle' ? b : side === 'left' ? { ...b, w: b.w * share } : side === 'right' ? { ...b, x: b.x + b.w * (1 - share), w: b.w * share } : side === 'top' ? { ...b, h: b.h * share } : { ...b, y: b.y + b.h * (1 - share), h: b.h * share };
   const valid = (t, names) => { const l = leaves(t), ok = (n) => typeof n === 'string' ? names.includes(n) : !!n && (n.dir === 'row' || n.dir === 'col') && n.r > 0 && n.r < 1 && ok(n.a) && ok(n.b); return ok(t) && new Set(l).size === l.length; };
-  return { leaves, has, remove, insert, swap, move, place, setRatio, grow, beside, dropAt, preview, valid };
+  return { space: (n) => { space = n; }, leaves, has, remove, insert, swap, move, place, setRatio, grow, beside, dropAt, preview, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Tiles;

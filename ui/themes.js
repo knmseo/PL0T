@@ -33,7 +33,7 @@ const THEMES = {
     dark: '#002b36 #073642 #0f4552 #12495a #586e75 #93a1a1 #b3c0c0 #eee8d5 #f58055 #002b36 #4fa8e5 #d3a520 #a3b820 #35bfb3 #a3b820 #8d9e9f',
     light: '#fdf6e3 #eee8d5 #e2dbc5 #dcd5be #93a1a1 #566a71 #3f535a #073642 #b03c10 #ffffff #1c6ca8 #7d5e00 #5c6a00 #146f69 #5c6a00 #586a70' },
 };
-const lookPref = () => ({ theme: 'terminal', base: 'dark', accent: '', size: 13, font: '', ...store.get('look', {}) });
+const lookPref = () => ({ theme: 'terminal', base: 'dark', accent: '', size: 14, font: '', dense: 1, ...store.get('look', {}) });
 const isLight = (l) => l.base === 'light' || (l.base === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
 const themeVars = (id, light) => Object.fromEntries(THEMES[id][light ? 'light' : 'dark'].split(' ').map((c, i) => [THEME_KEYS[i], c]));
 /* Black or white, whichever is easier to read on a colour */
@@ -43,6 +43,8 @@ function applyLook() {
   if (/^#[0-9a-f]{6}$/i.test(l.accent)) { v.acc = l.accent; v.onacc = readableOn(l.accent); }
   for (const [k, c] of Object.entries(v)) root.style.setProperty('--' + k, c);
   root.style.setProperty('--bad', light ? '#b3261e' : '#ff8a80');
+  /* How much is on screen also sets the space between panes and between files on the map */
+  root.dataset.dense = l.dense; Tiles.space(l.dense === 2 ? 6 : l.dense ? 10 : 14); Object.assign(SIZE, l.dense === 2 ? { h: 26, gap: 7, pad: 13 } : l.dense ? { h: 30, gap: 11, pad: 18 } : { h: 34, gap: 14, pad: 24 });
   root.style.setProperty('--size', l.size + 'px'); root.style.setProperty('--round', (t.round || 0) + 'px'); root.style.colorScheme = light ? 'light' : 'dark';
   const font = l.font.replace(/[;{}<>]/g, '').trim() || t.font; if (font) root.style.setProperty('--font', font + ',monospace'); else root.style.removeProperty('--font');
   document.body?.classList.toggle('glass', !!t.glass); document.body?.classList.toggle('soft', !!t.round); root.dataset.light = light ? 1 : 0;

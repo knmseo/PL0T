@@ -3,7 +3,7 @@
    plan  reads and proposes steps     code  edits files     ask  answers inquiries, read-only
    Everything is kept on this computer, in the .pl0t folder of your home folder. */
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
-const programs = require('./programs.js'), snaps = require('./snapshots.js');
+const programs = require('./programs.js'), snaps = require('./snapshots.js'), { home } = require('./desk.js');
 const id = () => crypto.randomBytes(5).toString('hex');
 
 const SHARED = `You are working inside an app that shows the user a map of this project's files. They see your reply split into short labelled parts, so keep each part to one plain sentence. Refer to files by their path from the project root.`;
@@ -45,11 +45,6 @@ function tidy(r) {
 function carry(old, now) { const key = (s) => s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); for (const s of now) { const was = old.find((o) => key(o) === key(s)); if (was) { s.id = was.id; s.done = was.done; } } const lost = old.filter((o) => o.done && !now.some((s) => s.id === o.id)); return [...lost, ...now]; }
 const refsText = (refs) => list(refs).length ? 'The user is pointing at:\n' + refs.map((r) => `- @${r.path}${r.fn ? ` (${r.fn}, line ${r.line})` : ''}`).join('\n') + '\n\n' : '';
 
-/* Before it was called PL0T, the data was kept in .project-map. It's copied once, and the old folder is left as it was. */
-function home() {
-  if (process.env.PL0T_HOME) return process.env.PL0T_HOME; const now = path.join(os.homedir(), '.pl0t'), before = path.join(os.homedir(), '.project-map');
-  if (!fs.existsSync(now) && fs.existsSync(before)) try { fs.cpSync(before, now, { recursive: true }); } catch { /* start empty */ } return now;
-}
 class Agent {
   constructor(root, send) {
     this.root = root; this.send = send; this.live = new Map();

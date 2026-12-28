@@ -5,6 +5,12 @@ const COMMANDS = [
   { id: 'settings', group: 'general', keys: ['Mod+Comma'], run: () => ($('settings').hidden ? openSettings() : closeSettings()) },
   { id: 'mode_plan', group: 'modes', keys: ['Alt+KeyP'], run: () => setMode('plan') },
   { id: 'mode_code', group: 'modes', keys: ['Alt+KeyC'], run: () => setMode('code') },
+  { id: 'projects', group: 'general', keys: ['Alt+KeyO'], run: () => allProjects() },
+  { id: 'layout', group: 'general', keys: ['Alt+KeyL'], run: () => layoutMenu() },
+  { id: 'more', group: 'general', keys: ['Alt+BracketRight'], run: () => setLevel(level() + 1) },
+  { id: 'less', group: 'general', keys: ['Alt+BracketLeft'], run: () => setLevel(level() - 1) },
+  { id: 'openAll', group: 'map', keys: [], run: () => $('bOpenAll').click() },
+  { id: 'tidy', group: 'map', keys: [], run: () => $('bTidy').click() },
   { id: 'prompt', group: 'modes', keys: ['Slash'], run: () => focusPrompt() },
   { id: 'attach', group: 'modes', keys: ['Space'], run: () => act('attach') },
   { id: 'askAbout', group: 'modes', keys: ['Shift+Slash'], run: () => { const p = S.focus === 'map' || S.focus === 'info' ? S.pick : S.open; askAbout(p ? (S.focus === 'map' || S.focus === 'info' ? { path: p } : refFor(p, S.fn)) : null); } },
@@ -46,11 +52,12 @@ const keyText = (id) => { const k = keysOf(id)[0]; return k ? pretty(k) : ''; };
 const commandFor = (combo) => COMMANDS.find((c) => keysOf(c.id).includes(combo)) || (/Shift\+Equal$/.test(combo) ? COMMANDS.find((c) => keysOf(c.id).includes(combo.replace('Shift+', ''))) : null);
 
 addEventListener('keydown', (e) => {
-  if (e.isComposing || !P) return; const c = e.code, combo = comboOf(e), hot = e.ctrlKey || e.metaKey || e.altKey;
+  if (e.isComposing) return; const c = e.code, combo = comboOf(e), hot = e.ctrlKey || e.metaKey || e.altKey;
   if (recording) return recordKey(e, combo);
   if (lifted && c === 'Escape') { e.preventDefault(); letGo(false); return; }
   const cmd = commandFor(combo), typing = e.target.matches('input,textarea,select');
   if (!$('settings').hidden) { if (c === 'Escape' || cmd?.id === 'settings') { e.preventDefault(); closeSettings(); } else trapTab(e); return; }
+  if (!P) { if (cmd?.id === 'settings') { e.preventDefault(); openSettings(); } else if (!hot) homeKey(e); return; }
   if (!$('finder').hidden) {
     if (c === 'Escape' || cmd?.id === 'find') { e.preventDefault(); hideFinder(); }
     else if (c === 'ArrowDown' || c === 'ArrowUp') { e.preventDefault(); hitAt = Math.max(0, Math.min(hits.length - 1, hitAt + (c === 'ArrowDown' ? 1 : -1))); [...$('hits').children].forEach((x, i) => { x.classList.toggle('on', i === hitAt); if (i === hitAt) x.scrollIntoView({ block: 'nearest' }); }); }
@@ -59,6 +66,7 @@ addEventListener('keydown', (e) => {
   if (!$('menu').hidden) { const all = [...$('menu').querySelectorAll('button:not(:disabled)')], at = all.indexOf(document.activeElement); if (c === 'ArrowDown' || c === 'ArrowUp') { e.preventDefault(); all[(at + (c === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus(); } else if (c === 'Escape') { hideMenu(); focusPane(S.focus); } return; }
   if (typing && !hot) { if (talkKey(e)) return; if (c === 'Escape') { e.preventDefault(); if (e.target.matches('.fq')) { S.q = ''; drawInside(true); } focusPane(S.focus); bodyOf(S.focus)?.focus({ preventScroll: true }); } return; }
   if (typing && !cmd) return;
+  if (!S.tree && !hot && startKey(e)) return;
   if (narrow() && cmd?.group === 'panes') return;
   const onButton = e.target.matches('button,a,select') && e.target.tabIndex >= 0;
   if (onButton && (c === 'Enter' || c === 'Space') && !hot) return;

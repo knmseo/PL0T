@@ -7,9 +7,9 @@
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="app.css">
 </head>
-<body>
+<body class="blankpage">
 <header id="bar">
-  <strong id="name"></strong>
+  <button id="name"></button>
   <button id="branch"></button>
   <span id="live" class="dim" data-w="live"></span>
   <span class="gap"></span>
@@ -17,11 +17,11 @@
   <span class="gap"></span>
   <button id="bChanged" data-w="changed"></button>
   <button id="bFind"><span data-w="find"></span> <kbd id="kFind"></kbd></button>
-  <button id="bPanes" data-w="panes"></button>
+  <button id="bPanes" data-w="y_layout"></button>
   <button id="bSet" data-w="settings"></button>
 </header>
 <main id="main">
-  <section class="pane" data-pane="map"><div class="tbar"></div>
+  <section class="pane" data-pane="map" hidden><div class="tbar"></div>
     <div class="body" id="mapPane" tabindex="0">
       <div id="world"><svg id="lines"></svg><div id="blocks"></div></div>
       <div id="legend"></div>
@@ -32,29 +32,32 @@
       </div>
     </div>
   </section>
-  <section class="pane" data-pane="info"><div class="tbar"></div><div class="body" id="info" tabindex="0"></div></section>
-  <section class="pane" data-pane="chat"><div class="tbar"></div><div class="body talk" tabindex="0"></div></section>
-  <section class="pane" data-pane="ask"><div class="tbar"></div><div class="body talk" tabindex="0"></div></section>
-  <section class="pane" data-pane="git"><div class="tbar"></div><div class="body gitp" tabindex="0"></div></section>
-  <section class="pane" data-pane="diff"><div class="tbar"></div><div class="body gitp" tabindex="0"></div></section>
-  <section class="pane" data-pane="code"><div class="tbar"></div><div class="body codeBody" tabindex="0"></div></section>
+  <section class="pane" data-pane="info" hidden><div class="tbar"></div><div class="body" id="info" tabindex="0"></div></section>
+  <section class="pane" data-pane="chat" hidden><div class="tbar"></div><div class="body talk" tabindex="0"></div></section>
+  <section class="pane" data-pane="ask" hidden><div class="tbar"></div><div class="body talk" tabindex="0"></div></section>
+  <section class="pane" data-pane="git" hidden><div class="tbar"></div><div class="body gitp" tabindex="0"></div></section>
+  <section class="pane" data-pane="diff" hidden><div class="tbar"></div><div class="body gitp" tabindex="0"></div></section>
+  <section class="pane" data-pane="code" hidden><div class="tbar"></div><div class="body codeBody" tabindex="0"></div></section>
   <div id="bars"></div><div id="drop" hidden></div>
-  <p id="empty" class="dim" data-w="noPanes" hidden></p>
+  <div id="empty" hidden></div>
 </main>
+<div id="home" hidden></div>
 <footer id="foot"></footer>
 <div id="menu" role="menu" hidden></div>
 <div id="finder" hidden><div role="dialog" aria-modal="true"><input id="q" autocomplete="off" spellcheck="false"><ol id="hits"></ol></div></div>
 <div id="settings" hidden></div>
 <div id="note" role="status"></div>
+<!-- settings -->
 <script src="words.js"></script>
 <script src="layout.js"></script>
-<script src="themes.js"></script>
 <script src="tiles.js"></script>
+<script src="themes.js"></script>
 <script src="app.js"></script>
 <script src="commands.js"></script>
 <script src="talk.js"></script>
 <script src="git.js"></script>
 <script src="settings.js"></script>
+<script src="home.js"></script>
 <script src="start.js"></script>
 </body>
 </html>

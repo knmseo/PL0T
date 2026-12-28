@@ -14,8 +14,19 @@ function buildTree(files) {
   return root;
 }
 
+/* For a calmer map: start with every folder closed, then open the busiest ones while there is room for what's inside */
+function calmFolders(root, links, most) {
+  const all = [], walk = (n) => { for (const d of n.dirs.values()) { all.push(d); walk(d); } }; walk(root); const closed = new Set(all.map((d) => d.path)), busy = new Map(), code = (f) => /JavaScript|TypeScript|HTML|CSS|SQL|Python/.test(f.lang);
+  for (const l of links) if (l.how.uses || l.how.imports || l.how.starts) for (const p of [l.from, l.to]) busy.set(p, (busy.get(p) || 0) + 1);
+  const worth = (d) => (!d.all.some(code) || /(^|\/)(tests?|__tests__|spec|docs?|migrations|fixtures|examples|\.\w+)$/i.test(d.path) ? 0 : d.all.reduce((s, f) => s + (busy.get(f.path) || 0), 0)), adds = (d) => d.files.length + d.dirs.size - 1;
+  let shown = root.files.length + root.dirs.size, next = [...root.dirs.values()];
+  while (next.length) { next.sort((a, b) => worth(b) - worth(a)); const d = next.shift(); if (!worth(d) || shown + adds(d) > most) continue; closed.delete(d.path); shown += adds(d); next.push(...d.dirs.values()); }
+  return closed;
+}
+
 /* Folders that rarely matter while reading code start closed. Big projects close more of them. */
-function quietFolders(root, links) {
+function quietFolders(root, links, most = 84) {
+  if (most < 84) return calmFolders(root, links, most);
   const closed = new Set(), code = (f) => /JavaScript|TypeScript|HTML|CSS|SQL|Python/.test(f.lang), busy = new Map();
   for (const l of links) if (l.how.uses || l.how.imports || l.how.starts) { busy.set(l.from, (busy.get(l.from) || 0) + 1); busy.set(l.to, (busy.get(l.to) || 0) + 1); }
   const list = []; const walk = (n) => { for (const d of n.dirs.values()) { list.push(d); walk(d); } }; walk(root);
@@ -23,7 +34,7 @@ function quietFolders(root, links) {
   const shown = () => { let n = 0; const w = (x) => { n += x.files.length; for (const d of x.dirs.values()) if (!closed.has(d.path)) w(d); }; w(root); return n; };
   const leaves = list.filter((d) => !closed.has(d.path)).sort((a, b) => score(a) - score(b));
   function score(d) { return d.all.reduce((s, f) => s + (busy.get(f.path) || 0) + (f.funcs || []).length / 4, 0) / d.all.length; }
-  while (shown() > 84 && leaves.length > 3) closed.add(leaves.shift().path);
+  while (shown() > most && leaves.length > 3) closed.add(leaves.shift().path);
   return closed;
 }
 
