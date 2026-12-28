@@ -366,7 +366,7 @@ function restorePanes(k) {
   const names = [...FIXED, ...(k.docs || []).flatMap((d) => [d.id, 'c' + String(d.id).slice(1)])]; if (!k.tree || !Tiles.valid(k.tree, names)) return;
   Object.assign(S, { full: null, tree: k.tree, off: new Set([...(k.off || []), ...FIXED.filter((id) => id !== 'code' && !Tiles.has(k.tree, id))]), was: k.was || {} }); syncPanes(); S.focus = Tiles.has(S.tree, 'map') ? 'map' : Tiles.leaves(S.tree)[0];
 }
-/* A project opens empty, with a choice of layouts. After a page reload it carries on where it was. */
+/* A project opens without panels, on the page in arrange.js. After a page reload it carries on where it was. */
 function startPanes() {
   S.saved = store.get('tiles:' + here(), null); if (S.saved?.mode === 'code') S.mode = 'code'; S.off = new Set(FIXED);
   if (S.saved?.tree && (session.get() === here() || store.get('openWith', 'choose') === 'last')) restorePanes(S.saved); else syncPanes();
@@ -375,7 +375,7 @@ function startPanes() {
 const wantedPanes = () => [...FIXED.filter((id) => id !== 'code' && !S.off.has(id)), ...S.docs.map((d) => d.id), ...(!S.off.has('code') && S.docs.some((d) => !S.pins.has(d.id)) ? ['code'] : []), ...S.docs.filter((d) => S.pins.has(d.id)).map((d) => 'c' + d.id.slice(1))];
 function spotFor(id) { // where a new pane goes
   const now = Tiles.place(S.tree, boxes()).panes, long = (b) => b.w > b.h ? 'right' : 'bottom', big = (list) => list.sort((a, b) => now[b].w * now[b].h - now[a].w * now[a].h)[0];
-  if (S.was[id]?.by.some((x) => now[x])) return S.was[id];
+  const was = S.was[id], by = was?.by.flatMap((x) => (x === 'file' ? S.docs.map((d) => d.id) : [x])).filter((x) => now[x]); if (by?.length) return { ...was, by };
   if (/^f/.test(id)) {
     const others = Object.keys(now).filter((x) => /^f/.test(x)); if (!others.length) { const at = S.was.file?.by.some((x) => now[x]) ? S.was.file : HOME.file, b = now[at.by[0]]; if (at !== HOME.file) return at; if (b && now.ask && now.ask.x === b.x && now.ask.w === b.w) return { by: ['map', 'ask'], side: 'right', share: .5 }; return b ? { by: ['map'], side: long(b), share: .5 } : { by: [big(Object.keys(now))].filter(Boolean), side: 'right', share: .5 }; }
     const roomy = (x) => { const b = now[x]; return b.w > b.h ? b.w >= 640 : b.h >= 420; }; let to = now[S.last] && /^f/.test(S.last) ? S.last : others[others.length - 1]; if (!roomy(to)) to = big(others); if (!roomy(to)) to = big(Object.keys(now));
@@ -390,7 +390,8 @@ function spotFor(id) { // where a new pane goes
 }
 function syncPanes() {
   const want = wantedPanes();
-  for (const id of Tiles.leaves(S.tree).sort((a, b) => /^[fc]\d/.test(b) - /^[fc]\d/.test(a))) if (!want.includes(id)) { const x = Tiles.remove(S.tree, id); S.tree = x.tree; if (x.was) S.was[/^f/.test(id) ? 'file' : id] = x.was; }
+  const turnOf = (id) => (/^c(\d|ode)/.test(id) ? 0 : /^f\d/.test(id) ? 1 : 2); // code goes first, so a file remembers the place both had together
+  for (const id of Tiles.leaves(S.tree).sort((a, b) => turnOf(a) - turnOf(b))) if (!want.includes(id)) { const x = Tiles.remove(S.tree, id); S.tree = x.tree; if (x.was) S.was[/^f\d/.test(id) ? 'file' : id] = id === 'code' ? { ...x.was, by: x.was.by.map((y) => (/^f\d/.test(y) ? 'file' : y)) } : x.was; }
   for (const id of want) if (!Tiles.has(S.tree, id)) { let at = spotFor(id); if (!at.by.some((x) => Tiles.has(S.tree, x))) at = { by: null, side: at.side, share: .45 }; S.tree = Tiles.insert(S.tree, id, at.by, at.side, at.share); }
   for (const el of document.querySelectorAll('.pane')) if (/^[fc]\d/.test(el.dataset.pane) && !want.includes(el.dataset.pane)) el.remove();
   for (const id of want) if (!bodyOf(id)) { const el = document.createElement('section'); el.className = 'pane'; el.dataset.pane = id; el.innerHTML = `<div class="tbar"></div><div class="body ${id[0] === 'f' ? 'inside' : 'codeBody'}" tabindex="0"></div>`; $('bars').before(el); }
@@ -454,6 +455,7 @@ new ResizeObserver(() => { if (P) placePanes(); }).observe($('main'));
 let lifted = null;
 const mainAt = (e) => { const r = $('main').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 $('main').addEventListener('pointerdown', (e) => {
+  if (e.target.closest('#empty')) return; // the sketch has its own
   const el = e.target.closest('.pane'), bar = e.target.closest('.split'); hideMenu();
   if (bar) {
     e.preventDefault(); const b = placed.bars[bar.dataset.i]; bar.classList.add('on'); bar.setPointerCapture(e.pointerId);

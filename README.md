@@ -93,7 +93,7 @@ Not in the panel: blame, submodules, worktrees, commit signing setup, merge queu
 
 ### Panes
 
-A project opens empty. Pick a layout (Look around, Plan and code, Ask questions, Commit and push, or one you saved), continue where you left off, or open a single panel. Settings can skip this and go straight to the last layout. Switching layouts closes open files.
+A project opens without any panels. **Start where you left off** brings back the last arrangement with its files. Beside it is a small copy of the screen to arrange yourself: click a name to add or remove a panel, drag tiles to move them, drag borders to resize, then open it or save it as a layout. File and Code mark where files will open. The panel shortcuts work there too, and numbers open saved layouts. Layout > Arrange panels comes back to this page. Settings can skip it. Switching layouts closes open files.
 
 The screen is tiled, like a tiling window manager: panes always fill it and never overlap.
 
@@ -139,7 +139,7 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/git.js` is everything the Git panel can do
 - `core/github.js` is pull requests, issues, forks and downloads, through gh
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
-- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the start page and layouts
+- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the project list, `arrange.js` arranging panels and layouts
 - `desktop/main.js` is the desktop window
 - `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in: `npm test`
 

@@ -1,5 +1,5 @@
 'use strict';
-/* Getting started, one small choice at a time: first a project, then a layout. Nothing opens that you didn't pick. */
+/* Choosing a project: the list, a folder on this computer, or one from GitHub. arrange.js takes over once a project is open. */
 const H = { list: [], at: null, get: null, error: '' };
 const here = () => P?.root || P?.name || '';
 const session = { get: () => { try { return sessionStorage.getItem('in'); } catch { return null; } }, set: (v) => { try { v ? sessionStorage.setItem('in', v) : sessionStorage.removeItem('in'); } catch { /* not kept */ } } };
@@ -34,39 +34,3 @@ function downloadNews(d) { const el = $('hpart'); if (el && H.get?.busy) el.inne
 function homeKey(e) { // arrows move through the rows
   const el = $('home'), l = [...el.querySelectorAll('.hrow:not(:disabled)')], i = l.indexOf(document.activeElement), c = e.code; if (c === 'ArrowDown' || c === 'ArrowUp') { e.preventDefault(); l[Math.max(0, Math.min(l.length - 1, i + (c === 'ArrowDown' ? 1 : -1)))]?.focus(); } else if (c === 'Escape' && (H.at || (H.get && !H.get.busy))) { e.preventDefault(); H.at = H.get = null; H.error = ''; drawHome(); } else if (c === 'Backspace' && H.at?.up && !e.target.matches('input')) { e.preventDefault(); goBrowse(H.at.up); }
 }
-
-// ---------- choosing a layout ----------
-const PRESETS = [
-  { id: 'look', tree: 'map' }, { id: 'build', tree: { dir: 'row', r: .5, a: 'map', b: 'chat' } }, { id: 'ask', tree: { dir: 'row', r: .5, a: 'map', b: 'ask' } }, { id: 'commit', tree: { dir: 'row', r: .4, a: 'git', b: 'diff' } },
-];
-const named = () => store.get('layouts', []).filter((l) => l && l.name && Tiles.valid(l.tree, FIXED));
-const paneNames = (tree) => Tiles.leaves(tree).filter((x) => FIXED.includes(x)).map((x) => w('p_' + x)).join(', ');
-/* On a tall, narrow window, side by side becomes one above the other */
-const turn = (t) => (typeof t === 'string' || $('main').clientWidth >= 820 ? t : { ...t, dir: 'col', a: turn(t.a), b: turn(t.b) });
-function useLayout(tree, code = false) {
-  Object.assign(S, { full: null, docs: [], act: null, last: null, was: {}, auto: true, tree: turn(tree), off: new Set(FIXED.filter((id) => !Tiles.has(tree, id) && !(id === 'code' && code))) }); S.pins.clear();
-  syncPanes(); drawAll(); frameMap(); focusPane(Tiles.has(tree, 'chat') ? 'chat' : Tiles.leaves(S.tree)[0]); if (Tiles.has(tree, 'git')) loadGit();
-}
-function carryOnLayout() { const k = S.saved; if (!k?.tree) return; restorePanes(k); drawAll(); frameMap(); focusPane(S.focus); }
-function closeAll() { S.saved = store.get('tiles:' + here(), null); Object.assign(S, { full: null, docs: [], act: null, last: null, tree: null, off: new Set(FIXED) }); S.pins.clear(); document.activeElement?.blur?.(); syncPanes(); drawAll(); }
-async function saveLayout() {
-  let tree = S.tree; for (const id of Tiles.leaves(tree)) if (!FIXED.includes(id) || id === 'code') tree = Tiles.remove(tree, id).tree; if (!tree) return say(w('y_nothing'));
-  const v = await askFor(w('y_save'), [{ hint: w('y_hint') }], w('g_save')); if (!v) return; store.set('layouts', [...named().filter((l) => l.name !== v[0]), { name: v[0].slice(0, 60), tree }]); say(`${w('y_saved')}: ${v[0]}`);
-}
-/* What you see while no panel is open */
-function drawStart() {
-  const el = $('empty'); if (el.hidden || !P) return; const k = S.saved?.tree ? S.saved : null, mine = named(); let n = 0;
-  const row = (attr, name, what, extra = '') => `<div class="hline"><button class="hrow" ${attr} data-n="${++n}"><span class="acc">${n < 10 ? n : ' '}</span> <b>${esc(name)}</b> <span class="dim">${esc(what)}</span></button>${extra}</div>`;
-  const html = `<div class="hin"><h1>${esc(P.name)}</h1><p class="dim">${w('y_what')}</p><div class="hlist">${k ? row('data-lay="last"', w('y_last'), [paneNames(k.tree), ...(k.docs || []).map((d) => base(d.path))].filter(Boolean).join(', ')) : ''}${PRESETS.map((p) => row(`data-lay="${p.id}"`, w('y_' + p.id), paneNames(p.tree))).join('')}${mine.map((l, i) => row(`data-mine="${i}"`, l.name, paneNames(l.tree), `<button class="ic" data-unlay="${i}" title="${w('y_delete')}" aria-label="${w('y_delete')}: ${esc(l.name)}">x</button>`)).join('')}</div><p class="dim">${w('y_one')}</p><div class="seg">${FIXED.filter((id) => id !== 'code' && id !== 'diff').map((id) => `<button data-show="${id}">${w('p_' + id)}</button>`).join('')}</div></div>`;
-  if (el.last !== html) { el.last = html; el.innerHTML = html; } if (document.activeElement === document.body) el.querySelector('.hrow')?.focus();
-}
-$('empty').addEventListener('click', (e) => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset; if (d.lay) d.lay === 'last' ? carryOnLayout() : useLayout(PRESETS.find((p) => p.id === d.lay).tree); else if (d.mine) useLayout(named()[d.mine].tree); else if (d.unlay) { store.set('layouts', named().filter((_, i) => i !== +d.unlay)); drawStart(); } });
-function startKey(e) { const el = $('empty'), l = [...el.querySelectorAll('.hrow')], i = l.indexOf(document.activeElement), m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (m) { const b = el.querySelector(`[data-n="${m[1]}"]`); if (!b) return false; e.preventDefault(); b.click(); return true; } if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); l[Math.max(0, Math.min(l.length - 1, i + (e.code === 'ArrowDown' ? 1 : -1)))]?.focus(); return true; } return false; }
-function layoutMenu() {
-  const r = $('bPanes').getBoundingClientRect(), open = !!S.tree, item = (name, tree) => ['', () => useLayout(tree), '', `${esc(name)} <small>${esc(paneNames(tree))}</small>`];
-  const items = [...PRESETS.map((p) => item(w('y_' + p.id), p.tree)), ...named().map((l) => item(l.name, l.tree)), null, ['y_save', open ? saveLayout : null], ['y_close', open ? closeAll : null], null, ['c_less', level() > 0 ? () => setLevel(level() - 1) : null, keyText('less')], ['c_more', level() < 2 ? () => setLevel(level() + 1) : null, keyText('more')]];
-  if (S.docs.length) items.push(null, ...S.docs.map((d, i) => ['', () => focusPane(d.id), keyText('file_' + (i + 1)), `${d.id === S.act ? '&gt;' : '&nbsp;'} ${esc(base(d.path))} <small>${esc(dirOf(d.path))}</small>`]), ['closeFiles', () => { S.docs = []; S.pins.clear(); S.act = null; S.full = null; S.focus = 'map'; syncPanes(); drawAll(); if (S.auto) fit(); focusPane('map'); }]);
-  openMenu(r.left, r.bottom + 4, items);
-}
-$('bPanes').onclick = (e) => { e.stopPropagation(); $('menu').hidden ? layoutMenu() : hideMenu(); };
-$('name').onclick = (e) => { e.stopPropagation(); $('menu').hidden ? projectMenu() : hideMenu(); };

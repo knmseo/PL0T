@@ -67,6 +67,7 @@ addEventListener('keydown', (e) => {
   if (typing && !hot) { if (talkKey(e)) return; if (c === 'Escape') { e.preventDefault(); if (e.target.matches('.fq')) { S.q = ''; drawInside(true); } focusPane(S.focus); bodyOf(S.focus)?.focus({ preventScroll: true }); } return; }
   if (typing && !cmd) return;
   if (!S.tree && !hot && startKey(e)) return;
+  if (!S.tree && cmd?.group === 'panes') { e.preventDefault(); sketchCommand(cmd.id); return; }
   if (narrow() && cmd?.group === 'panes') return;
   const onButton = e.target.matches('button,a,select') && e.target.tabIndex >= 0;
   if (onButton && (c === 'Enter' || c === 'Space') && !hot) return;
