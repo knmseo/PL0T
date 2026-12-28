@@ -5,6 +5,7 @@ const COMMANDS = [
   { id: 'settings', group: 'general', keys: ['Mod+Comma'], run: () => ($('settings').hidden ? openSettings() : closeSettings()) },
   { id: 'mode_plan', group: 'modes', keys: ['Alt+KeyP'], run: () => setMode('plan') },
   { id: 'mode_code', group: 'modes', keys: ['Alt+KeyC'], run: () => setMode('code') },
+  { id: 'page', group: 'general', keys: ['Alt+KeyR'], run: () => showPage(R.on ? 'dev' : 'prep') },
   { id: 'projects', group: 'general', keys: ['Alt+KeyO'], run: () => allProjects() },
   { id: 'layout', group: 'general', keys: ['Alt+KeyL'], run: () => layoutMenu() },
   { id: 'more', group: 'general', keys: ['Alt+BracketRight'], run: () => setLevel(level() + 1) },
@@ -58,6 +59,7 @@ addEventListener('keydown', (e) => {
   const cmd = commandFor(combo), typing = e.target.matches('input,textarea,select');
   if (!$('settings').hidden) { if (c === 'Escape' || cmd?.id === 'settings') { e.preventDefault(); closeSettings(); } else trapTab(e); return; }
   if (!P) { if (cmd?.id === 'settings') { e.preventDefault(); openSettings(); } else if (!hot && (!typing || /Arrow|Escape/.test(c))) homeKey(e); return; }
+  if (R.on && $('menu').hidden) { prepKey(e, cmd, typing, hot); return; }
   if (!$('finder').hidden) {
     if (c === 'Escape' || cmd?.id === 'find') { e.preventDefault(); hideFinder(); }
     else if (c === 'ArrowDown' || c === 'ArrowUp') { e.preventDefault(); hitAt = Math.max(0, Math.min(hits.length - 1, hitAt + (c === 'ArrowDown' ? 1 : -1))); [...$('hits').children].forEach((x, i) => { x.classList.toggle('on', i === hitAt); if (i === hitAt) x.scrollIntoView({ block: 'nearest' }); }); }

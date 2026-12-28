@@ -1,7 +1,7 @@
 'use strict';
 /* Two panes. Chat: conversations and their plans; a switch by the prompt says whether the next message plans or codes.
    Inquiries: a forum of questions with branching replies. They run side by side. */
-const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, picks: {}, stick: true, offline: !!window.MAP_DATA, sample: false };
+const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, picks: {}, stick: true, list: null, steps: store.get('steps', false), openPlans: new Set(), findPlan: '', offline: !!window.MAP_DATA, sample: false };
 const api = async (what, body = {}) => { const r = await fetch('api/do/' + what + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw Error(await r.text()); return r.json(); };
 const agentOptions = () => store.get('agent', {});
 const chatNow = () => T.chats.find((c) => c.id === T.chat) || null;
@@ -48,19 +48,43 @@ const planState = (c) => c.building || c.turns.some((t) => t.running) ? 'working
 const stateTag = (c) => { const s = planState(c); return `<span class="tag ${{ working: 'answering', done: 'solved', paused: 'warn' }[s] || ''}">${w('pl_' + s)}</span>`; };
 const meter = (p) => { const d = p.steps.filter((s) => s.done).length; return `<span class="meter" aria-label="${d} / ${p.steps.length}">[${p.steps.map((s) => `<i class="${s.done ? 'on' : ''}">${s.done ? '#' : '.'}</i>`).join('')}] ${d} / ${p.steps.length}</span>`; };
 const LOGO = ' ___ _    __  _____\n| _ \\ |  / /\\|_   _|\n|  _/ |_| // | | |\n|_| |____\\__/  |_|';
-function chatList() {
-  const order = { working: 0, paused: 1, part: 2, ready: 3, draft: 4, done: 5 }, list = [...T.chats].sort((a, b) => order[planState(a)] - order[planState(b)] || (b.active || b.at) - (a.active || a.at));
-  if (!list.length) return `<div class="blank"><pre class="logo" aria-hidden="true">${esc(LOGO)}</pre><p class="hi">${w('blank_plan')}</p><ol class="how">${[1, 2, 3].map((n) => `<li>${w('how' + n)}</li>`).join('')}</ol>${T.offline ? `<p class="warn">${w('offline')}</p>` : ''}</div>`;
-  return (T.sample ? `<p class="dim">${w('samplePlans')}</p>` : '') + list.map((c) => { const p = c.plan, n = p ? nextStep(p) : -1; return `<article class="post pl"><div><button class="ptitle" data-openchat="${c.id}">${esc(planName(c))}</button><div class="meta">${isPlan(c) || planState(c) === 'working' ? stateTag(c) : `<span class="tag">${w('withoutPlan')}</span>`}${p ? meter(p) : ''}<span>${ago(c.active || c.at)}</span></div>${n >= 0 ? `<p class="dim">${w('next')}: ${n + 1}. ${esc(p.steps[n].title)}</p>` : ''}</div><div class="row2">${p && n >= 0 ? `<button data-workon="${c.id}">${w('workOn')}</button>` : ''}<button data-dropchat="${c.id}" aria-label="${w('deleteChat')}" title="${w('deleteChat')}">x</button></div></article>`; }).join('');
+/* Every plan, with enough to choose by: how far it is, what comes next, where it came from. Its steps unfold in place. */
+const planSource = (c) => { const x = c.from && typeof R !== 'undefined' && R.preps.find((y) => y.id === c.from.prep); return !c.from ? '' : `${w('fromPrep')}: ${esc(x?.title || c.from.title)}`; };
+const prepNewer = (c) => { const x = c.from && R.preps.find((y) => y.id === c.from.prep), v = x?.log.at(-1)?.v || 0; return x && v > c.from.v && x.plan.parts.length ? v : 0; };
+const stepRows = (steps, row) => { let part = null; return steps.map((s, i) => { const head = s.part && s.part !== part ? `<li class="parthead">${esc(s.part)}</li>` : ''; part = s.part; return head + row(s, i); }).join(''); };
+function planRow(c) {
+  const p = c.plan, n = p ? nextStep(p) : -1, open = T.openPlans.has(c.id), st = planState(c);
+  return `<article class="plrow${c.id === T.chat ? ' cur' : ''}"><div class="plhead"><button class="ptitle" data-openchat="${c.id}">${esc(planName(c))}</button>${isPlan(c) || st === 'working' ? stateTag(c) : ''}<span class="gap"></span><button class="x2" data-dropchat="${c.id}" aria-label="${w('deleteChat')}" title="${w('deleteChat')}">x</button></div>
+    ${p ? `<div class="plfacts">${meter(p)}${n >= 0 ? `<span><span class="dim">${w('next')}</span> ${n + 1}. ${esc(p.steps[n].title)}</span>` : ''}</div>` : ''}
+    <div class="plfoot">${p ? `<button data-unfold="${c.id}" aria-expanded="${open}">${open ? '[-]' : '[+]'} ${num(p.steps.length, 'stepsN')}</button>` : ''}<span>${ago(c.active || c.at)}</span>${c.from ? `<span>${planSource(c)}</span>` : ''}${prepNewer(c) ? `<span class="warn">${w('prepChanged')}</span>` : ''}</div>
+    ${open && p ? `<ol class="plsteps">${stepRows(p.steps, (s, i) => `<li class="${s.done ? 'done' : i === n ? 'now' : ''}"><span class="mark">${s.done ? '[x]' : i === n ? '[&gt;]' : '[ ]'}</span> ${i + 1}. ${esc(s.title)}</li>`)}</ol>` : ''}
+    ${p && n >= 0 ? `<div class="acts"><button class="${c.id === T.chat ? '' : 'main'}" data-workon="${c.id}">${w('workOn')}</button></div>` : ''}</article>`;
 }
-const buildBtn = (c) => { const p = c.plan, from = nextStep(p), to = untilStep(p), busy = !!running() || T.chats.some((x) => x.building); return from < 0 ? `<span class="ok">${w('allDone')}</span>` : `<button class="main" data-run${busy ? ' disabled' : ''}>${c.building ? w('building') + ' ' + (from + 1) + ', ' + w('stopsAfter') + ' ' + (to + 1) : w('build') + ' ' + (from === to ? w('step').toLowerCase() + ' ' + (from + 1) : w('steps') + ' ' + (from + 1) + ' ' + w('to') + ' ' + (to + 1))}</button>`; };
-/* Stays at the top while the thread scrolls, so the current step is always in view */
-const strip = (c) => { const p = c.plan, n = nextStep(p); return `<div class="strip"><button data-showplan title="${w('showPlan')}">${meter(p)} <span class="${c.building ? 'acc' : 'hi'}">${n < 0 ? esc(w('allDone')) : `${n + 1}. ${esc(p.steps[n].title)}`}</span></button>${n < 0 ? '' : buildBtn(c)}${c.paused && !c.building ? `<div class="warn">${w('why_' + c.paused)}</div>` : ''}</div>`; };
-/* The steps themselves. The Build button is in the strip above, which never scrolls away. */
+const howTo = () => `<div class="blank"><pre class="logo" aria-hidden="true">${esc(LOGO)}</pre><p class="hi">${w(S.mode === 'code' ? 'blank_code' : 'blank_plan')}</p><ol class="how">${[1, 2, 3].map((n) => `<li>${w('how' + n)}</li>`).join('')}</ol>${T.offline ? `<p class="warn">${w('offline')}</p>` : ''}</div>`;
+function chatList() {
+  const q = T.findPlan.toLowerCase(), hit = (c) => !q || [planName(c), c.title, ...(c.plan?.steps.map((x) => x.title) || [])].some((x) => (x || '').toLowerCase().includes(q)), all = [...T.chats].filter(hit).sort((a, b) => (b.active || b.at) - (a.active || a.at));
+  const groups = [['gr_going', (c) => isPlan(c) && ['working', 'paused', 'part'].includes(planState(c))], ['gr_ready', (c) => isPlan(c) && ['ready', 'draft'].includes(planState(c))], ['gr_loose', (c) => !isPlan(c)], ['gr_done', (c) => isPlan(c) && planState(c) === 'done']], preps = R.preps.filter((x) => x.plan.parts.length && (!q || x.title.toLowerCase().includes(q)));
+  return (T.sample ? `<p class="dim">${w('samplePlans')}</p>` : '') + groups.map(([name, is]) => { const l = all.filter(is); return l.length ? `<h2>${w(name)}</h2>${l.map(planRow).join('')}` : ''; }).join('')
+    + (preps.length ? `<h2>${w('gr_prep')}</h2>${preps.map((x) => `<article class="plrow"><div class="plhead"><b class="hi">${esc(x.title)}</b></div><div class="plfoot"><span>${num(x.plan.parts.length, 'partsN')}, ${num(x.plan.parts.reduce((n, y) => n + y.steps.length, 0), 'stepsN')}</span><span>${w('version')} ${x.log.at(-1)?.v || 0}</span><span>${ago(x.active)}</span></div><div class="acts"><button data-import="${x.id}">${w('import')}</button></div></article>`).join('')}` : '') || `<p class="dim">${w('noHits')}</p>`;
+}
+const buildBtn = (c) => { const p = c.plan, from = nextStep(p), to = untilStep(p), busy = !!running() || T.chats.some((x) => x.building); return `<button class="main" data-run${busy ? ' disabled' : ''}>${lang === 'ko' ? `${from + 1}${from === to ? '' : `~${to + 1}`}단계 ${w('build')}` : `${w('build')} ${from === to ? w('step').toLowerCase() + ' ' + (from + 1) : w('steps') + ' ' + (from + 1) + ' ' + w('to') + ' ' + (to + 1)}`}</button>`; };
+/* Above the prompt: which plan, what is next and how far to build. In Plan it's one line; in Code it's the whole choice. */
+function todo(c) {
+  const p = c?.plan, n = p ? nextStep(p) : -1, more = T.chats.some((x) => x !== c && x.plan) || R.preps.some((x) => x.plan.parts.length);
+  if (S.mode !== 'code') return p && n >= 0 ? `<div class="todo slim"><span>${meter(p)}</span><button data-mode="code">${w('goBuild')}</button></div>` : '';
+  if (!p) return `<div class="todo slim"><span class="dim">${w('noPlanHere')}</span>${more ? `<button data-allchats>${w('choosePlan')}</button>` : ''}</div>`;
+  const to = untilStep(p), left = p.steps.map((s, i) => [s, i]).filter(([s, i]) => !s.done && i >= n), hand = prepNewer(c);
+  return `<div class="todo"><div class="tdrow"><span class="lab">${w('plan1')}</span><button class="pick1" data-allchats title="${w('choosePlan')}"><span>${esc(p.goal)}</span> v</button>${meter(p)}</div>${n < 0 ? `<div class="tdrow"><span class="lab"></span><span class="ok">${w('allDone')}</span></div>`
+    : `<div class="tdrow"><span class="lab">${w(c.building ? 'now1' : 'next')}</span><span class="${c.building ? 'acc' : 'hi'} grow">${n + 1}. ${esc(p.steps[n].title)}</span></div>
+      <div class="tdrow"><span class="lab">${w('until1')}</span><select data-stopat aria-label="${w('stopsAfter')}"${c.building ? ' disabled' : ''}>${left.map(([s, i]) => `<option value="${i}"${i === to ? ' selected' : ''}>${i + 1}. ${esc(s.title)}</option>`).join('')}</select>${buildBtn(c)}</div>`}
+    ${c.paused && !c.building ? `<div class="warn">! ${w('why_' + c.paused)}</div>` : ''}${hand ? `<div class="warn">! ${w('prepChanged')} <button data-refresh="${c.id}">${w('takeNew')}</button></div>` : ''}</div>`;
+}
+/* The steps, beside the messages when there's room and above them when there isn't. A step unfolds to its details. */
 function planCard(c) {
   const p = c?.plan; if (!p) return ''; const busy = !!running() || T.chats.some((x) => x.building), from = nextStep(p), to = untilStep(p);
-  return `<div class="plan"><input class="bare hi" data-keep="goal:${c.id}" data-goal aria-label="${w('goal')}" value="${esc(p.goal)}">
-    <ol>${p.steps.map((s, i) => { const inRange = !s.done && i >= from && i <= to; return `<li class="${s.done ? 'done' : i === from ? 'now' : ''}${inRange ? ' in3' : ''}${i === to ? ' last' : ''}" data-files="${esc(s.files.map((f) => f.replace(/^\+\s*/, '')).join('|'))}"><button class="tick" data-tick="${i}" title="${w(s.done ? 'markTodo' : 'markDone')}" aria-label="${w(s.done ? 'markTodo' : 'markDone')}">${s.done ? '[x]' : i === from ? '[&gt;]' : '[ ]'}</button><div><div class="stepline"><span class="dim">${i + 1}.</span><input class="bare" data-keep="step:${s.id}" data-step="${i}" aria-label="${w('step')} ${i + 1}" value="${esc(s.title)}"></div><div class="chips">${s.files.map((f) => fileChip(f)).join('')}</div></div><span class="row2">${s.done ? '' : i === to ? `<button class="stop on" aria-pressed="true" disabled>${w('stopHere')}</button>` : `<button class="stop" data-until="${i}" aria-pressed="false"${busy ? ' disabled' : ''}>${w('stopHere')}</button>`}<button data-cut="${i}"${busy ? ' disabled' : ''} aria-label="${w('remove')}">x</button></span></li>`; }).join('')}</ol>
+  return `<div class="plan"><label class="goal"><span class="lab">${w('goal')}</span><textarea class="bare hi" rows="1" data-keep="goal:${c.id}" data-goal aria-label="${w('goal')}">${esc(p.goal)}</textarea></label>
+    <ol>${stepRows(p.steps, (s, i) => { const inRange = !s.done && i >= from && i <= to, open = T.openPlans.has(s.id); return `<li class="${s.done ? 'done' : i === from ? 'now' : ''}${inRange ? ' in3' : ''}${i === to ? ' last' : ''}" data-files="${esc(s.files.map((f) => f.replace(/^\+\s*/, '')).join('|'))}"><button class="tick" data-tick="${i}" title="${w(s.done ? 'markTodo' : 'markDone')}" aria-label="${w(s.done ? 'markTodo' : 'markDone')}">${s.done ? '[x]' : i === from ? '[&gt;]' : '[ ]'}</button><div><div class="stepline"><span class="dim">${i + 1}.</span><input class="bare" data-keep="step:${s.id}" data-step="${i}" aria-label="${w('step')} ${i + 1}" value="${esc(s.title)}"><button class="tog" data-stepmore="${s.id}" aria-expanded="${open}" aria-label="${w('y_details')}">${open ? '[-]' : '[+]'}</button></div>
+      ${open ? `<div class="stepmore">${s.detail ? `<div class="md">${md(s.detail)}</div>` : ''}${s.check ? `<p><span class="lab">${w('doneWhen')}</span> ${esc(s.check)}</p>` : ''}${s.files.length ? `<div class="chips">${s.files.map((f) => fileChip(f)).join('')}</div>` : ''}<div class="acts">${s.done || i === to ? '' : `<button data-until="${i}">${w('stopHere')}</button>`}<button data-cut="${i}"${busy ? ' disabled' : ''}>${w('remove')}</button></div></div>` : ''}</div></li>${i === to && to < p.steps.length - 1 ? `<li class="stopline">${w('stops1')}</li>` : ''}`; })}</ol>
     <div class="acts"><button data-add${busy ? ' disabled' : ''}>+ ${w('step')}</button></div></div>`;
 }
 /* One question: picking an answer sends it. Several: pick or type an answer to each, then send them together. */
@@ -74,53 +98,61 @@ const asksHtml = (t, last) => {
     + (many && last ? `<div class="acts"><button data-answers="${t.id}" class="${n === l.length ? 'main' : ''}"${n ? '' : ' disabled'}>${w('a_send')}</button><span class="dim" data-count>${n} / ${l.length}</span></div>` : '');
 };
 /* While typing only the count changes, so the text box is never redrawn under you */
-function countAnswers(t) { const b = document.querySelector(`[data-answers="${t.id}"]`), n = answered(t); if (!b) return; b.disabled = !n; b.classList.toggle('main', n === t.report.asks.length); b.nextElementSibling.textContent = `${n} / ${t.report.asks.length}`; }
-async function sendAnswers(t) { const x = answersText(t); if (x && await sendChat(x, { refs: [], mode: t.mode })) { dropAnswers(t); drawTalk(); } }
+function countAnswers(t) { if (!t) return; const b = document.querySelector(`[data-answers="${t.id}"]`), n = answered(t); if (!b) return; b.disabled = !n; b.classList.toggle('main', n === t.report.asks.length); b.nextElementSibling.textContent = `${n} / ${t.report.asks.length}`; }
+/* The questions can be in a chat here or in one of Prep's */
+const turnOf2 = (id) => T.chats.flatMap((c) => c.turns).find((t) => t.id === id) || R.preps.flatMap((p) => p.chats).flatMap((c) => c.turns).find((t) => t.id === id);
+async function sendAnswers(t) { const x = answersText(t); if (!x) return; if (t.mode ? await sendChat(x, { refs: [], mode: t.mode }) : await prepSay(chatOfTurn(t.id), x)) { dropAnswers(t); t.mode ? drawTalk() : drawPrep(); } }
+/* What you said, then what came back: a block each, with the answer in short sections that each have a heading */
+const youSaid = (t, tag = '') => `<div class="who1"><b>${w('you')}</b>${tag}<span class="dim">${ago(t.at)}</span></div><div class="said">${esc(t.text).replace(/\n/g, '<br>')}${t.refs?.length ? `<div class="chips">${t.refs.map((x) => refChip(x)).join('')}</div>` : ''}</div>`;
+const claudeSaid = (t) => `<div class="who1 cl"><b>Claude</b>${t.took ? `<span class="dim">${Math.max(1, Math.round(t.took / 1000))}s</span>` : ''}</div>`;
 function turnHtml(c, t, last) {
-  const r = t.report, line = (k, v, cls = '') => `<dt>${w(k)}</dt><dd class="${cls}">${v}</dd>`, many = (l) => l.map((x) => `<div>${inlineText(x)}</div>`).join('');
+  const r = t.report, sec = (k, v, cls = '') => `<section class="sec ${cls}"><h3>${w(k)}</h3>${v}</section>`, many = (l) => l.length === 1 ? `<p>${inlineText(l[0])}</p>` : `<ul>${l.map((x) => `<li>${inlineText(x)}</li>`).join('')}</ul>`;
   const lv = level(), more = lv === 2 || T.more.has(t.id); let folded = 0; // Relaxed folds away what it chose and what's next. Minimal folds the findings too
-  let h = `<article class="turn"><div class="said"><span class="hi">${esc(t.text).replace(/\n/g, '<br>')}</span> <span class="tag">${t.step ? `${w('step')} ${t.step.n} / ${t.step.of}` : w('mode_' + t.mode)}</span>${t.refs?.length ? `<div class="chips">${t.refs.map((x) => refChip(x)).join('')}</div>` : ''}</div><dl>`;
-  if (t.running) return h + `</dl>${doing(t.doing, t.at, t.id)}</article>`;
+  let h = `<article class="turn">${youSaid(t, `<span class="tag">${t.step ? `${w('step')} ${t.step.n} / ${t.step.of}` : w('mode_' + t.mode)}</span>`)}${claudeSaid(t)}<div class="ans">`;
+  if (t.running) return h + doing(t.doing, t.at, t.id) + '</div></article>';
   if (r) {
-    if (t.mode === 'plan' && r.steps.length) h += line('planned', num(r.steps.length, 'stepsN'));
-    if (r.did.length) h += line('did', many(r.did)); if (r.found.length) { if (more || lv) h += line('found', many(r.found)); else folded += r.found.length; }
-    if (r.decided.length && !more) folded += r.decided.length; else if (r.decided.length) h += line('decided', r.decided.map((d) => `<div>${inlineText(d.chose)}${d.instead ? ` <span class="dim">${w('insteadOf')} ${inlineText(d.instead)}</span>` : ''}${d.why ? `<br><span class="dim">${inlineText(d.why)}</span>` : ''}</div>`).join(''));
+    if (t.mode === 'plan' && r.steps.length) h += sec('planned', last && c.plan ? `<ol class="plsteps">${stepRows(c.plan.steps.slice(0, 12), (s, i) => `<li class="${s.done ? 'done' : ''}">${i + 1}. ${esc(s.title)}</li>`)}</ol>${c.plan.steps.length > 12 ? `<p class="dim">+${c.plan.steps.length - 12}</p>` : ''}` : `<p>${num(r.steps.length, 'stepsN')}</p>`);
+    if (r.did.length) h += sec('did', many(r.did), 'lead'); if (t.mode === 'plan' && !r.steps.length && t.full) h += `<div class="md">${md(t.full)}</div>`;
+  } else if (t.full) h += `<div class="md">${md(t.full)}</div>`;
+  if (t.files?.length) h += sec('filesL', `<div class="chips">${t.files.map((f) => fileChip((f.how === 'new' ? '+ ' : '') + f.path, f.off ? ' off' : '')).join('')}</div>${t.files.some((f) => f.off) ? `<p class="warn">! ${w('offPlan')}</p>` : ''}`);
+  if (r) {
+    if (r.found.length) { if (more || lv) h += sec('found', many(r.found)); else folded += r.found.length; }
+    if (r.decided.length && !more) folded += r.decided.length; else if (r.decided.length) h += sec('decided', r.decided.map((d) => `<p>${inlineText(d.chose)}${d.instead ? ` <span class="dim">${w('insteadOf')} ${inlineText(d.instead)}</span>` : ''}${d.why ? `<br><span class="dim">${inlineText(d.why)}</span>` : ''}</p>`).join(''));
+    if (r.next && more) h += sec('next', `<p>${inlineText(r.next)}</p>`); else if (r.next) folded++;
   }
-  if (t.files?.length) h += line('filesL', `<div class="chips">${t.files.map((f) => fileChip((f.how === 'new' ? '+ ' : '') + f.path, f.off ? ' off' : '')).join('')}</div>${t.files.some((f) => f.off) ? `<div class="warn">! ${w('offPlan')}</div>` : ''}`);
-  if (r?.asks.length) h += line('asks', asksHtml(t, last));
-  if (r?.next && more) h += line('next', inlineText(r.next)); else if (r?.next) folded++;
-  h += '</dl>';
-  if (!r && t.full) h += `<div class="md">${md(t.full)}</div>`;
   if (t.error) h += trouble(t, `<button data-again="${t.id}">${w('again')}</button>`);
   if (t.denied?.length) h += `<div class="say warn">${w('blocked')}${t.denied.map((d) => `<pre>${esc(d.command)}</pre>`).join('')}${last ? `<div class="acts"><button data-allow="${t.id}">${w('allowOnce')}</button></div>` : ''}</div>`;
   if (t.undone) h += `<div class="dim">${w('undone')}: ${t.undone.done.map(base).map(esc).join(', ') || '0'}${t.undone.kept.length ? `<div class="warn">${w('undoKept')}: ${t.undone.kept.map(base).map(esc).join(', ')}</div>` : ''}</div>`;
-  const open = T.full.has(t.id), n = (t.full || '').split('\n').length;
-  h += `<div class="foot2">${lv < 2 && (folded || T.more.has(t.id)) ? `<button data-more="${t.id}">${T.more.has(t.id) ? '[-]' : '[+]'} ${w('y_details')}</button>` : ''}${r && t.full && (more || lv === 2) ? `<button data-full2="${t.id}">${open ? '[-]' : '[+]'} ${w('fullAnswer')}, ${num(n, 'lines')}</button>` : ''}${t.undo && !t.undone?.done.length ? `<button data-undo="${t.id}">&lt;- ${w('undoTurn')}</button>` : ''}${G.s?.groups?.some((g) => g.id === t.id) ? `<button data-gcommit="${t.id}">${w('g_commitThis')}</button>` : ''}<span class="dim">${ago(t.at)}${t.took ? ', ' + Math.max(1, Math.round(t.took / 1000)) + 's' : ''}</span></div>`;
-  if (r && open) h += `<div class="md">${md(t.full)}</div>`;
-  return h + '</article>';
+  const open = T.full.has(t.id), n = (t.full || '').split('\n').length, foot = `${lv < 2 && (folded || T.more.has(t.id)) ? `<button data-more="${t.id}">${T.more.has(t.id) ? '[-]' : '[+]'} ${w('y_details')}</button>` : ''}${r && t.full && (more || lv === 2) ? `<button data-full2="${t.id}">${open ? '[-]' : '[+]'} ${w('fullAnswer')}, ${num(n, 'lines')}</button>` : ''}${t.undo && !t.undone?.done.length ? `<button data-undo="${t.id}">&lt;- ${w('undoTurn')}</button>` : ''}${G.s?.groups?.some((g) => g.id === t.id) ? `<button data-gcommit="${t.id}">${w('g_commitThis')}</button>` : ''}`;
+  if (foot) h += `<div class="foot2">${foot}</div>`; if (r && open) h += `<div class="md">${md(t.full)}</div>`;
+  if (r?.asks.length) h += asksBox(t, last);
+  return h + '</div></article>';
 }
+const asksBox = (t, last) => `<section class="askbox${last ? '' : ' past'}"><h3>${w('asks')}</h3>${asksHtml(t, last)}</section>`;
 const inlineText = (s) => md(String(s)).replace(/^<p>|<\/p>$/g, '');
 const refsBox = (at) => T.refs[at].length ? `<div class="chips">${T.refs[at].map(refChip).join('')}</div>` : '';
-const composer = (key, hint, button, extra, refs) => `<form class="write" data-form="${key}">${refs}<div class="line"><textarea rows="1" data-keep="${key}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea></div><div class="r">${extra || `<span class="dim">${w('writeHint')}</span>`}<button class="main">${button}</button></div></form>`;
-/* What the next message does. It sits by the prompt because that's all it changes. */
-const modeSwitch = () => `<div class="seg" role="group" aria-label="${w('modeWhat')}">${['plan', 'code'].map((m) => `<button type="button" data-mode="${m}" aria-pressed="${S.mode === m}" title="${esc(w('mode_' + m + '_why'))}${keyText('mode_' + m) ? ` (${keyText('mode_' + m)})` : ''}">${w('mode_' + m)}</button>`).join('')}</div>`;
+const composer = (key, hint, button, extra, refs) => `<form class="write" data-form="${key}">${refs}<div class="line"><textarea rows="${key === 'chat' || key.startsWith('prep:') ? 2 : 1}" data-keep="${key}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea></div><div class="r">${extra || `<span class="dim">${w('writeHint')}</span>`}<button class="main">${button}</button></div></form>`;
+/* What the next message does, in words */
+const modeSwitch = () => `<div class="modes"><div class="seg" role="group" aria-label="${w('modeWhat')}">${['plan', 'code'].map((m) => `<button type="button" data-mode="${m}" aria-pressed="${S.mode === m}" title="${keyText('mode_' + m)}">${w('mode_' + m)}</button>`).join('')}</div><span class="dim">${w('mode_' + S.mode + '_why')}</span></div>`;
 /* The chat stays at its newest line, also when the panel or the text box changes size. Scrolling up lets go; scrolling back down holds on again. */
 function keepDown(sc) {
   let was = { h: 0, c: 0, t: 0 }; const see = () => { was = { h: sc.scrollHeight, c: sc.clientHeight, t: sc.scrollTop }; };
   sc.addEventListener('scroll', () => { const same = sc.scrollHeight === was.h && sc.clientHeight === was.c; if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 30) T.stick = true; else if (same && sc.scrollTop < was.t) T.stick = false; see(); }, { passive: true });
-  const o = new ResizeObserver(() => { if (T.stick && chatNow()) sc.scrollTop = sc.scrollHeight; see(); }); for (const x of [sc, ...sc.children]) o.observe(x);
+  const o = new ResizeObserver(() => { if (T.stick && chatNow() && !sc.closest('.choosing')) sc.scrollTop = sc.scrollHeight; see(); }); for (const x of [sc, ...sc.children]) o.observe(x);
 }
 function drawChat() {
   const el = bodyOf('chat'); if (!el || el.closest('.pane').hidden) return;
-  if (!el.firstChild) el.innerHTML = '<div class="t1"></div><div class="scroll" tabindex="-1"><div class="t2"></div><div class="t3"></div></div><div class="t4"></div>', keepDown(el.children[1]);
-  const [a, sc, d] = el.children, [b, c3] = sc.children, c = chatNow(), run = running();
-  const opt = (x) => `<option value="${x.id}"${x.id === T.chat ? ' selected' : ''}>${x.plan ? `${x.plan.steps.filter((s) => s.done).length}/${x.plan.steps.length}  ` : ''}${esc(planName(x))}</option>`, plans = T.chats.filter(isPlan), loose = T.chats.filter((x) => !isPlan(x));
-  put(a, c ? `<div class="r bar2"><button data-allchats>&lt; ${w('allChats')}</button><select id="workon" data-chats aria-label="${w('chats')}">${plans.length ? `<optgroup label="${w('plans')}">${plans.map(opt).join('')}</optgroup>` : ''}${loose.length ? `<optgroup label="${w('withoutPlan')}">${loose.map(opt).join('')}</optgroup>` : ''}</select><button data-newchat>+ ${w('newChat')}</button></div>${c.plan ? strip(c) : ''}` : '');
-  a.hidden = !c;
-  if (!(b.contains(document.activeElement) && document.activeElement.matches('input'))) put(b, planCard(c));
-  put(c3, c ? c.turns.map((t, i) => turnHtml(c, t, i === c.turns.length - 1)).join('') : chatList());
-  const work = run || T.chats.some((x) => x.building), plan = S.mode === 'plan'; put(d, composer('chat', w(plan ? (c?.plan ? 'hint_change' : 'hint_plan') : 'hint_code'), work ? w('waiting') : w(plan ? (c?.plan ? 'sendChange' : 'sendPlan') : 'sendCode'), modeSwitch(), refsBox('chat'))); d.querySelector('.main').disabled = !!work;
-  if (c && T.stick) sc.scrollTop = sc.scrollHeight; else if (!c && sc.dataset.of) sc.scrollTop = 0; sc.dataset.of = c?.id || '';
+  if (!el.firstChild) { el.innerHTML = '<div class="t1"></div><div class="t2"></div><div class="scroll" tabindex="-1"><div class="t3"></div></div><div class="t4"></div>'; keepDown(el.children[2]); }
+  const [a, b, sc, d] = el.children, [c3] = sc.children, c = chatNow(), choosing = T.list ?? (!c && T.chats.length > 0), wide = el.clientWidth >= 900, p = c?.plan, done = p ? p.steps.filter((x) => x.done).length : 0;
+  const preps = R.preps.some((x) => x.plan.parts.length);
+  put(a, choosing ? `<div class="chead"><h1>${w('plans')}</h1><span class="gap"></span>${T.chats.length > 5 ? `<input type="search" data-keep="findplan" placeholder="${w('findPlan')}" aria-label="${w('findPlan')}">` : ''}<button data-newchat>+ ${w('newChat')}</button>${c ? `<button class="x2" data-closelist aria-label="${w('close')}">x</button>` : ''}</div>`
+    : c ? `<div class="chead"><button class="pick1 big" data-allchats title="${w('choosePlan')}"><span>${esc(planName(c))}</span> v</button><span class="gap"></span>${p && !wide ? `<button data-steps aria-pressed="${T.steps}">${T.steps ? '[-]' : '[+]'} ${w('steps1')} ${done}/${p.steps.length}</button>` : ''}<button data-newchat>+ ${w('newChat')}</button></div>` : T.chats.length || preps ? `<div class="chead"><button class="pick1 big" data-allchats><span>${w('newOne')}</span> v</button></div>` : '');
+  a.hidden = !a.last; const side = !choosing && p && (wide || T.steps); el.classList.toggle('wide', !!side && wide); b.hidden = !side; el.classList.toggle('choosing', !!choosing);
+  if (side && !(b.contains(document.activeElement) && document.activeElement.matches('input,textarea'))) put(b, planCard(c));
+  put(c3, choosing ? chatList() : c ? c.turns.map((t, i) => turnHtml(c, t, i === c.turns.length - 1)).join('') : howTo());
+  const work = running() || T.chats.some((x) => x.building), plan = S.mode === 'plan'; d.hidden = !!choosing;
+  put(d, todo(c) + composer('chat', w(plan ? (p ? 'hint_change' : 'hint_plan') : p ? 'hint_code2' : 'hint_code'), work ? w('waiting') : w(plan ? (p ? 'sendChange' : 'sendPlan') : p && nextStep(p) >= 0 ? 'r_send' : 'sendCode'), modeSwitch(), refsBox('chat'))); { const b = d.querySelector('form .r>button'); b.disabled = !!work; b.classList.toggle('main', plan || !p || nextStep(p) < 0); }
+  const now = choosing ? 'list' : c?.id || ''; if (c && !choosing && T.stick) sc.scrollTop = sc.scrollHeight; else if (now !== sc.dataset.of) sc.scrollTop = 0; sc.dataset.of = now;
 }
 async function sendChat(text, more = {}) {
   text = text.trim(); if (!text || !mayRun()) return false; if (running()) { say(w('busy')); return false; }
@@ -128,7 +160,7 @@ async function sendChat(text, more = {}) {
   if (r.failed || r.busy || r.empty) return false; if (!more.refs) { T.refs.chat = []; T.issue = null; } if (r.chat) pickChat(r.chat); T.stick = true; drawTalk(); return true;
 }
 let talkOf = '';
-const pickChat = (id) => { T.chat = id; store.set('chat:' + talkOf, id); };
+const pickChat = (id) => { T.chat = id; T.list = id ? null : false; store.set('chat:' + talkOf, id); };
 function setMode(m, focus = true) { S.mode = m; keepPanes(); if (!Tiles.has(S.tree, 'chat')) showPane('chat'); drawTalk(); if (focus) focusPrompt('chat'); }
 const savePlan = (c) => { if (!T.offline) api('plan', { chat: c.id, plan: c.plan }).catch(() => {}); drawTalk(); };
 async function buildPlan() { const c = chatNow(), to = untilStep(c.plan); if (to < 0 || !mayRun()) return; S.mode = 'code'; keepPanes(); T.stick = true; drawTalk(); const r = await api('build', { chat: c.id, until: c.plan.steps[to].id, options: agentOptions() }).catch((e) => { say(e.message, 5000); return {}; }); if (r.busy) say(w('busy')); }
@@ -182,7 +214,7 @@ function drawState() {
   const busy = !!(r || b || asks); el.className = busy ? 'busy' : held && !T.offline ? 'held' : ''; el.textContent = text; el.title = ''; el.onclick = () => { if (r || b || held) { pickChat((r?.chat || b || held).id); showPane('chat'); } else showPane(asks ? 'ask' : 'chat'); drawTalk(); };
   document.title = (busy ? '* ' : '') + P.name + ' - PL0T';
 }
-function resetTalk() { for (const e of document.querySelectorAll('.talk')) e.innerHTML = ''; }
+function resetTalk() { for (const e of document.querySelectorAll('.body.talk')) e.innerHTML = ''; $('prep').innerHTML = ''; drawPrep(); }
 
 // ---------- pointing at things ----------
 const refFor = (path, fn) => { const x = fn != null && files.get(path)?.funcs.find((k) => k.id === fn); return x ? { path, fn: plainTitle(x).trim().replace(/\(.*/, '') || w('runsNow'), line: x.line } : { path }; };
@@ -193,12 +225,12 @@ function addRef(r) {
   if (at === 'ask' && !T.post) T.writing = true; if (!Tiles.has(S.tree, at)) showPane(at); drawTalk(); say(`${w('attachedTo')} ${w('p_' + at)}: ${r.fn ? r.fn + ', ' : ''}${base(r.path)}`);
 }
 function askAbout(r) { T.post = null; T.writing = true; if (r) T.refs.ask = [tidyRef(r)]; focusPrompt('ask'); }
-function focusPrompt(id = Tiles.has(S.tree, S.into) ? S.into : 'chat') { if (!placed.panes[id]) showPane(id); if (id === 'ask' && !T.post) T.writing = true; drawTalk(); focusPane(id); bodyOf(id).querySelector(id === 'ask' && !T.post ? '[data-keep="title"]' : id === 'ask' ? 'textarea' : '.t4 textarea')?.focus({ preventScroll: true }); }
+function focusPrompt(id = Tiles.has(S.tree, S.into) ? S.into : 'chat') { if (!placed.panes[id]) showPane(id); if (id === 'ask' && !T.post) T.writing = true; if (id === 'chat') T.list = false; drawTalk(); focusPane(id); bodyOf(id).querySelector(id === 'ask' && !T.post ? '[data-keep="title"]' : id === 'ask' ? 'textarea' : '.t4 textarea')?.focus({ preventScroll: true }); }
 function stopRun() { const r = running(); if (r) api('stop', { id: r.turn.id }).catch(() => {}); }
 
 // ---------- what clicks, typing and forms do ----------
-$('main').addEventListener('input', (e) => { const k = e.target.dataset.keep; if (!k) return; T.draft[k] = e.target.value; if (k.startsWith('answer:')) countAnswers(chatNow().turns.at(-1)); if (e.target.matches('textarea')) tall(e.target); if (k === 'findpost' && !e.isComposing) { T.find = e.target.value; drawTalk(); } });
-$('main').addEventListener('change', (e) => { const t = e.target, c = chatNow(); if (t.matches('[data-chats]')) { pickChat(t.value || null); T.stick = true; drawTalk(); } else if (t.matches('[data-sort]')) { T.sort = t.value; drawTalk(); } else if (t.matches('[data-goal]') && c) { c.plan.goal = t.value; savePlan(c); } else if (t.matches('[data-step]') && c) { c.plan.steps[t.dataset.step].title = t.value; savePlan(c); } });
+$('main').addEventListener('input', (e) => { const k = e.target.dataset.keep; if (!k) return; T.draft[k] = e.target.value; if (k.startsWith('answer:')) countAnswers(turnOf2(k.split(':')[1])); if (e.target.matches('textarea')) tall(e.target); if (k === 'findpost' && !e.isComposing) { T.find = e.target.value; drawTalk(); } if (k === 'findplan' && !e.isComposing) { T.findPlan = e.target.value; drawTalk(); } });
+$('main').addEventListener('change', (e) => { const t = e.target, c = chatNow(); if (t.matches('[data-stopat]') && c) { c.plan.until = c.plan.steps[+t.value].id; savePlan(c); } else if (t.matches('[data-sort]')) { T.sort = t.value; drawTalk(); } else if (t.matches('[data-goal]') && c) { c.plan.goal = t.value; savePlan(c); } else if (t.matches('[data-step]') && c) { c.plan.steps[t.dataset.step].title = t.value; savePlan(c); } });
 $('main').addEventListener('submit', (e) => { const f = e.target.closest('[data-form]'); if (f) { e.preventDefault(); submitTalk(f.dataset.form); } });
 async function submitTalk(form) {
   const v = (k) => (T.draft[k] || '').trim(), clear = (...ks) => { for (const k of ks) { delete T.draft[k]; for (const x of document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`)) x.value = ''; } };
@@ -208,17 +240,19 @@ async function submitTalk(form) {
 }
 function talkKey(e) { // true when handled. Enter sends, Shift+Enter makes a new line
   const f = e.target.closest('[data-form]'); if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return false;
-  if (e.target.matches('.own')) { e.preventDefault(); if (e.isComposing) return true; const t = chatNow().turns.at(-1), i = t.report.asks.findIndex((a, k) => !answerTo(t, k)); if (i < 0) sendAnswers(t); else document.querySelector(`[data-keep="answer:${t.id}:${i}"]`).focus(); return true; } if (e.target.matches('.bare')) { e.preventDefault(); e.target.blur(); return true; }
-  if (!f || e.shiftKey) return false; if (e.target.matches('[data-keep="title"]')) { e.preventDefault(); f.querySelector('textarea').focus(); return true; } if (e.target.matches('textarea')) { e.preventDefault(); submitTalk(f.dataset.form); return true; } return false;
+  if (e.target.matches('.own')) { e.preventDefault(); if (e.isComposing) return true; const t = turnOf2(e.target.dataset.keep.split(':')[1]), i = t.report.asks.findIndex((a, k) => !answerTo(t, k)); if (i < 0) sendAnswers(t); else document.querySelector(`[data-keep="answer:${t.id}:${i}"]`).focus(); return true; } if (e.target.matches('.bare')) { e.preventDefault(); e.target.blur(); return true; }
+  if (!f || e.shiftKey) return false; if (e.target.matches('[data-keep="title"]')) { e.preventDefault(); f.querySelector('textarea').focus(); return true; } if (e.target.matches('textarea')) { e.preventDefault(); f.closest('#prep') ? f.requestSubmit() : submitTalk(f.dataset.form); return true; } return false;
 }
 $('main').addEventListener('click', async (e) => {
   const t = e.target.closest('.talk button'); if (!t) return; const d = t.dataset, c = chatNow(), p = T.posts.find((x) => x.id === T.post), has = (k) => k in d, go = (a, b) => { if (!T.offline) api(a, b).catch((x) => say(x.message, 5000)); };
   if (has('unref')) { T.refs[t.closest('.pane').dataset.pane].splice(+d.unref, 1); drawTalk(); } else if (has('mode')) setMode(d.mode); else if (has('stop')) go('stop', { id: d.stop }); else if (has('accounts')) openSettings('accounts'); else if (has('gcommit')) commitTurn(d.gcommit);
-  else if (has('newchat')) { pickChat(null); focusPrompt('chat'); } else if (has('allchats')) { pickChat(null); drawTalk(); }
+  else if (has('newchat')) { pickChat(null); focusPrompt('chat'); } else if (has('allchats')) { T.list = true; drawTalk(); } else if (has('closelist')) { T.list = null; T.stick = true; drawTalk(); }
+  else if (has('unfold') || has('stepmore')) { const k = d.unfold || d.stepmore; T.openPlans.has(k) ? T.openPlans.delete(k) : T.openPlans.add(k); drawTalk(); } else if (has('steps')) { T.steps = !T.steps; store.set('steps', T.steps); drawTalk(); }
+  else if (has('import')) importPlan(d.import); else if (has('refresh')) takePlan(c.from.prep, c.from.parts, c.id);
   else if (has('openchat') || has('workon')) { pickChat(d.openchat || d.workon); if (has('workon')) S.mode = 'code'; T.stick = true; keepPanes(); drawTalk(); }
   else if (has('dropchat')) { if (await sure(w('deleteChatSure'))) go('dropChat', { chat: d.dropchat }); }
-  else if (has('tick')) { const s = c.plan.steps[d.tick]; s.done = !s.done; savePlan(c); } else if (has('cut')) { c.plan.steps.splice(+d.cut, 1); savePlan(c); } else if (has('add')) { c.plan.steps.push({ id: 'n' + Date.now().toString(36), title: '', files: [], done: false }); savePlan(c); bodyOf('chat').querySelector(`[data-step="${c.plan.steps.length - 1}"]`)?.focus(); }
-  else if (has('showplan')) { T.stick = false; bodyOf('chat').querySelector('.scroll').scrollTop = 0; } else if (has('run')) buildPlan(); else if (has('until')) { c.plan.until = c.plan.steps[+d.until].id; savePlan(c); }
+  else if (has('tick')) { const s = c.plan.steps[d.tick]; s.done = !s.done; savePlan(c); } else if (has('cut')) { c.plan.steps.splice(+d.cut, 1); savePlan(c); } else if (has('add')) { c.plan.steps.push({ id: 'n' + Date.now().toString(36), title: '', files: [], done: false }); savePlan(c); T.steps = true; bodyOf('chat').querySelector(`[data-step="${c.plan.steps.length - 1}"]`)?.focus(); }
+  else if (has('run')) buildPlan(); else if (has('until')) { c.plan.until = c.plan.steps[+d.until].id; savePlan(c); }
   else if (has('pick')) { const [id, i, j] = d.pick.split(':'), x = c.turns.find((y) => y.id === id), a = x.report.asks[i]; if (x.report.asks.length > 1) { const k = T.picks[id] ||= {}; if (k[i] === +j) delete k[i]; else k[i] = +j; drawTalk(); } else sendChat(`${a.question}\n${a.options[j].label}`, { refs: [], mode: x.mode }); }
   else if (has('answers')) sendAnswers(c.turns.find((y) => y.id === d.answers));
   else if (has('again')) { const x = c.turns.find((y) => y.id === d.again); sendChat(x.text, { refs: x.refs, mode: x.mode }); }

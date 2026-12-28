@@ -6,15 +6,16 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const { readProject, SKIP } = require('./project.js');
 const { Git } = require('./git.js'), { Hub, repos, download, stopDownload, downloading } = require('./github.js'), { watch } = require('./watch.js'), desk = require('./desk.js');
 const { Agent, accounts, signIn, stopSignIn } = require('./agent.js');
+const { Prep } = require('./prep.js');
 const { openOut } = require('./programs.js'), news = require('./update.js');
 const VERSION = require('../package.json').version, UI = path.join(__dirname, '..', 'ui'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
-/* One open project: its agent, its git and its folder watcher */
+/* One open project: its agent, its preparations, its git and its folder watcher */
 function openProject(dir, send) {
-  const agent = new Agent(dir, send), git = new Git(dir, agent, send), hub = new Hub(git, send); agent.hold = () => git.touching;
+  const agent = new Agent(dir, send), git = new Git(dir, agent, send), hub = new Hub(git, send), prep = new Prep(agent, send); agent.hold = () => git.touching;
   let t1, t2, unwatch = () => {}; const poke = () => { clearTimeout(t1); t1 = setTimeout(() => send({ type: 'files' }), 250); }, pokeGit = () => { clearTimeout(t2); t2 = setTimeout(() => send({ type: 'git' }), 300); };
   try { unwatch = watch(dir, SKIP, (name) => { const p = name.split(path.sep); if (p[0] === '.git' && /^(refs|packed-refs|FETCH_HEAD|MERGE_HEAD|CHERRY_PICK_HEAD|REVERT_HEAD|rebase-merge|rebase-apply)$/.test(p[1] || '')) pokeGit(); if (p[0] === '.git' ? /^(HEAD|index)$/.test(p[1] || '') : !p.some((s) => SKIP.has(s))) poke(); }); } catch { /* the map still works, without live updates */ }
-  return { dir, agent, git, hub, close: () => { clearTimeout(t1); clearTimeout(t2); unwatch(); agent.stopAll(); agent.flush(); } };
+  return { dir, agent, git, hub, prep, close: () => { clearTimeout(t1); clearTimeout(t2); unwatch(); agent.stopAll(); agent.flush(); if (prep.data.preps.length) prep.flush(); } };
 }
 /* Starts with a project, or without one: then the window opens on the list of projects.
    window: it runs behind its own window instead of a terminal (desktop/open.js); restart: starts it again after an update. */
@@ -23,7 +24,7 @@ function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), w
   const listeners = new Set(); let now = null, seen = Date.now(), flying = 0, coming = Date.now() + 120000; // until then a page is expected to show up
   /* Pages that are open. One only leaves this list when it says goodbye: a lost connection is not a closed window (a sleeping laptop, a slow project). */
   const pages = new Set(); let newest = ''; // their names start with the time they opened, so an older window that finds its way back can be told to close
-  const busy = () => downloading() || !!now && (!!now.git.busy || now.agent.data.chats.some((c) => c.building || c.turns.some((t) => t.running)) || now.agent.data.posts.some((p) => p.comments.some((c) => c.running)));
+  const busy = () => downloading() || !!now && (!!now.git.busy || now.prep.busy || now.agent.data.chats.some((c) => c.building || c.turns.some((t) => t.running)) || now.agent.data.posts.some((p) => p.comments.some((c) => c.running)));
   const update = async () => { if (busy()) return { why: 'busy' }; const r = await news.update(); if (r.ok && restart) { r.restarts = true; setTimeout(restart, 300); } return r; };
   const send = (msg) => { const line = `data: ${JSON.stringify(msg)}\n\n`; for (const r of listeners) r.write(line); };
   /* A project that was closed can still finish something. Its news must not reach the next one. */
@@ -40,10 +41,11 @@ function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), w
       const json = (x) => reply(200, 'application/json', JSON.stringify(x));
       if (url.pathname === '/api/home') return json({ open: now?.dir || null, list: desk.listed() });
       if (url.pathname === '/api/browse') return json(desk.browse(url.searchParams.get('path')));
-      if (!now && /^\/api\/(project|talk|git|hub)/.test(url.pathname)) return reply(409, 'text/plain', 'No project is open');
+      if (!now && /^\/api\/(project|talk|prep|git|hub)/.test(url.pathname)) return reply(409, 'text/plain', 'No project is open');
       if (url.pathname === '/api/project') { try { return reply(200, 'application/json', JSON.stringify(readProject(now.dir))); } catch (e) { return reply(500, 'text/plain', String(e.message)); } }
       if (url.pathname === '/api/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write(': hi\n\n'); coming = 0; const me = url.searchParams.get('me') || ''; if (newest && parseInt(me) < parseInt(newest)) { res.end(`data: ${JSON.stringify({ type: 'moved', to: newest })}\n\n`); return; } if (me) pages.add(me); listeners.add(res); req.on('close', () => { listeners.delete(res); seen = Date.now(); }); return; }
       if (url.pathname === '/api/talk') return reply(200, 'application/json', JSON.stringify(now.agent.data));
+      if (url.pathname === '/api/prep') return json(now.prep.all());
       const wait = (p) => { p.then(json).catch((e) => reply(500, 'text/plain', String(e.message))); };
       if (url.pathname === '/api/repos') return wait(repos());
       const on = /^\/api\/hub\/(state|prs|issues|pr|issue|draft|people)$/.exec(url.pathname); if (on) { const v = url.searchParams.get('v') || ''; return wait(on[1] === 'state' ? now.hub.state(v === 'again') : now.hub[on[1]](v)); }
@@ -57,8 +59,10 @@ function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), w
         let body = ''; req.setEncoding('utf8'); req.on('data', (d) => { body += d; if (body.length > 2e6) req.destroy(); });
         req.on('end', async () => {
           let b; try { b = JSON.parse(body || '{}'); } catch { return reply(400, 'text/plain', 'Bad request'); }
-          const { agent, git, hub } = now || {}, MINE = { download: () => download(b, send), stopDownload: () => stopDownload(), open: () => open(b), close: () => { now?.close(); now = null; }, forget: () => { desk.forget(String(b.path)); return { list: desk.listed() }; }, pref: () => desk.setPref(b.k, b.v), bye: () => { pages.delete(String(b.me)); coming = 0; }, onlyMe: () => { newest = String(b.me); for (const x of pages) if (x !== String(b.me)) pages.delete(x); send({ type: 'moved', to: String(b.me) }); }, link: () => ({ ok: openOut(b.url) }), version: () => news.version(), check: () => news.check(), update: () => update(), signin: () => ({ started: signIn(b.who, send) }) };
-          const DO = { say: () => { const go = agent.say(b); return Promise.race([go, new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]); }, build: () => Promise.race([agent.build(b), new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]), stop: () => agent.stop(b.id), plan: () => agent.setPlan(b.chat, b.plan || {}), undo: () => agent.undoTurn(b.chat, b.turn), dropChat: () => agent.dropChat(b.chat), post: () => agent.post(b), reply: () => agent.reply(b), mark: () => agent.mark(b), retry: () => agent.retry(b), dropPost: () => agent.dropPost(b.post), git: () => git.act(b), hub: () => hub.act(b) };
+          const { agent, git, hub, prep } = now || {}, MINE = { make: () => desk.make(b), download: () => download(b, send), stopDownload: () => stopDownload(), open: () => open(b), close: () => { now?.close(); now = null; }, forget: () => { desk.forget(String(b.path)); return { list: desk.listed() }; }, pref: () => desk.setPref(b.k, b.v), bye: () => { pages.delete(String(b.me)); coming = 0; }, onlyMe: () => { newest = String(b.me); for (const x of pages) if (x !== String(b.me)) pages.delete(x); send({ type: 'moved', to: String(b.me) }); }, link: () => ({ ok: openOut(b.url) }), version: () => news.version(), check: () => news.check(), update: () => update(), signin: () => ({ started: signIn(b.who, send) }) };
+          const soon = (go) => Promise.race([go, new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]);
+          const PREP = { make: () => prep.make(b), chat: () => prep.newChat(b), rename: () => prep.rename(b), dropChat: () => prep.dropChat(b), drop: () => prep.drop(b), say: () => soon(prep.say(b)), edit: () => prep.edit(b), back: () => prep.back(b), note: () => prep.note(b), take: () => { const x = prep.get(b.prep); return x ? agent.take(x, b) : { empty: true }; } };
+          const DO = { prep: () => (Object.hasOwn(PREP, b.do) ? PREP[b.do]() : { why: 'unknown' }), say: () => soon(agent.say(b)), build: () => soon(agent.build(b)), stop: () => agent.stop(b.id), plan: () => agent.setPlan(b.chat, b.plan || {}), undo: () => agent.undoTurn(b.chat, b.turn), dropChat: () => agent.dropChat(b.chat), post: () => agent.post(b), reply: () => agent.reply(b), mark: () => agent.mark(b), retry: () => agent.retry(b), dropPost: () => agent.dropPost(b.post), git: () => git.act(b), hub: () => hub.act(b) };
           const fn = Object.hasOwn(MINE, act[1]) ? MINE[act[1]] : Object.hasOwn(DO, act[1]) ? DO[act[1]] : null; if (!fn) return reply(404, 'text/plain', 'Not found'); if (!now && !Object.hasOwn(MINE, act[1])) return reply(409, 'text/plain', 'No project is open');
           try { reply(200, 'application/json', JSON.stringify((await fn()) ?? {})); } catch (e) { reply(500, 'text/plain', String(e.message)); }
         }); return;

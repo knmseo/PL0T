@@ -1,9 +1,9 @@
 'use strict';
 /* Runs Claude Code in the background, one mode at a time:
-   plan  reads and proposes steps     code  edits files     ask  answers inquiries, read-only
+   plan  reads and proposes steps     code  edits files     ask  answers inquiries, read-only     prep  thinks a project through (prep.js)
    Everything is kept on this computer, in the .pl0t folder of your home folder. */
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
-const programs = require('./programs.js'), snaps = require('./snapshots.js'), { home } = require('./desk.js');
+const programs = require('./programs.js'), snaps = require('./snapshots.js'), { dataDir } = require('./desk.js');
 const id = () => crypto.randomBytes(5).toString('hex');
 
 const SHARED = `You are working inside an app that shows the user a map of this project's files. They see your reply split into short labelled parts, so keep each part to one plain sentence. Refer to files by their path from the project root.`;
@@ -14,7 +14,7 @@ You are in PLAN mode. Do not change anything. Read what you need, then propose a
 End your reply with exactly one fenced block that starts with \`\`\`report and holds only this JSON:
 {"goal": "one sentence", "steps": [{"title": "short and plain", "files": ["path"]}], "found": ["anything important you noticed"], ${OPTIONS}, "next": "one sentence"}
 If there is already a plan, return the whole updated plan: keep finished steps first and word for word, and change only what the user asked for. If the user only asked a question, answer it and leave "steps" empty.
-Use at most 8 steps, each small enough to build and check on its own. In "files", list every file the step will touch; put + before a new file. Only ask what you can't settle by reading the code. Leave a list empty when there is nothing to say.`,
+A new plan has at most 8 steps. A longer plan that already exists keeps its length. Make each step small enough to build and check on its own. In "files", list every file the step will touch; put + before a new file. Only ask what you can't settle by reading the code. Leave a list empty when there is nothing to say.`,
   code: `${SHARED}
 You are in CODE mode. When asked to build one step of a plan, build only that step and leave the later ones alone. Make the change, then check it if the project has a quick way to. Never run git push, git merge or gh pr merge: the user does those. Write in English.
 End your reply with exactly one fenced block that starts with \`\`\`report and holds only this JSON:
@@ -23,6 +23,16 @@ Leave a list empty when there is nothing to say.`,
   ask: `You are answering a question about this project, posted like a forum thread. You can read files but not change them.
 Answer in the language of the question. Put the answer in the first sentence, then only the detail that helps. Prefer plain words, and explain any term you need.
 Refer to files by their path from the project root, in backticks. Say so when you aren't sure or when the code doesn't settle it. If the user is wrong about something, say that plainly.`,
+  prep: `You are in PREP mode: helping the user think a project through before anything is built. You can read this project's files and search the web, but not change anything. The folder may still be empty.
+The user has several chats open side by side that all share one plan and one set of notes. Messages may start with what changed since you last spoke; treat it as known, don't repeat it.
+Answer in the language of the question. Teach as you answer: give the answer first, then how it is usually done, the real alternatives with what each costs, and what you would pick here and why. Use headings and lists when they help. Explain any term the user may not know. Look things up when they may have changed, and link the source.
+Challenge a weak idea plainly. Ask at most three questions, only ones whose answer changes the plan.
+Change the plan only when the user decides something, asks for a plan, or asks for a change. A general question is not a change: answer it and keep what matters as a note.
+The plan is detailed enough that someone else could build from it. Split it into parts that each end in something that works. For each step give a short title, a detail of one to five sentences (what to build, how, and why this way), a check that shows it works, and the files it will touch with + before new ones.
+End your reply with exactly one fenced block that starts with \`\`\`report and holds only this JSON:
+{"title": "2 to 5 words naming this chat", "gist": "one or two sentences: what you told the user", "notes": [{"text": "a fact or decision worth remembering in every chat", "kind": "fact or decision"}], "drop": ["id of a note that is no longer true"], "plan": null, "change": "", "asks": [{"question": "...", "options": [{"label": "..."}]}]}
+When the plan changes, put the whole new plan in "plan" and a short message in "change", like a commit message: {"goal": "one sentence", "parts": [{"id": "keep the id it has, leave out for a new one", "title": "...", "steps": [{"id": "the same", "title": "...", "detail": "...", "check": "...", "files": ["path"]}]}]}
+Write the title, gist, notes, plan and change in English; ask questions in the user's language. Leave a list empty when there is nothing to say.`,
 };
 const READ = 'Read,Grep,Glob', WRITE = 'Read,Grep,Glob,Edit,Write,NotebookEdit,Bash,PowerShell,Task,TodoWrite,WebSearch,WebFetch';
 const NEVER = ['Bash(git push *)', 'Bash(git merge *)', 'Bash(gh pr merge *)', 'PowerShell(git push *)', 'PowerShell(git merge *)', 'PowerShell(gh pr merge *)', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode'];
@@ -39,16 +49,18 @@ function tidy(r) {
   return { goal: str(r.goal), did: list(r.did).map((x) => str(x)).filter(Boolean), found: list(r.found).map((x) => str(x)).filter(Boolean), next: str(r.next), finished: list(r.finished).map(Number).filter(Number.isInteger),
     decided: list(r.decided).filter((d) => d && d.chose).map((d) => ({ chose: str(d.chose), instead: str(d.instead), why: str(d.why) })),
     asks: list(r.asks).filter((a) => a && a.question).map((a) => ({ question: str(a.question), options: list(a.options).map((o) => ({ label: str(o?.label ?? o), changes: list(o?.changes).map((c) => str(c, 200)) })).filter((o) => o.label) })),
-    steps: list(r.steps).filter((s) => s && s.title).slice(0, 12).map((s) => ({ id: id(), title: str(s.title, 200), files: list(s.files).map((f) => str(f, 300).replace(/^\.\//, '')), done: false })) };
+    steps: list(r.steps).filter((s) => s && s.title).slice(0, 80).map((s) => ({ id: id(), title: str(s.title, 200), files: list(s.files).map((f) => str(f, 300).replace(/^\.\//, '')), done: false })) };
 }
+/* What a step from Prep knows besides its title and files */
+const MORE = ['detail', 'check', 'part'];
 /* A changed plan keeps what was already finished */
-function carry(old, now) { const key = (s) => s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); for (const s of now) { const was = old.find((o) => key(o) === key(s)); if (was) { s.id = was.id; s.done = was.done; } } const lost = old.filter((o) => o.done && !now.some((s) => s.id === o.id)); return [...lost, ...now]; }
+function carry(old, now) { const key = (s) => s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); for (const s of now) { const was = old.find((o) => key(o) === key(s)); if (was) { s.id = was.id; s.done = was.done; for (const k of MORE) if (was[k]) s[k] = was[k]; } } const lost = old.filter((o) => o.done && !now.some((s) => s.id === o.id)); return [...lost, ...now]; }
 const refsText = (refs) => list(refs).length ? 'The user is pointing at:\n' + refs.map((r) => `- @${r.path}${r.fn ? ` (${r.fn}, line ${r.line})` : ''}`).join('\n') + '\n\n' : '';
 
 class Agent {
   constructor(root, send) {
     this.root = root; this.send = send; this.live = new Map();
-    this.dir = path.join(home(), path.basename(root).replace(/[^\w.-]/g, '_') + '-' + crypto.createHash('sha1').update(root).digest('hex').slice(0, 8));
+    this.dir = dataDir(root);
     this.file = path.join(this.dir, 'talk.json'); this.data = { chats: [], posts: [] };
     try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (Array.isArray(d.chats) && Array.isArray(d.posts)) this.data = d; } catch { /* first time here */ }
     for (const c of this.data.chats) delete c.building;
@@ -65,7 +77,7 @@ class Agent {
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); const sys = path.join(this.dir, `system-${mode}.txt`); fs.writeFileSync(sys, SYSTEM[mode]);
     args.push('--append-system-prompt-file', sys);
     if (mode === 'code') args.push('--permission-mode', 'acceptEdits', '--tools', WRITE, '--allowedTools', ...FREE.flatMap((c) => [`Bash(${c} *)`, `PowerShell(${c} *)`]), ...allow, '--disallowedTools', ...NEVER);
-    else args.push('--permission-mode', 'plan', '--tools', READ, '--strict-mcp-config', '--disallowedTools', ...NEVER.slice(-3));
+    else args.push('--permission-mode', 'plan', '--tools', mode === 'prep' ? READ + ',WebSearch,WebFetch' : READ, ...(mode === 'prep' ? ['--allowedTools', 'WebSearch', 'WebFetch'] : []), '--strict-mcp-config', '--disallowedTools', ...NEVER.slice(-3));
     if (extra.model) args.push('--model', extra.model); if (extra.effort) args.push('--effort', extra.effort); if (extra.budget > 0) args.push('--max-budget-usd', String(extra.budget));
     if (session) { args.push('--resume', session); if (fork) args.push('--fork-session'); }
     return new Promise((done) => {
@@ -79,7 +91,7 @@ class Agent {
           if (e.error === 'authentication_failed') out.error = 'signin';
           for (const b of list(e.message?.content)) {
             if (b.type === 'text' && b.text?.trim() && !e.error) { said = b.text; on({ k: 'said', t: split(b.text).text.slice(0, 200) }); }
-            if (b.type === 'tool_use') { const i = b.input || {}, f = i.file_path || i.notebook_path || i.path, rel = f && path.relative(this.root, path.resolve(this.root, f)).split(path.sep).join('/'), edit = /^(Edit|Write|NotebookEdit)$/.test(b.name); if (edit && rel && !rel.startsWith('..')) out.touched.push(rel); on({ k: edit ? 'edit' : b.name === 'Read' ? 'read' : /^(Bash|PowerShell)$/.test(b.name) ? 'run' : /^(Grep|Glob)$/.test(b.name) ? 'search' : 'work', t: str(rel && !rel.startsWith('..') ? rel : i.command || i.pattern || i.description || b.name, 160) }); }
+            if (b.type === 'tool_use') { const i = b.input || {}, f = i.file_path || i.notebook_path || i.path, rel = f && path.relative(this.root, path.resolve(this.root, f)).split(path.sep).join('/'), edit = /^(Edit|Write|NotebookEdit)$/.test(b.name); if (edit && rel && !rel.startsWith('..')) out.touched.push(rel); on({ k: edit ? 'edit' : b.name === 'Read' ? 'read' : /^(Bash|PowerShell)$/.test(b.name) ? 'run' : /^(Grep|Glob)$/.test(b.name) ? 'search' : /^Web/.test(b.name) ? 'web' : 'work', t: str(rel && !rel.startsWith('..') ? rel : i.command || i.pattern || i.query || i.url || i.description || b.name, 160) }); }
           }
         }
         if (e.type === 'result') { if (e.is_error) { if (!out.error) { out.error = e.subtype === 'error_max_budget_usd' ? 'budget' : 'failed'; out.detail = str(e.result || list(e.errors).join('\n') || e.subtype); } } else out.text = [...list(e.earlier_results), e.result || said].filter(Boolean).pop() || ''; out.cost = e.total_cost_usd; out.denied = list(e.permission_denials).filter((d) => /^(Bash|PowerShell)$/.test(d.tool_name)).map((d) => ({ tool: d.tool_name, command: str(d.tool_input?.command, 500) })).filter((d, i, all) => d.command && i === all.findIndex((x) => x.command === d.command)); }
@@ -101,6 +113,9 @@ class Agent {
     const t = { id: id(), mode, text, refs: list(refs), at: Date.now(), running: true, doing: null, ...(step ? { step } : {}) }; c.turns.push(t); c.active = Date.now(); if (!step) delete c.paused; if (!c.title) c.title = text.slice(0, 70); if (Number.isInteger(issue?.n)) c.issue = { n: issue.n, title: str(issue.title, 200) }; this.tell('chat', c);
     let prompt = refsText(refs) + text;
     if (c.plan) prompt = `The current plan (the user may have edited it):\nGoal: ${c.plan.goal}\n${c.plan.steps.map((s, i) => `${i + 1}. [${s.done ? 'done' : 'to do'}] ${s.title}${s.files.length ? ' — ' + s.files.join(', ') : ''}`).join('\n')}\n\n${prompt}`;
+    /* A step from Prep brings its details, and the first message brings what was decided there */
+    const now = step && c.plan?.steps[step.n - 1]; if (now?.detail || now?.check) prompt += `\n${now.detail ? `\nDetails: ${now.detail}` : ''}${now.check ? `\nDone when: ${now.check}` : ''}`;
+    if (!c.session && c.from?.notes) prompt = `This plan was prepared earlier. What was decided and learned then:\n${c.from.notes}\n\n${prompt}`;
     const before = mode === 'code' ? await snaps.snap(this.root) : null; let last = 0;
     const r = await this.run(t.id, mode, prompt, { session: c.session, allow: list(allow).filter((a) => /^(Bash|PowerShell)\([^\n]{1,500}\)$/.test(a)), options }, (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('chat', c); } });
     const s = split(r.text), rep = tidy(s.report); Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: s.text, report: rep, error: r.error, detail: r.detail, denied: r.denied, cost: r.cost });
@@ -127,7 +142,14 @@ class Agent {
     }
     if (c.building === run) delete c.building; if (why) c.paused = why; this.tell('chat', c); return { chat: c.id, why };
   }
-  setPlan(cid, plan) { const c = this.data.chats.find((x) => x.id === cid); if (!c || !c.plan) return; c.plan.goal = str(plan.goal, 400) || c.plan.goal; c.plan.steps = list(plan.steps).slice(0, 20).map((s) => ({ id: str(s.id, 20) || id(), title: str(s.title, 200), files: list(s.files).map((f) => str(f, 300)), done: !!s.done })); c.plan.until = c.plan.steps.some((s) => s.id === plan.until) ? plan.until : null; delete c.paused; this.tell('chat', c); }
+  setPlan(cid, plan) { const c = this.data.chats.find((x) => x.id === cid); if (!c || !c.plan) return; c.plan.goal = str(plan.goal, 400) || c.plan.goal; c.plan.steps = list(plan.steps).slice(0, 200).map((s) => ({ id: str(s.id, 20) || id(), title: str(s.title, 200), files: list(s.files).map((f) => str(f, 300)), done: !!s.done, ...Object.fromEntries(MORE.filter((k) => s[k]).map((k) => [k, str(s[k], 3000)])) })); c.plan.until = c.plan.steps.some((s) => s.id === plan.until) ? plan.until : null; delete c.paused; this.tell('chat', c); }
+  /* A plan from Prep becomes a chat here, whole or only some of its parts. Taking it again later keeps what is finished. */
+  take(prep, { parts, chat: cid }) {
+    const from = prep.plan.parts.filter((x) => !list(parts).length || parts.includes(x.id)); if (!from.some((x) => x.steps.length)) return { empty: true }; let c = cid && this.data.chats.find((x) => x.id === cid); if (c && (c.building || c.turns.some((t) => t.running))) return { busy: true }; if (!c) c = this.chat(null);
+    const was = c.plan?.steps || [], steps = from.flatMap((x) => x.steps.map((s) => ({ id: s.id, title: s.title, files: [...s.files], detail: s.detail, check: s.check, part: x.title, done: !!was.find((o) => o.id === s.id)?.done })));
+    c.plan = { goal: prep.plan.goal || prep.title, steps: [...was.filter((o) => o.done && !steps.some((s) => s.id === o.id)), ...steps], until: null }; c.title = c.plan.goal; delete c.paused; c.active = Date.now();
+    c.from = { prep: prep.id, title: prep.title, v: prep.log[prep.log.length - 1]?.v || 0, parts: list(parts), notes: prep.notes.map((n) => `- ${n.kind === 'decision' ? 'Decided: ' : ''}${n.text}`).join('\n').slice(0, 12000) }; this.tell('chat', c); return { chat: c.id };
+  }
   async undoTurn(cid, tid) { const c = this.data.chats.find((x) => x.id === cid), t = c?.turns.find((x) => x.id === tid); if (!t?.undo || this.live.size && c.turns.some((x) => x.running)) return null; const r = await snaps.undo(this.root, t.undo.before, t.undo.after); if (r.done.length || !r.kept.length) { t.undone = r; if (!r.kept.length) delete t.undo; } this.tell('chat', c); return r; }
   dropChat(cid) { const c = this.data.chats.find((x) => x.id === cid); if (!c) return; for (const t of c.turns) this.stop(t.id); this.data.chats = this.data.chats.filter((x) => x !== c); this.send({ type: 'gone', gone: cid }); this.save(); }
 
