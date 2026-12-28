@@ -366,10 +366,10 @@ function restorePanes(k) {
   const names = [...FIXED, ...(k.docs || []).flatMap((d) => [d.id, 'c' + String(d.id).slice(1)])]; if (!k.tree || !Tiles.valid(k.tree, names)) return;
   Object.assign(S, { full: null, tree: k.tree, off: new Set([...(k.off || []), ...FIXED.filter((id) => id !== 'code' && !Tiles.has(k.tree, id))]), was: k.was || {} }); syncPanes(); S.focus = Tiles.has(S.tree, 'map') ? 'map' : Tiles.leaves(S.tree)[0];
 }
-/* A project opens without panels, on the page in arrange.js. After a page reload it carries on where it was. */
+/* A project opens without panels, on the page in arrange.js. After a page reload, or when PL0T moved to a new window, it carries on where it was. */
 function startPanes() {
   S.saved = store.get('tiles:' + here(), null); if (S.saved?.mode === 'code') S.mode = 'code'; S.off = new Set(FIXED);
-  if (S.saved?.tree && (session.get() === here() || store.get('openWith', 'choose') === 'last')) restorePanes(S.saved); else syncPanes();
+  if (S.saved?.tree && (session.get() === here() || (window.WINDOW && session.get() === null) || store.get('openWith', 'choose') === 'last')) restorePanes(S.saved); else syncPanes();
 }
 /* Which panes should exist right now. Files each have one; Code exists while some open file has no pinned code of its own. */
 const wantedPanes = () => [...FIXED.filter((id) => id !== 'code' && !S.off.has(id)), ...S.docs.map((d) => d.id), ...(!S.off.has('code') && S.docs.some((d) => !S.pins.has(d.id)) ? ['code'] : []), ...S.docs.filter((d) => S.pins.has(d.id)).map((d) => 'c' + d.id.slice(1))];

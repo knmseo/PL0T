@@ -2,14 +2,12 @@
   "name": "pl0t",
   "version": "0.1.0",
   "description": "See a code project as a live map while Claude Code plans and codes in the background",
-  "main": "desktop/main.js",
   "bin": { "pl0t": "core/server.js" },
   "scripts": {
     "map": "node core/server.js",
-    "desktop": "electron .",
-    "test": "node test/run.js && node test/agent.js && node test/git.js && node test/github.js"
+    "desktop": "node desktop/open.js",
+    "test": "node test/run.js && node test/agent.js && node test/git.js && node test/github.js && node test/window.js"
   },
   "engines": { "node": ">=20" },
-  "devDependencies": { "electron": "*" },
   "private": true
 }

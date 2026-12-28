@@ -5,9 +5,20 @@ let section = 'general', recording = null, keyFind = '', who = null, signing = {
 const row2 = (name, why, control) => `<div class="set"><div><div class="hi">${name}</div>${why ? `<div class="dim">${why}</div>` : ''}</div><div class="ctl">${control}</div></div>`;
 const pickOne = (attr, list, now) => `<select ${attr}>${list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(now ?? '') ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
 const toggle = (key, on) => `<button class="tog${on ? ' on' : ''}" role="switch" aria-checked="${on}" data-toggle2="${key}">${on ? '[x]' : '[ ]'}</button>`;
+/* This app's own version, and updating it */
+const V = { now: null, state: '' };
+function versionRow() {
+  if (!V.now) { V.now = {}; api('version').then((v) => { V.now = v; drawSettings(); }).catch(() => {}); } const v = V.now, n = v.news?.length;
+  const why = `${v.id ? `${w('v_this')} ${new Date(v.at).toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-GB', { year: 'numeric', month: 'short', day: 'numeric' })} (${esc(v.id)})` : ''}${v.why ? `<div class="warn">${w('v_' + v.why)}</div>${v.said ? `<pre>${esc(v.said)}</pre>` : ''}` : V.state === 'done' ? `<div class="ok">${w('v_done')}</div>` : v.news && !V.state ? n ? `<ul class="news">${v.news.slice(0, 8).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${n > 8 ? `+${n - 8}` : ''}` : `<div class="ok">${w('v_latest')}</div>` : ''}`;
+  return row2('PL0T', why, V.state && V.state !== 'done' ? `<span class="spin"></span> ${w('v_' + V.state)}` : v.why === 'noclone' || v.why === 'nogit' || V.state === 'done' ? '' : n ? `<button class="main" data-update>${w(window.WINDOW ? 'v_get' : 'v_getOnly')}</button>` : `<button data-newer>${w('v_check')}</button>`);
+}
+async function versionDo(what) {
+  V.state = what === 'check' ? 'checking' : 'updating'; drawSettings(); if (what === 'update' && window.WINDOW) { restarting = true; leaveDraft(); } const r = await api(what).catch((e) => ({ why: 'nofetch', said: e.message })); V.state = '';
+  if (what === 'check') V.now = r; else if (!r.ok) { restarting = false; V.now = { ...V.now, news: null, why: r.why, said: r.said }; } else V.state = r.restarts ? 'restarting' : 'done'; drawSettings();
+}
 const PAGES = {
   general: () => row2(w('language'), w('languageWhy'), pickOne('data-lang2', [['en', 'English'], ['ko', '한국어']], lang)) + row2(w('y_open'), w('y_openWhy'), pickOne('data-openwith', [['choose', w('y_choose')], ['last', w('y_last')]], store.get('openWith', 'choose')))
-    + row2(w('keptHere'), w('keptWhy'), '') + (!P ? '' : row2(w('project'), esc(P.root || P.name), P.git ? `<span class="dim">(${esc(P.git.branch)})</span>` : '')),
+    + row2(w('keptHere'), w('keptWhy'), '') + (T.offline ? '' : versionRow()) + (!P ? '' : row2(w('project'), esc(P.root || P.name), P.git ? `<span class="dim">(${esc(P.git.branch)})</span>` : '')),
   look: () => { const l = lookPref(), light = isLight(l); return row2(w('y_dense'), w('y_denseWhy'), `<div class="seg">${[0, 1, 2].map((n) => `<button data-dense="${n}" class="${l.dense === n ? 'on' : ''}">${w('y_d' + n)}</button>`).join('')}</div>`) + row2(w('baseLook'), '', `<div class="seg">${['dark', 'light', 'system'].map((b) => `<button data-base="${b}" class="${l.base === b ? 'on' : ''}">${w('base_' + b)}</button>`).join('')}</div>`)
     + `<div class="set tall"><div class="hi">${w('theme')}</div><div class="themes">${Object.entries(THEMES).map(([id, t]) => { const v = themeVars(id, light); return `<button data-theme2="${id}" class="${l.theme === id ? 'on' : ''}" aria-pressed="${l.theme === id}"><span class="mini" style="background:${v.bg};border-color:${v.line2};border-radius:${t.round || 0}px"><i style="background:${v.acc}"></i><i style="background:${v.in}"></i><i style="background:${v.warn}"></i><i style="background:${v.ok}"></i><u style="color:${v.hi}">Aa</u><u style="color:${v.dim}">Aa</u></span><b>${esc(t.name)}</b><small>${esc(id === 'terminal' ? w('original') : t.by)}</small></button>`; }).join('')}</div></div>`
     + row2(w('accent'), w('accentWhy'), `<input type="color" data-accent aria-label="${w('accent')}" value="${/^#[0-9a-f]{6}$/i.test(l.accent) ? l.accent : themeVars(THEMES[l.theme] ? l.theme : 'terminal', light).acc}">${l.accent ? `<button data-noaccent>${w('reset')}</button>` : ''}`) + row2(w('textSize'), '', `<input type="range" min="11" max="20" data-size aria-label="${w('textSize')}" value="${l.size}"> <span class="dim">${l.size}</span>`) + row2(w('font'), w('fontWhy'), `<input type="text" data-font value="${esc(l.font)}" placeholder="D2Coding" aria-label="${w('font')}">`); },
@@ -41,7 +52,7 @@ $('settings').addEventListener('click', (e) => {
   else if (has('toggle2')) { if (d.toggle2 === 'lines') act('lines'); else store.set(d.toggle2, !store.get(d.toggle2, true)); }
   else if (has('rec')) recording = recording === d.rec ? null : d.rec; else if (has('unkey')) { const [id, i] = d.unkey.split(':'); setKeys(id, keysOf(id).filter((_, j) => j !== +i)); } else if (has('rekey')) { setKeys(d.rekey, byId[d.rekey].keys); } else if (has('allkeys')) { ownKeys = {}; store.set('keys', ownKeys); drawBars(); drawTitles(); }
   else if (has('signin')) { signing[d.signin] = { who: d.signin }; api('signin', { who: d.signin }).then((r) => { if (!r.started) signinNews({ who: d.signin, done: true, ok: false }); }).catch(() => signinNews({ who: d.signin, done: true, ok: false })); } else if (has('recheck')) recheck();
-  else if (has('tidy')) { if (P) $('bTidy').click(); }
+  else if (has('newer')) return versionDo('check'); else if (has('update')) return versionDo('update'); else if (has('tidy')) { if (P) $('bTidy').click(); }
   drawSettings();
 });
 $('settings').addEventListener('change', (e) => { const t = e.target, d = t.dataset; if ('lang2' in d) setLang(t.value); else if ('wheel' in d) store.set('wheel', t.value); else if ('openwith' in d) store.set('openWith', t.value); else if ('agent' in d) store.set('agent', { ...agentOptions(), [d.agent]: d.agent === 'budget' ? Math.max(0, +t.value) || '' : t.value }); else if ('font' in d) setLook({ font: t.value }); else return; drawSettings(); });

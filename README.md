@@ -21,20 +21,20 @@ You need [Node.js](https://nodejs.org) 20 or newer. For Chat and Inquiries, also
 
 ```
 git clone https://github.com/knmseo/PL0T
-cd PL0T
-node core/server.js
 ```
 
-There is nothing to install or build. To update later, run `git pull`.
+Then open the PL0T folder and double-click **Add to desktop** (`.cmd` on Windows, `.command` on Mac). It puts PL0T on your desktop, and in the Start menu on Windows, and opens it. From then on, use the icon. There is nothing to install or build.
 
-It opens in your browser on a blank page: pick a project, then a layout. To go straight to a project, add its path: `node core/server.js /path/to/project`. It runs on this computer only, and updates whenever a file is saved, so you can keep it beside Claude Code or Codex.
+- **The window** is Chrome, Edge or Brave showing only PL0T, with a profile of its own. Without one of those, it opens as a tab in your normal browser. On a Mac, the Dock shows the browser's icon while it's open.
+- **Closing it** ends PL0T. If Claude is still working, it finishes first; double-click the icon to get back to it.
+- **To update:** Settings, General, Check for updates.
+- **Moved the PL0T folder, or Node.js?** Run Add to desktop again.
+- **On the taskbar or Dock,** pin the desktop icon, not the open window.
+- **If it doesn't open,** look in `.pl0t/log.txt` in your home folder.
 
-To run it as a desktop window instead (downloads Electron once):
+It opens on a blank page: pick a project, then its panels. It runs on this computer only, and updates whenever a file is saved, so you can keep it beside Claude Code or Codex.
 
-```
-npm install
-npm run desktop
-```
+To run it from a terminal instead, in your normal browser: `node core/server.js`, or `node core/server.js /path/to/project`.
 
 ## Use
 
@@ -140,8 +140,9 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/github.js` is pull requests, issues, forks and downloads, through gh
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
 - `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the project list, `arrange.js` arranging panels and layouts
-- `desktop/main.js` is the desktop window
-- `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in: `npm test`
+- `core/update.js` updates PL0T itself
+- `desktop/open.js` is what the icon runs, `browser.js` its window, `shortcut.js` makes the icon
+- `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in, `test/window.js` checks the icon's program: `npm test`
 
 `vendor/typescript.js` is Microsoft's TypeScript, used as the parser, under the Apache 2.0 license.
 

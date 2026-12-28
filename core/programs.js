@@ -19,7 +19,7 @@ function find(name) {
     if (ext !== '.cmd') return { file, pre: [] };
     /* npm's .cmd files only point at a real program. Starting that directly avoids Windows' quoting rules. */
     const m = /"%(?:~dp0|dp0%)\\?([^"]+\.(?:js|cjs|mjs|exe))"/i.exec(fs.readFileSync(file, 'utf8')); if (!m) continue;
-    const real = path.join(dir, m[1]); if (fs.existsSync(real)) return /\.exe$/i.test(real) ? { file: real, pre: [] } : { file: process.versions.electron ? 'node' : process.execPath, pre: [real] };
+    const real = path.join(dir, m[1]); if (fs.existsSync(real)) return /\.exe$/i.test(real) ? { file: real, pre: [] } : { file: process.execPath, pre: [real] };
   }
   return null;
 }
@@ -31,4 +31,9 @@ const run = (name, args, { input, ...options } = {}) => new Promise((ok) => {
   c.stdin?.on('error', () => {}); c.stdin?.end(input ?? '');
 });
 function kill(child) { if (!child || child.exitCode != null) return; if (WIN) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {}); else { child.kill('SIGINT'); setTimeout(() => { if (child.exitCode == null) child.kill('SIGTERM'); }, 3000).unref(); } }
-module.exports = { find, start, run, kill };
+/* Opens a web page in your own browser */
+function openOut(url) {
+  let u; try { u = new URL(url); } catch { return false; } if (!/^https?:$/.test(u.protocol)) return false;
+  const [cmd, ...a] = process.platform === 'darwin' ? ['open', u.href] : WIN ? ['rundll32', 'url.dll,FileProtocolHandler', u.href] : ['xdg-open', u.href]; spawn(cmd, a, { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); return true;
+}
+module.exports = { find, start, run, kill, openOut };

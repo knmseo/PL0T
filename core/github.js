@@ -114,4 +114,4 @@ async function download({ from, to }, send) {
 }
 /* Lets git borrow gh's sign-in for one command */
 async function ghKey() { const gh = programs.find('gh'); if (!gh || (await programs.run('gh', ['auth', 'token', '--hostname', 'github.com'])).code !== 0) return null; const k = 'credential.https://github.com.helper'; return ['-c', k + '=', '-c', `${k}=!"${gh.file.replace(/\\/g, '/')}" auth git-credential`]; }
-module.exports = { Hub, repos, download, ghKey, repoOf, stopDownload: () => programs.kill(getting) };
+module.exports = { Hub, repos, download, ghKey, repoOf, stopDownload: () => programs.kill(getting), downloading: () => !!getting };

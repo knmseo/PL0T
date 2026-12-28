@@ -43,6 +43,7 @@ function applyLook() {
   if (/^#[0-9a-f]{6}$/i.test(l.accent)) { v.acc = l.accent; v.onacc = readableOn(l.accent); }
   for (const [k, c] of Object.entries(v)) root.style.setProperty('--' + k, c);
   root.style.setProperty('--bad', light ? '#b3261e' : '#ff8a80');
+  const bar = document.querySelector('meta[name=theme-color]'); if (bar) bar.content = v.bg;
   /* How much is on screen also sets the space between panes and between files on the map */
   root.dataset.dense = l.dense; Tiles.space(l.dense === 2 ? 6 : l.dense ? 10 : 14); Object.assign(SIZE, l.dense === 2 ? { h: 26, gap: 7, pad: 13 } : l.dense ? { h: 30, gap: 11, pad: 18 } : { h: 34, gap: 14, pad: 24 });
   root.style.setProperty('--size', l.size + 'px'); root.style.setProperty('--round', (t.round || 0) + 'px'); root.style.colorScheme = light ? 'light' : 'dark';

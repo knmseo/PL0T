@@ -12,7 +12,7 @@ const BINARY = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'woff', 'wof
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx)|id_(rsa|ed25519).*|credentials.*\.json)$/i;
 const MAX_READ = 1.5e6, MAX_TEXT = 4e5;
 
-const git = (root, ...args) => { try { return execFileSync('git', ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', '-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 3e7, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }); } catch { return null; } };
+const git = (root, ...args) => { try { return execFileSync('git', ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', '-C', root, ...args], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 3e7, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }); } catch { return null; } };
 
 function listFiles(root) {
   const g = git(root, 'ls-files', '-co', '--exclude-standard', '-z');

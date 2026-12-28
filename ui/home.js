@@ -8,7 +8,7 @@ const session = { get: () => { try { return sessionStorage.getItem('in'); } catc
 const busyNow = () => running() || T.chats.some((c) => c.building) || T.posts.some((p) => stateOf(p) === 'answering');
 async function openProject(path) {
   if (T.offline) return enterProject(); if (busyNow() && !await sure(w('h_running'), w('h_leave'))) return;
-  const r = await api('open', { path }).catch((e) => ({ why: 'failed', said: e.message })); if (r.ok) { session.set(null); location.reload(); return; } if (P) return say(w('h_' + r.why), 4000); H.error = r.why; drawHome();
+  const r = await api('open', { path }).catch((e) => ({ why: 'failed', said: e.message })); if (r.ok) { session.set('-'); location.reload(); return; } if (P) return say(w('h_' + r.why), 4000); H.error = r.why; drawHome();
 }
 async function allProjects() { if (T.offline) return say(w('offline'), 5000); if (busyNow() && !await sure(w('h_running'), w('h_leave'))) return; session.set(null); await api('close').catch(() => {}); location.reload(); }
 async function projectMenu() { const r = $('name').getBoundingClientRect(); if (!T.offline) try { H.list = (await (await fetch('api/home' + location.search)).json()).list; } catch { /* keep the old list */ } openMenu(r.left, r.bottom + 4, [...H.list.filter((x) => !x.gone && x.path !== here()).slice(0, 8).map((x) => ['', () => openProject(x.path), '', `${esc(x.name)} <small>${esc(x.in)}</small>`]), null, ['h_all', allProjects, keyText('projects')]].filter((x, i) => x || i)); }

@@ -205,3 +205,4 @@ pre{border:1px dashed var(--line2);border-radius:var(--round);padding:8px 10px;m
 #settings{padding:0}.box{height:100%;border:0;grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.box nav{display:flex;gap:4px;padding:8px 46px 8px 8px;border-right:0;border-bottom:1px dashed var(--line2);overflow-x:auto}.box nav .dim{display:none}.box nav button{width:auto;flex:none}.page{padding:14px 16px 30px}.set{flex-wrap:wrap}.set .ctl{max-width:100%}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @container(max-width:560px){.fn dl{grid-template-columns:minmax(0,1fr);gap:2px 0}.fn dd{margin-bottom:7px}.crumb input{width:130px}}
+.news{margin:6px 0 0;padding-left:18px;max-height:30vh;overflow:auto}.gone{margin:auto;padding:20px}
