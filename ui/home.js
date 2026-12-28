@@ -1,29 +1,20 @@
 'use strict';
 /* Choosing a project: the list, a folder on this computer, or one from GitHub. arrange.js takes over once a project is open. */
 const H = { list: [], at: null, get: null, make: null, page: 'dev', error: '' };
-/* The logo in more detail: its outline, and what fills the letters */
-const MAST = [String.raw` _______________       ____                     __________        ______________________
-|               \     |    |                   /          \      |                      |
-|     ______     \    |    |                  /    ____    \     |_______        _______|
-|    |      \     |   |    |                 /    /   /\    \            |      |
-|    |       |    |   |    |                |    |   /  |    |           |      |
-|    |______/     |   |    |                |    |  /   |    |           |      |
-|                /    |    |                |    | /    |    |           |      |
-|     __________/     |    |                |    |/     |    |           |      |
-|    |                |    |                 \    \____/    /            |      |
-|    |                |    |___________       \            /             |      |
-|    |                |                |       \          /              |      |
-|____|                |________________|        \________/               |______|`, String.raw`
- ###############       ####                     ##########        ######################
- #####      #####      ####                    ####    ####              ########
- ####        #####     ####                   ####      ####              ######
- ####         ####     ####                  ####        ####             ######
- ####        #####     ####                  ####        ####             ######
- ################      ####                  ####        ####             ######
- #####                 ####                  ####        ####             ######
- ####                  ####                   ####      ####              ######
- ####                  ####                    ############               ######
- ####                  ################         ##########                ######`];
+/* The logo: large on the main page, where the T comes apart, and small everywhere else */
+const LOGO = String.raw`       ___________ ____    __________ ______________   ___       /\   .
+      /           \   /   /          /             /  /   /  _   \/
+     /    ___     /  /   /    __     \_____     ___\  \__/  /_/     '
+    /    /__/    /  /   /    / /__    /   /    /           '   .
+   /            /  /   /    / // /   /   /    /
+  /    ________/  /   /    /_// /   /   /__  /   '    .
+ /    /     /    /____       /_/   /   __  \/    _
+/    /     /          \           /   /  \__    /_/  .
+\___/      \__________/__________/    \____/  '`;
+const smallLogo = () => `<pre class="logo" aria-hidden="true">${esc(String.raw` ___ _     ___ _____
+| _ \ |   / __|_   _|
+|  _/ |__/ // / | |
+|_| |____|___/  |_|`)}</pre>`;
 const here = () => P?.root || P?.name || '';
 const session = { get: () => { try { return sessionStorage.getItem('in'); } catch { return null; } }, set: (v) => { try { v ? sessionStorage.setItem('in', v) : sessionStorage.removeItem('in'); } catch { /* not kept */ } } };
 
@@ -44,10 +35,10 @@ async function makeIt() { const m = H.make; m.name = $('hname').value; m.into = 
 const parentOf = () => (H.list.find((x) => !x.gone)?.path || '').replace(/[\\/][^\\/]+$/, '') || '~';
 function drawHome() {
   const el = $('home'), a = H.at, g = H.get; document.body.classList.add('nohome'); el.hidden = false; for (const e of document.querySelectorAll('[data-w]')) e.textContent = w(e.dataset.w); document.title = 'PL0T'; const bad = H.error ? `<p class="warn">! ${w('h_' + H.error)}</p>` : '';
-  const start = !g && !a && !H.make; el.innerHTML = `<div class="hin${start ? ' first' : ''}">` + (g ? getHtml(g, bad) : a ? `<h1>${w('h_browse')}</h1><form data-hform><input type="text" id="hpath" value="${esc(a.path)}" aria-label="${w('h_path')}" spellcheck="false" autocomplete="off"></form><div class="seg">${a.places.map((p) => `<button data-hgo="${esc(p.path)}" aria-pressed="${p.path === a.path}">${esc(p.name)}</button>`).join('')}</div>${bad}
+  const start = !g && !a && !H.make; el.innerHTML = `<div class="hin${start ? ' first' : ''}">${start ? '' : smallLogo()}` + (g ? getHtml(g, bad) : a ? `<h1>${w('h_browse')}</h1><form data-hform><input type="text" id="hpath" value="${esc(a.path)}" aria-label="${w('h_path')}" spellcheck="false" autocomplete="off"></form><div class="seg">${a.places.map((p) => `<button data-hgo="${esc(p.path)}" aria-pressed="${p.path === a.path}">${esc(p.name)}</button>`).join('')}</div>${bad}
     <div class="hlist">${a.up ? `<button class="hrow" data-hgo="${esc(a.up)}"><span class="dim">..</span></button>` : ''}${a.dirs.map((d) => `<div class="hline"><button class="hrow" data-hgo="${esc(d.path)}"><span class="${d.git ? 'hi' : ''}">${esc(d.name)}/</span>${d.git ? ' <span class="tag solved">git</span>' : ''}</button>${d.git ? `<button data-hopen="${esc(d.path)}">${w('open')}</button>` : ''}</div>`).join('') || `<p class="dim">${w('h_nofolders')}</p>`}</div>
     <div class="acts"><button data-hback>${w('back')}</button><button class="main" data-hopen="${esc(a.path)}"${a.big ? ` disabled title="${w('h_big')}"` : ''}>${w('h_openThis')} ${esc(base(a.path.replace(/\\/g, '/')) || a.path)}</button></div>`
-    : H.make ? makeHtml(H.make, bad) : `<div class="mast"><div class="logo big" role="img" aria-label="PL0T"><pre class="fill" aria-hidden="true">\n${esc(MAST[1])}</pre><pre aria-hidden="true">${esc(MAST[0])}</pre></div>${window.VERSION ? `<span class="ver">v${esc(window.VERSION)}</span>` : ''}</div><div class="two1">${['dev', 'prep'].map((page) => column(page, bad)).join('')}</div>`) + '</div>';
+    : H.make ? makeHtml(H.make, bad) : `<div class="mast"><pre class="logo big" role="img" aria-label="PL0T">${esc(LOGO)}</pre>${window.VERSION ? `<span class="ver">v${esc(window.VERSION)}</span>` : ''}</div><div class="two1">${['dev', 'prep'].map((page) => column(page, bad)).join('')}</div>`) + '</div>';
   if (document.activeElement === document.body) (((g || H.make) && el.querySelector('input')) || el.querySelector('.hrow:not(:disabled)') || el.querySelector('[data-hbrowse]'))?.focus();
 }
 $('home').addEventListener('click', async (e) => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset; if ('hopen' in d) openProject(d.hopen, d.to || H.page); else if ('hgo' in d) goBrowse(d.hgo); else if ('hmakeit' in d) makeIt(); else if ('hmake' in d) { if (T.offline) return say(w('offline'), 5000); H.page = d.hmake; H.error = ''; H.make = { name: '', into: parentOf() }; drawHome(); $('hname').focus(); } else if ('hbrowse' in d) { H.page = d.hbrowse; if (T.offline) say(w('offline'), 5000); else goBrowse(H.list[0] ? H.list[0].path.replace(/[\\/][^\\/]+$/, '') || '~' : '~'); } else if ('hback' in d) { if (H.get?.busy) { api('stopDownload').catch(() => {}); return; } H.at = H.get = H.make = null; H.error = ''; drawHome(); } else if ('hget' in d) { H.page = d.hget; startGet(); } else if ('hrepo' in d) { H.get.from = d.hrepo; getIt(); } else if ('hrepoGo' in d) { H.get.from = $('hfrom').value; getIt(); } else if ('hforget' in d) { if (T.offline) return say(w('offline'), 5000); H.list = (await api('forget', { path: d.hforget })).list; drawHome(); } });

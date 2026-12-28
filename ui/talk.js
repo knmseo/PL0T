@@ -47,7 +47,6 @@ const untilStep = (p) => { const n = nextStep(p), i = p.steps.findIndex((s) => s
 const planState = (c) => c.building || c.turns.some((t) => t.running) ? 'working' : !c.plan ? 'draft' : nextStep(c.plan) < 0 ? 'done' : c.paused ? 'paused' : c.plan.steps.some((s) => s.done) ? 'part' : 'ready';
 const stateTag = (c) => { const s = planState(c); return `<span class="tag ${{ working: 'answering', done: 'solved', paused: 'warn' }[s] || ''}">${w('pl_' + s)}</span>`; };
 const meter = (p) => { const d = p.steps.filter((s) => s.done).length; return `<span class="meter" aria-label="${d} / ${p.steps.length}">[${p.steps.map((s) => `<i class="${s.done ? 'on' : ''}">${s.done ? '#' : '.'}</i>`).join('')}] ${d} / ${p.steps.length}</span>`; };
-const LOGO = ' ___ _    __  _____\n| _ \\ |  / /\\|_   _|\n|  _/ |_| // | | |\n|_| |____\\__/  |_|';
 /* Every plan, with enough to choose by: how far it is, what comes next, where it came from. Its steps unfold in place. */
 const planSource = (c) => { const x = c.from && typeof R !== 'undefined' && R.preps.find((y) => y.id === c.from.prep); return !c.from ? '' : `${w('fromPrep')}: ${esc(x?.title || c.from.title)}`; };
 const prepNewer = (c) => { const x = c.from && R.preps.find((y) => y.id === c.from.prep), v = x?.log.at(-1)?.v || 0; return x && v > c.from.v && x.plan.parts.length ? v : 0; };
@@ -60,7 +59,7 @@ function planRow(c) {
     ${open && p ? `<ol class="plsteps">${stepRows(p.steps, (s, i) => `<li class="${s.done ? 'done' : i === n ? 'now' : ''}"><span class="mark">${s.done ? '[x]' : i === n ? '[&gt;]' : '[ ]'}</span> ${i + 1}. ${esc(s.title)}</li>`)}</ol>` : ''}
     ${p && n >= 0 ? `<div class="acts"><button class="${c.id === T.chat ? '' : 'main'}" data-workon="${c.id}">${w('workOn')}</button></div>` : ''}</article>`;
 }
-const howTo = () => `<div class="blank"><pre class="logo" aria-hidden="true">${esc(LOGO)}</pre><p class="hi">${w(S.mode === 'code' ? 'blank_code' : 'blank_plan')}</p><ol class="how">${[1, 2, 3].map((n) => `<li>${w('how' + n)}</li>`).join('')}</ol>${T.offline ? `<p class="warn">${w('offline')}</p>` : ''}</div>`;
+const howTo = () => `<div class="blank">${smallLogo()}<p class="hi">${w(S.mode === 'code' ? 'blank_code' : 'blank_plan')}</p><ol class="how">${[1, 2, 3].map((n) => `<li>${w('how' + n)}</li>`).join('')}</ol>${T.offline ? `<p class="warn">${w('offline')}</p>` : ''}</div>`;
 function chatList() {
   const q = T.findPlan.toLowerCase(), hit = (c) => !q || [planName(c), c.title, ...(c.plan?.steps.map((x) => x.title) || [])].some((x) => (x || '').toLowerCase().includes(q)), all = [...T.chats].filter(hit).sort((a, b) => (b.active || b.at) - (a.active || a.at));
   const groups = [['gr_going', (c) => isPlan(c) && ['working', 'paused', 'part'].includes(planState(c))], ['gr_ready', (c) => isPlan(c) && ['ready', 'draft'].includes(planState(c))], ['gr_loose', (c) => !isPlan(c)], ['gr_done', (c) => isPlan(c) && planState(c) === 'done']], preps = R.preps.filter((x) => x.plan.parts.length && (!q || x.title.toLowerCase().includes(q)));
