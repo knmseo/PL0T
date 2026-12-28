@@ -140,7 +140,7 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/github.js` is pull requests, issues, forks and downloads, through gh
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
 - `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the project list, `arrange.js` arranging panels and layouts
-- `core/update.js` updates PL0T itself
+- `core/update.js` updates PL0T itself. The version number shown on the first page is the one in `package.json`
 - `desktop/open.js` is what the icon runs, `browser.js` its window, `shortcut.js` makes the icon
 - `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in, `test/window.js` checks the icon's program: `npm test`
 

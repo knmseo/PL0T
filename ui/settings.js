@@ -9,7 +9,7 @@ const toggle = (key, on) => `<button class="tog${on ? ' on' : ''}" role="switch"
 const V = { now: null, state: '' };
 function versionRow() {
   if (!V.now) { V.now = {}; api('version').then((v) => { V.now = v; drawSettings(); }).catch(() => {}); } const v = V.now, n = v.news?.length;
-  const why = `${v.id ? `${w('v_this')} ${new Date(v.at).toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-GB', { year: 'numeric', month: 'short', day: 'numeric' })} (${esc(v.id)})` : ''}${v.why ? `<div class="warn">${w('v_' + v.why)}</div>${v.said ? `<pre>${esc(v.said)}</pre>` : ''}` : V.state === 'done' ? `<div class="ok">${w('v_done')}</div>` : v.news && !V.state ? n ? `<ul class="news">${v.news.slice(0, 8).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${n > 8 ? `+${n - 8}` : ''}` : `<div class="ok">${w('v_latest')}</div>` : ''}`;
+  const why = `${v.id ? `v${esc(window.VERSION)}, ${new Date(v.at).toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-GB', { year: 'numeric', month: 'short', day: 'numeric' })} (${esc(v.id)})` : ''}${v.why ? `<div class="warn">${w('v_' + v.why)}</div>${v.said ? `<pre>${esc(v.said)}</pre>` : ''}` : V.state === 'done' ? `<div class="ok">${w('v_done')}</div>` : v.news && !V.state ? n ? `<ul class="news">${v.news.slice(0, 8).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${n > 8 ? `+${n - 8}` : ''}` : `<div class="ok">${w('v_latest')}</div>` : ''}`;
   return row2('PL0T', why, V.state && V.state !== 'done' ? `<span class="spin"></span> ${w('v_' + V.state)}` : v.why === 'noclone' || v.why === 'nogit' || V.state === 'done' ? '' : n ? `<button class="main" data-update>${w(window.WINDOW ? 'v_get' : 'v_getOnly')}</button>` : `<button data-newer>${w('v_check')}</button>`);
 }
 async function versionDo(what) {

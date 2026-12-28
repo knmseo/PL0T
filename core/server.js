@@ -7,7 +7,7 @@ const { readProject, SKIP } = require('./project.js');
 const { Git } = require('./git.js'), { Hub, repos, download, stopDownload, downloading } = require('./github.js'), { watch } = require('./watch.js'), desk = require('./desk.js');
 const { Agent, accounts, signIn, stopSignIn } = require('./agent.js');
 const { openOut } = require('./programs.js'), news = require('./update.js');
-const UI = path.join(__dirname, '..', 'ui'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const VERSION = require('../package.json').version, UI = path.join(__dirname, '..', 'ui'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
 /* One open project: its agent, its git and its folder watcher */
 function openProject(dir, send) {
@@ -65,7 +65,7 @@ function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), w
     const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1), type = TYPES[path.extname(name)];
     if (!type || !/^[\w.-]+$/.test(name) || !fs.existsSync(path.join(UI, name))) return reply(404, 'text/plain', 'Not found');
     if (name !== 'index.html' || url.searchParams.get('key') !== key) return reply(200, type, fs.readFileSync(path.join(UI, name)));
-    reply(200, type, fs.readFileSync(path.join(UI, name), 'utf8').replace('<!-- settings -->', () => `<script>window.WINDOW = ${window}; window.PREFS = ${JSON.stringify(Object.fromEntries(desk.allPrefs())).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ' ')}</script>`));
+    reply(200, type, fs.readFileSync(path.join(UI, name), 'utf8').replace('<!-- settings -->', () => `<script>window.WINDOW = ${window}; window.VERSION = ${JSON.stringify(VERSION)}; window.PREFS = ${JSON.stringify(Object.fromEntries(desk.allPrefs())).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, ' ')}</script>`));
   });
   return new Promise((ok, no) => { server.on('error', no); server.listen(port, '127.0.0.1', () => ok({ url: `http://127.0.0.1:${server.address().port}/?key=${key}`, status: () => ({ port: server.address()?.port, key, dir: now?.dir, watched: listeners.size, left, quiet: Date.now() - seen, busy: busy() }), stop: () => { now?.close(); desk.savePrefs(); stopSignIn(); for (const r of listeners) r.end(); server.close(); } })); });
 }

@@ -206,3 +206,4 @@ pre{border:1px dashed var(--line2);border-radius:var(--round);padding:8px 10px;m
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @container(max-width:560px){.fn dl{grid-template-columns:minmax(0,1fr);gap:2px 0}.fn dd{margin-bottom:7px}.crumb input{width:130px}}
 .news{margin:6px 0 0;padding-left:18px;max-height:30vh;overflow:auto}.gone{margin:auto;padding:20px}
+.hin .logo+.ver{margin:-4px 0 calc(18px*var(--sp))}
