@@ -1,0 +1,180 @@
+'use strict';
+/* Runs Claude Code in the background, one mode at a time:
+   plan  reads and proposes steps     code  edits files     ask  answers inquiries, read-only
+   Everything is kept on this computer, in the .pl0t folder of your home folder. */
+const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
+const programs = require('./programs.js'), snaps = require('./snapshots.js');
+const id = () => crypto.randomBytes(5).toString('hex');
+
+const SHARED = `You are working inside an app that shows the user a map of this project's files. They see your reply split into short labelled parts, so keep each part to one plain sentence. Refer to files by their path from the project root.`;
+const OPTIONS = `"asks": [{"question": "...", "options": [{"label": "...", "changes": ["path or short effect"]}]}]`;
+const SYSTEM = {
+  plan: `${SHARED}
+You are in PLAN mode. Do not change anything. Read what you need, then propose a plan. Write it in English.
+End your reply with exactly one fenced block that starts with \`\`\`report and holds only this JSON:
+{"goal": "one sentence", "steps": [{"title": "short and plain", "files": ["path"]}], "found": ["anything important you noticed"], ${OPTIONS}, "next": "one sentence"}
+If there is already a plan, return the whole updated plan: keep finished steps first and word for word, and change only what the user asked for. If the user only asked a question, answer it and leave "steps" empty.
+Use at most 8 steps, each small enough to build and check on its own. In "files", list every file the step will touch; put + before a new file. Only ask what you can't settle by reading the code. Leave a list empty when there is nothing to say.`,
+  code: `${SHARED}
+You are in CODE mode. When asked to build one step of a plan, build only that step and leave the later ones alone. Make the change, then check it if the project has a quick way to. Never run git push, git merge or gh pr merge: the user does those. Write in English.
+End your reply with exactly one fenced block that starts with \`\`\`report and holds only this JSON:
+{"did": ["..."], "found": ["..."], "decided": [{"chose": "...", "instead": "what you rejected", "why": "..."}], ${OPTIONS}, "finished": [numbers of the plan steps now complete], "next": "one sentence"}
+Leave a list empty when there is nothing to say.`,
+  ask: `You are answering a question about this project, posted like a forum thread. You can read files but not change them.
+Answer in the language of the question. Put the answer in the first sentence, then only the detail that helps. Prefer plain words, and explain any term you need.
+Refer to files by their path from the project root, in backticks. Say so when you aren't sure or when the code doesn't settle it. If the user is wrong about something, say that plainly.`,
+};
+const READ = 'Read,Grep,Glob', WRITE = 'Read,Grep,Glob,Edit,Write,NotebookEdit,Bash,PowerShell,Task,TodoWrite,WebSearch,WebFetch';
+const NEVER = ['Bash(git push *)', 'Bash(git merge *)', 'Bash(gh pr merge *)', 'PowerShell(git push *)', 'PowerShell(git merge *)', 'PowerShell(gh pr merge *)', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode'];
+const FREE = ['npm test', 'npm run test', 'npm run build', 'npm run lint', 'pnpm test', 'yarn test', 'pytest', 'python -m pytest', 'node tests', 'node test', 'node --test', 'node --check', 'npx tsc --noEmit', 'cargo test', 'cargo check', 'go test', 'git status', 'git diff', 'git log'];
+
+/* The last ```report block in a reply, and the reply without it */
+function split(text) {
+  const all = [...text.matchAll(/```report\s*\n([\s\S]*?)```/g)], m = all[all.length - 1]; if (!m) return { text, report: null };
+  try { const r = JSON.parse(m[1]); return r && typeof r === 'object' && !Array.isArray(r) ? { text: (text.slice(0, m.index) + text.slice(m.index + m[0].length)).trim(), report: r } : { text, report: null }; } catch { return { text, report: null }; }
+}
+const list = (x) => (Array.isArray(x) ? x : []), str = (x, n = 600) => (typeof x === 'string' ? x.slice(0, n) : x == null || typeof x === 'object' ? '' : String(x).slice(0, n));
+function tidy(r) {
+  if (!r) return null;
+  return { goal: str(r.goal), did: list(r.did).map((x) => str(x)).filter(Boolean), found: list(r.found).map((x) => str(x)).filter(Boolean), next: str(r.next), finished: list(r.finished).map(Number).filter(Number.isInteger),
+    decided: list(r.decided).filter((d) => d && d.chose).map((d) => ({ chose: str(d.chose), instead: str(d.instead), why: str(d.why) })),
+    asks: list(r.asks).filter((a) => a && a.question).map((a) => ({ question: str(a.question), options: list(a.options).map((o) => ({ label: str(o?.label ?? o), changes: list(o?.changes).map((c) => str(c, 200)) })).filter((o) => o.label) })),
+    steps: list(r.steps).filter((s) => s && s.title).slice(0, 12).map((s) => ({ id: id(), title: str(s.title, 200), files: list(s.files).map((f) => str(f, 300).replace(/^\.\//, '')), done: false })) };
+}
+/* A changed plan keeps what was already finished */
+function carry(old, now) { const key = (s) => s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); for (const s of now) { const was = old.find((o) => key(o) === key(s)); if (was) { s.id = was.id; s.done = was.done; } } const lost = old.filter((o) => o.done && !now.some((s) => s.id === o.id)); return [...lost, ...now]; }
+const refsText = (refs) => list(refs).length ? 'The user is pointing at:\n' + refs.map((r) => `- @${r.path}${r.fn ? ` (${r.fn}, line ${r.line})` : ''}`).join('\n') + '\n\n' : '';
+
+/* Before it was called PL0T, the data was kept in .project-map. It's copied once, and the old folder is left as it was. */
+function home() {
+  if (process.env.PL0T_HOME) return process.env.PL0T_HOME; const now = path.join(os.homedir(), '.pl0t'), before = path.join(os.homedir(), '.project-map');
+  if (!fs.existsSync(now) && fs.existsSync(before)) try { fs.cpSync(before, now, { recursive: true }); } catch { /* start empty */ } return now;
+}
+class Agent {
+  constructor(root, send) {
+    this.root = root; this.send = send; this.live = new Map();
+    this.dir = path.join(home(), path.basename(root).replace(/[^\w.-]/g, '_') + '-' + crypto.createHash('sha1').update(root).digest('hex').slice(0, 8));
+    this.file = path.join(this.dir, 'talk.json'); this.data = { chats: [], posts: [] };
+    try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (Array.isArray(d.chats) && Array.isArray(d.posts)) this.data = d; } catch { /* first time here */ }
+    for (const c of this.data.chats) delete c.building;
+    for (const t of this.data.chats.flatMap((c) => c.turns)) if (t.running) { t.running = false; t.error = 'stopped'; }
+    for (const c of this.data.posts.flatMap((p) => p.comments)) if (c.running) { c.running = false; c.error = 'stopped'; }
+  }
+  save() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 200); }
+  flush() { clearTimeout(this.timer); fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); const tmp = this.file + '.new'; fs.writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 }); fs.renameSync(tmp, this.file); }
+  tell(type, thing) { this.send({ type, [type]: thing }); this.save(); }
+
+  /* One Claude Code run. on(): small updates while it works. Resolves with what came out. */
+  run(key, mode, prompt, { session, fork, allow = [], options = {} }, on) {
+    const extra = Object.assign({}, options), args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none'];
+    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); const sys = path.join(this.dir, `system-${mode}.txt`); fs.writeFileSync(sys, SYSTEM[mode]);
+    args.push('--append-system-prompt-file', sys);
+    if (mode === 'code') args.push('--permission-mode', 'acceptEdits', '--tools', WRITE, '--allowedTools', ...FREE.flatMap((c) => [`Bash(${c} *)`, `PowerShell(${c} *)`]), ...allow, '--disallowedTools', ...NEVER);
+    else args.push('--permission-mode', 'plan', '--tools', READ, '--strict-mcp-config', '--disallowedTools', ...NEVER.slice(-3));
+    if (extra.model) args.push('--model', extra.model); if (extra.effort) args.push('--effort', extra.effort); if (extra.budget > 0) args.push('--max-budget-usd', String(extra.budget));
+    if (session) { args.push('--resume', session); if (fork) args.push('--fork-session'); }
+    return new Promise((done) => {
+      const out = { session: null, text: '', error: null, denied: [], touched: [] }, child = programs.start('claude', args, { cwd: this.root, stdio: ['pipe', 'pipe', 'pipe'] });
+      if (!child) return done({ ...out, error: 'missing' });
+      this.live.set(key, child); let rest = '', err = '', said = '', over = false;
+      const finish = (code) => { if (over) return; over = true; this.live.delete(key); if (child.stoppedByUser) out.error = 'stopped'; else if (!out.text && !out.error) { out.text = said; if (!said) { out.error = 'failed'; out.detail = err.trim().slice(-600) || `Claude Code ended with code ${code}`; } } done(out); };
+      const read = (line) => {
+        let e; try { e = JSON.parse(line); } catch { return; } if (e.session_id) out.session = e.session_id;
+        if (e.type === 'assistant' && !e.parent_tool_use_id) {
+          if (e.error === 'authentication_failed') out.error = 'signin';
+          for (const b of list(e.message?.content)) {
+            if (b.type === 'text' && b.text?.trim() && !e.error) { said = b.text; on({ k: 'said', t: split(b.text).text.slice(0, 200) }); }
+            if (b.type === 'tool_use') { const i = b.input || {}, f = i.file_path || i.notebook_path || i.path, rel = f && path.relative(this.root, path.resolve(this.root, f)).split(path.sep).join('/'), edit = /^(Edit|Write|NotebookEdit)$/.test(b.name); if (edit && rel && !rel.startsWith('..')) out.touched.push(rel); on({ k: edit ? 'edit' : b.name === 'Read' ? 'read' : /^(Bash|PowerShell)$/.test(b.name) ? 'run' : /^(Grep|Glob)$/.test(b.name) ? 'search' : 'work', t: str(rel && !rel.startsWith('..') ? rel : i.command || i.pattern || i.description || b.name, 160) }); }
+          }
+        }
+        if (e.type === 'result') { if (e.is_error) { if (!out.error) { out.error = e.subtype === 'error_max_budget_usd' ? 'budget' : 'failed'; out.detail = str(e.result || list(e.errors).join('\n') || e.subtype); } } else out.text = [...list(e.earlier_results), e.result || said].filter(Boolean).pop() || ''; out.cost = e.total_cost_usd; out.denied = list(e.permission_denials).filter((d) => /^(Bash|PowerShell)$/.test(d.tool_name)).map((d) => ({ tool: d.tool_name, command: str(d.tool_input?.command, 500) })).filter((d, i, all) => d.command && i === all.findIndex((x) => x.command === d.command)); }
+      };
+      child.stdout.setEncoding('utf8'); child.stdout.on('data', (d) => { rest += d; let n; while ((n = rest.indexOf('\n')) >= 0) { read(rest.slice(0, n)); rest = rest.slice(n + 1); } });
+      child.stderr.setEncoding('utf8'); child.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
+      child.on('error', () => { out.error = 'missing'; finish(1); }); child.on('close', (c) => { if (rest.trim()) read(rest); finish(c); });
+      child.stdin.on('error', () => {}); child.stdin.end(prompt);
+    });
+  }
+  stop(key) { const w = this.data.chats.find((x) => x.turns.some((t) => t.id === key)); if (w) delete w.building; const c = this.live.get(key); if (c) { c.stoppedByUser = true; programs.kill(c); } }
+  stopAll() { for (const k of this.live.keys()) this.stop(k); }
+
+  // ---------- plan and code share one conversation, so building remembers the plan ----------
+  chat(cid) { let c = this.data.chats.find((x) => x.id === cid); if (!c) { c = { id: id(), title: '', at: Date.now(), session: null, plan: null, turns: [] }; this.data.chats.unshift(c); } return c; }
+  async say({ chat: cid, mode, text, refs, allow, options }, step = null) {
+    if (this.data.chats.some((c) => c.turns.some((t) => t.running) || (c.building && !step))) return { busy: true };
+    mode = mode === 'plan' ? 'plan' : 'code'; const c = this.chat(cid); text = str(text, 20000).trim(); if (!text) return { empty: true };
+    const t = { id: id(), mode, text, refs: list(refs), at: Date.now(), running: true, doing: null, ...(step ? { step } : {}) }; c.turns.push(t); c.active = Date.now(); if (!step) delete c.paused; if (!c.title) c.title = text.slice(0, 70); this.tell('chat', c);
+    let prompt = refsText(refs) + text;
+    if (c.plan) prompt = `The current plan (the user may have edited it):\nGoal: ${c.plan.goal}\n${c.plan.steps.map((s, i) => `${i + 1}. [${s.done ? 'done' : 'to do'}] ${s.title}${s.files.length ? ' — ' + s.files.join(', ') : ''}`).join('\n')}\n\n${prompt}`;
+    const before = mode === 'code' ? await snaps.snap(this.root) : null; let last = 0;
+    const r = await this.run(t.id, mode, prompt, { session: c.session, allow: list(allow).filter((a) => /^(Bash|PowerShell)\([^\n]{1,500}\)$/.test(a)), options }, (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('chat', c); } });
+    const s = split(r.text), rep = tidy(s.report); Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: s.text, report: rep, error: r.error, detail: r.detail, denied: r.denied, cost: r.cost });
+    if (r.session && r.error !== 'signin' && r.error !== 'missing') c.session = r.session;
+    if (mode === 'code') { const after = before && await snaps.snap(this.root); t.files = before ? await snaps.changes(this.root, before, after) : [...new Set(r.touched)].map((p) => ({ path: p, how: 'changed' })); if (before && t.files.length) t.undo = { before, after }; }
+    if (mode === 'plan' && rep?.steps.length) c.plan = { goal: rep.goal || c.plan?.goal || text.slice(0, 200), steps: carry(c.plan?.steps || [], rep.steps), until: null };
+    if (mode === 'code' && c.plan) {
+      for (const n of rep?.finished || []) if (c.plan.steps[n - 1]) c.plan.steps[n - 1].done = true;
+      const expected = new Set(c.plan.steps.flatMap((x) => x.files.map((f) => f.replace(/^\+\s*/, '')))); if (expected.size) for (const f of t.files) if (![...expected].some((e) => e === f.path || (e.endsWith('/') && f.path.startsWith(e)))) f.off = true;
+    }
+    c.active = Date.now(); this.tell('chat', c); return { chat: c.id, turn: t };
+  }
+  /* Builds from the next unfinished step up to and including the chosen one: one run per step, so each can be checked and undone.
+     Stops early on an error, a question, a blocked command, or a step Claude doesn't report as finished. */
+  async build({ chat: cid, until, options }) {
+    const c = this.data.chats.find((x) => x.id === cid); if (!c?.plan) return { empty: true };
+    if (this.data.chats.some((x) => x.building || x.turns.some((t) => t.running))) return { busy: true };
+    const last = c.plan.steps.findIndex((s) => s.id === until), run = {}; if (last < 0 || c.plan.steps.slice(0, last + 1).every((s) => s.done)) return { empty: true };
+    c.plan.until = until; delete c.paused; c.building = run; let why = null;
+    while (c.building === run) {
+      const end = c.plan.steps.findIndex((s) => s.id === until), n = c.plan.steps.findIndex((s) => !s.done); if (n < 0 || end < 0 || n > end) break;
+      const s = c.plan.steps[n], { turn: t } = await this.say({ chat: cid, mode: 'code', text: `Build step ${n + 1}: ${s.title}`, options }, { n: n + 1, of: end + 1 });
+      const now = c.plan.steps.find((x) => x.id === s.id); why = t.error ? 'error' : t.report?.asks.length ? 'asks' : t.denied?.length ? 'blocked' : now && !now.done ? 'unsure' : null; if (why) break;
+    }
+    if (c.building === run) delete c.building; if (why) c.paused = why; this.tell('chat', c); return { chat: c.id, why };
+  }
+  setPlan(cid, plan) { const c = this.data.chats.find((x) => x.id === cid); if (!c || !c.plan) return; c.plan.goal = str(plan.goal, 400) || c.plan.goal; c.plan.steps = list(plan.steps).slice(0, 20).map((s) => ({ id: str(s.id, 20) || id(), title: str(s.title, 200), files: list(s.files).map((f) => str(f, 300)), done: !!s.done })); c.plan.until = c.plan.steps.some((s) => s.id === plan.until) ? plan.until : null; delete c.paused; this.tell('chat', c); }
+  async undoTurn(cid, tid) { const c = this.data.chats.find((x) => x.id === cid), t = c?.turns.find((x) => x.id === tid); if (!t?.undo || this.live.size && c.turns.some((x) => x.running)) return null; const r = await snaps.undo(this.root, t.undo.before, t.undo.after); if (r.done.length || !r.kept.length) { t.undone = r; if (!r.kept.length) delete t.undo; } this.tell('chat', c); return r; }
+  dropChat(cid) { const c = this.data.chats.find((x) => x.id === cid); if (!c) return; for (const t of c.turns) this.stop(t.id); this.data.chats = this.data.chats.filter((x) => x !== c); this.send({ type: 'gone', gone: cid }); this.save(); }
+
+  // ---------- inquiries: posts with replies that branch ----------
+  async post({ title, text, refs, options }) {
+    title = str(title, 300).trim(); if (!title) return { empty: true };
+    const p = { id: id(), title, text: str(text, 20000).trim(), refs: list(refs), at: Date.now(), active: Date.now(), solved: false, up: false, comments: [] }; this.data.posts.unshift(p); this.tell('post', p);
+    this.answer(p, null, `${refsText(refs)}${title}\n\n${p.text}`, options); return { post: p.id };
+  }
+  async reply({ post: pid, parent, text, options }) {
+    const p = this.data.posts.find((x) => x.id === pid); text = str(text, 20000).trim(); if (!p || !text) return { empty: true };
+    const c = { id: id(), parent: p.comments.some((x) => x.id === parent) ? parent : null, by: 'you', text, at: Date.now(), up: false }; p.comments.push(c); p.active = Date.now(); p.solved = false; this.tell('post', p);
+    this.answer(p, c.id, text, options); return { comment: c.id };
+  }
+  /* Each branch is its own conversation: it continues from the nearest answer above it, and never sees sibling branches */
+  async answer(p, parent, prompt, options) {
+    let up = parent && p.comments.find((x) => x.id === parent), from = null; const path0 = []; while (up) { if (up.by === 'claude' && up.session && !up.error) { from = up.session; break; } path0.unshift(up); up = up.parent && p.comments.find((x) => x.id === up.parent); }
+    if (!from && parent) prompt = `${refsText(p.refs)}The post: ${p.title}\n${p.text}\n\n${path0.map((x) => x.text).join('\n\n')}`;
+    const c = { id: id(), parent, by: 'claude', text: '', at: Date.now(), running: true, doing: null, up: false }; p.comments.push(c); this.tell('post', p); let last = 0;
+    const r = await this.run(c.id, 'ask', prompt, { session: from, fork: !!from, options }, (d) => { c.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('post', p); } });
+    Object.assign(c, { running: false, doing: null, text: r.text, error: r.error, detail: r.detail, session: r.session, at: Date.now() }); p.active = Date.now(); this.tell('post', p);
+  }
+  mark({ post: pid, comment, what, on }) { const p = this.data.posts.find((x) => x.id === pid); if (!p) return; const t = comment ? p.comments.find((c) => c.id === comment) : p; if (!t) return; if (what === 'up') t.up = !!on; if (what === 'solved' && !comment) p.solved = !!on; this.tell('post', p); }
+  retry({ post: pid, comment, options }) { const p = this.data.posts.find((x) => x.id === pid), c = p?.comments.find((x) => x.id === comment); if (!c?.error || c.by !== 'claude') return; p.comments = p.comments.filter((x) => x !== c); const q = c.parent && p.comments.find((x) => x.id === c.parent); this.answer(p, c.parent, q ? q.text : `${refsText(p.refs)}${p.title}\n\n${p.text}`, options); }
+  dropPost(pid) { const p = this.data.posts.find((x) => x.id === pid); if (!p) return; for (const c of p.comments) this.stop(c.id); this.data.posts = this.data.posts.filter((x) => x !== p); this.send({ type: 'gone', gone: pid }); this.save(); }
+}
+
+// ---------- accounts: this app only asks "are you signed in?" and opens each program's own sign-in ----------
+const OURS = { claude: { args: ['auth', 'login'], hosts: /^https:\/\/([\w-]+\.)*(claude\.ai|claude\.com|anthropic\.com)\// }, github: { args: ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web'], hosts: /^https:\/\/github\.com\// } };
+async function accounts(root) {
+  const [cv, cs, gv, gn, ge, hv, hs] = await Promise.all([programs.run('claude', ['--version']), programs.run('claude', ['auth', 'status']), programs.run('git', ['--version']), programs.run('git', ['-C', root, 'config', 'user.name']), programs.run('git', ['-C', root, 'config', 'user.email']), programs.run('gh', ['--version']), programs.run('gh', ['auth', 'status', '--hostname', 'github.com'])]);
+  let c = {}; try { c = JSON.parse(cs.out); } catch { /* an older version */ }
+  return { claude: { installed: cv.code === 0, version: cv.out.split(' ')[0].trim(), signedIn: !!c.loggedIn, who: str(c.email, 200), plan: str(c.subscriptionType || c.authMethod, 60) }, git: { installed: gv.code === 0, version: (/\d[\d.]*/.exec(gv.out) || [''])[0], name: gn.out.trim(), email: ge.out.trim() }, github: { installed: hv.code === 0, version: (/\d[\d.]*/.exec(hv.out) || [''])[0], signedIn: hs.code === 0, who: (/account (\S+)/.exec(hs.out + hs.err) || [])[1] || '' } };
+}
+const signing = new Map();
+function signIn(who, send) {
+  const o = OURS[who]; if (!o) return false; if (signing.has(who)) { programs.kill(signing.get(who)); signing.delete(who); }
+  const child = programs.start(who === 'github' ? 'gh' : 'claude', o.args, { stdio: ['pipe', 'pipe', 'pipe'] }); if (!child) return false; signing.set(who, child); let seen = '', sent = '';
+  const read = (d) => { seen = (seen + d).slice(-6000); const plain = seen.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, ''), url = (plain.match(/https:\/\/[^\s"'<>]+/g) || []).find((u) => o.hosts.test(u)) || '', code = who === 'github' ? (/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/.exec(plain) || [''])[0] : ''; if (url + code !== sent) { sent = url + code; send({ type: 'signin', signin: { who, url, code } }); } };
+  child.stdout.on('data', read); child.stderr.on('data', read); child.on('error', () => {}); child.stdin.on('error', () => {}); if (who === 'github') child.stdin.write('\n');
+  child.on('close', (code) => { if (signing.get(who) === child) signing.delete(who); send({ type: 'signin', signin: { who, done: true, ok: code === 0 } }); });
+  setTimeout(() => programs.kill(child), 10 * 60e3).unref(); return true;
+}
+const stopSignIn = () => { for (const c of signing.values()) programs.kill(c); signing.clear(); };
+module.exports = { Agent, accounts, signIn, stopSignIn, split, tidy };

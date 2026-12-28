@@ -1,0 +1,30 @@
+'use strict';
+/* Finds and runs the command-line programs this app sits on top of: claude, git and gh. */
+const fs = require('fs'), path = require('path'), os = require('os');
+const { spawn, execFile } = require('child_process');
+const WIN = process.platform === 'win32';
+
+/* New installs are often missing from PATH until a restart, so the usual places are checked too */
+function places() {
+  const h = os.homedir(), list = (process.env.PATH || '').split(path.delimiter);
+  list.push(path.join(h, '.local', 'bin'), path.join(h, '.claude', 'local'));
+  if (WIN) list.push(path.join(process.env.APPDATA || '', 'npm'), 'C:\\Program Files\\Git\\cmd', 'C:\\Program Files\\GitHub CLI', path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Git', 'cmd'));
+  else list.push('/opt/homebrew/bin', '/usr/local/bin');
+  return [...new Set(list.filter(Boolean))];
+}
+/* -> { file, pre } : what to start, and any arguments that must come first. null when it isn't installed */
+function find(name) {
+  for (const dir of places()) for (const ext of WIN ? ['.exe', '.cmd'] : ['']) {
+    const file = path.join(dir, name + ext); try { if (!fs.statSync(file).isFile()) continue; } catch { continue; }
+    if (ext !== '.cmd') return { file, pre: [] };
+    /* npm's .cmd files only point at a real program. Starting that directly avoids Windows' quoting rules. */
+    const m = /"%(?:~dp0|dp0%)\\?([^"]+\.(?:js|cjs|mjs|exe))"/i.exec(fs.readFileSync(file, 'utf8')); if (!m) continue;
+    const real = path.join(dir, m[1]); if (fs.existsSync(real)) return /\.exe$/i.test(real) ? { file: real, pre: [] } : { file: process.versions.electron ? 'node' : process.execPath, pre: [real] };
+  }
+  return null;
+}
+function start(name, args, options = {}) { const p = find(name); if (!p) return null; return spawn(p.file, [...p.pre, ...args], { windowsHide: true, ...options, env: { ...process.env, PATH: places().join(path.delimiter), ...options.env } }); }
+/* Runs to the end. Never throws: { code, out, err }, with code null when the program is missing */
+const run = (name, args, options = {}) => new Promise((ok) => { const p = find(name); if (!p) return ok({ code: null, out: '', err: '' }); execFile(p.file, [...p.pre, ...args], { windowsHide: true, timeout: 20000, maxBuffer: 3e7, ...options, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...options.env } }, (e, out, err) => ok({ code: e ? (typeof e.code === 'number' ? e.code : 1) : 0, out, err })); });
+function kill(child) { if (!child || child.exitCode != null) return; if (WIN) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {}); else { child.kill('SIGINT'); setTimeout(() => { if (child.exitCode == null) child.kill('SIGTERM'); }, 3000).unref(); } }
+module.exports = { find, start, run, kill };

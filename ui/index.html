@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PL0T</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="bar">
+  <strong id="name"></strong>
+  <span id="branch" class="dim"></span>
+  <span id="live" class="dim" data-w="live"></span>
+  <span class="gap"></span>
+  <div id="panes" role="group"></div>
+  <span class="gap"></span>
+  <button id="bChanged" data-w="changed"></button>
+  <button id="bFind"><span data-w="find"></span> <kbd id="kFind"></kbd></button>
+  <button id="bPanes" data-w="panes"></button>
+  <button id="bSet" data-w="settings"></button>
+</header>
+<main id="main">
+  <section class="pane" data-pane="map"><div class="tbar"></div>
+    <div class="body" id="mapPane" tabindex="0">
+      <div id="world"><svg id="lines"></svg><div id="blocks"></div></div>
+      <div id="legend"></div>
+      <div id="tools">
+        <button id="bOut" aria-label="Zoom out">-</button><button id="bIn" aria-label="Zoom in">+</button>
+        <button id="bFit" data-w="fit"></button><button id="bLines"></button>
+        <button id="bOpenAll" data-w="openAll"></button><button id="bTidy" data-w="tidy"></button>
+      </div>
+    </div>
+  </section>
+  <section class="pane" data-pane="info"><div class="tbar"></div><div class="body" id="info" tabindex="0"></div></section>
+  <section class="pane" data-pane="chat"><div class="tbar"></div><div class="body talk" tabindex="0"></div></section>
+  <section class="pane" data-pane="ask"><div class="tbar"></div><div class="body talk" tabindex="0"></div></section>
+  <section class="pane" data-pane="code"><div class="tbar"></div><div class="body codeBody" tabindex="0"></div></section>
+  <div id="bars"></div><div id="drop" hidden></div>
+  <p id="empty" class="dim" data-w="noPanes" hidden></p>
+</main>
+<footer id="foot"></footer>
+<div id="menu" role="menu" hidden></div>
+<div id="finder" hidden><div role="dialog" aria-modal="true"><input id="q" autocomplete="off" spellcheck="false"><ol id="hits"></ol></div></div>
+<div id="settings" hidden></div>
+<div id="note" role="status"></div>
+<script src="words.js"></script>
+<script src="layout.js"></script>
+<script src="themes.js"></script>
+<script src="tiles.js"></script>
+<script src="app.js"></script>
+<script src="commands.js"></script>
+<script src="talk.js"></script>
+<script src="settings.js"></script>
+<script src="start.js"></script>
+</body>
+</html>
