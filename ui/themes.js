@@ -42,6 +42,7 @@ function applyLook() {
   const l = lookPref(), id = THEMES[l.theme] ? l.theme : 'terminal', t = THEMES[id], light = isLight(l), v = themeVars(id, light), root = document.documentElement;
   if (/^#[0-9a-f]{6}$/i.test(l.accent)) { v.acc = l.accent; v.onacc = readableOn(l.accent); }
   for (const [k, c] of Object.entries(v)) root.style.setProperty('--' + k, c);
+  root.style.setProperty('--bad', light ? '#b3261e' : '#ff8a80');
   root.style.setProperty('--size', l.size + 'px'); root.style.setProperty('--round', (t.round || 0) + 'px'); root.style.colorScheme = light ? 'light' : 'dark';
   const font = l.font.replace(/[;{}<>]/g, '').trim() || t.font; if (font) root.style.setProperty('--font', font + ',monospace'); else root.style.removeProperty('--font');
   document.body?.classList.toggle('glass', !!t.glass); document.body?.classList.toggle('soft', !!t.round); root.dataset.light = light ? 1 : 0;

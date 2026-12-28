@@ -8,6 +8,7 @@ See your project while Claude Code works on it. PL0T draws a code project as a l
 | Chat, set to Plan | Claude reads the project and writes steps, each with the files it will touch | Nothing |
 | Chat, set to Code | Claude edits files, ticks off steps and flags files outside the plan | Files. Tests and builds run; any other command waits for you |
 | Inquiries | Questions as posts with branching replies. They run beside the chat | Nothing |
+| Git, Diff | Commit by plan step, push and pull, branches, history, conflicts | Nothing. Only you press these buttons |
 | Details, files, Code | What a file uses, its variables, functions and loops, and the code itself | |
 
 **Plans.** Each chat can hold a plan, and you can keep as many as you like. Open one, edit its steps, and press "Stop here" on the step to stop after. Build then runs one step at a time up to that step, so each can be checked and undone. It pauses early if something fails, needs your OK, or Claude has a question.
@@ -49,10 +50,26 @@ npm run desktop
 | Attach a file to the prompt, or ask about it | Right-click | `Space`, `?` |
 | Switch Chat between Plan and Code | Plan, Code, beside the prompt | `Alt` `P`, `Alt` `C` |
 | Go to Inquiries | Inquiries, at the top | `Alt` `I` |
+| Go to Git, or straight to the commit message | Git, at the top | `Alt` `G`, `Alt` `Shift` `G` |
 | Settings | Settings | `Ctrl ,` or `⌘ ,` |
 | Go back | Back | `Backspace` or `Esc` |
 
 Every shortcut can be changed in Settings.
+
+### Git
+
+| To do this | How |
+|---|---|
+| Commit one plan step | Tick the step in Changes. The message fills in; edit it and press Commit |
+| Commit part of a file | Click the file, then Include beside the piece you want |
+| Get and send commits | Fetch, Pull, Push. The one you need next is filled in |
+| Settle a conflict | Pick a side in each box, save, then Finish merge |
+| Go back | Undo last commit, or right-click a commit in History |
+| Everything else | The `[...]` menus: merge, rebase, stash, tag, cherry-pick, revert, reset, rename, force push |
+
+A discard or hard reset can be put back, until the next one. Pull, switch and other actions that change files wait while Claude is coding. Your own git runs underneath, with your settings, hooks and sign-in.
+
+Not in the panel: blame, submodules, worktrees, commit signing setup. Pull requests, forks and issues come next.
 
 ### Panes
 
@@ -93,10 +110,12 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/other-readers.js` reads HTML, CSS, SQL and Python
 - `core/project.js` reads the folder and connects the files
 - `core/server.js` serves the map on this computer and watches for saves
+- `core/watch.js` notices saves
+- `core/git.js` is everything the Git panel can do
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
-- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `settings.js` settings
+- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `git.js` Git and Diff, `settings.js` settings
 - `desktop/main.js` is the desktop window
-- `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude: `npm test`
+- `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories: `npm test`
 
 `vendor/typescript.js` is Microsoft's TypeScript, used as the parser, under the Apache 2.0 license.
 

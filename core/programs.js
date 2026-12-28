@@ -24,7 +24,11 @@ function find(name) {
   return null;
 }
 function start(name, args, options = {}) { const p = find(name); if (!p) return null; return spawn(p.file, [...p.pre, ...args], { windowsHide: true, ...options, env: { ...process.env, PATH: places().join(path.delimiter), ...options.env } }); }
-/* Runs to the end. Never throws: { code, out, err }, with code null when the program is missing */
-const run = (name, args, options = {}) => new Promise((ok) => { const p = find(name); if (!p) return ok({ code: null, out: '', err: '' }); execFile(p.file, [...p.pre, ...args], { windowsHide: true, timeout: 20000, maxBuffer: 3e7, ...options, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...options.env } }, (e, out, err) => ok({ code: e ? (typeof e.code === 'number' ? e.code : 1) : 0, out, err })); });
+/* Runs to the end. Never throws: { code, out, err, late }, with code null when the program is missing. input is sent to it. */
+const run = (name, args, { input, ...options } = {}) => new Promise((ok) => {
+  const p = find(name); if (!p) return ok({ code: null, out: '', err: '' });
+  const c = execFile(p.file, [...p.pre, ...args], { windowsHide: true, timeout: 20000, maxBuffer: 3e7, ...options, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...options.env } }, (e, out, err) => ok({ code: e ? (typeof e.code === 'number' ? e.code : 1) : 0, out, err, late: !!e?.killed }));
+  c.stdin?.on('error', () => {}); c.stdin?.end(input ?? '');
+});
 function kill(child) { if (!child || child.exitCode != null) return; if (WIN) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {}); else { child.kill('SIGINT'); setTimeout(() => { if (child.exitCode == null) child.kill('SIGTERM'); }, 3000).unref(); } }
 module.exports = { find, start, run, kill };

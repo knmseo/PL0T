@@ -27,9 +27,11 @@ const COMMANDS = [
   { id: 'pane_info', group: 'panes', keys: ['Alt+Digit2'], run: () => showPane('info') },
   { id: 'pane_chat', group: 'panes', keys: ['Alt+Digit3'], run: () => showPane('chat') },
   { id: 'pane_ask', group: 'panes', keys: ['Alt+Digit4', 'Alt+KeyI'], run: () => showPane('ask') },
+  { id: 'pane_git', group: 'panes', keys: ['Alt+KeyG'], run: () => showGit() },
   { id: 'pane_code', group: 'panes', keys: ['Alt+Digit5'], run: () => { if (!S.docs.length) return; const c = 'c' + S.act.slice(1); showPane(Tiles.has(S.tree, c) ? c : 'code'); } },
   ...[1, 2, 3, 4].map((n) => ({ id: 'file_' + n, group: 'panes', keys: ['Alt+Digit' + (n + 5)], run: () => goFile(n) })),
 ];
+COMMANDS.push(...[['Commit', () => { showGit('changes'); bodyOf('git').querySelector('.t4 textarea')?.focus(); }], ['Fetch', () => GIT.fetch()], ['Pull', () => GIT.pull()], ['Push', () => GIT.push()], ['Branch', () => newBranch()], ['Stash', () => GIT.stash()], ['History', () => showGit('history')], ['Branches', () => showGit('branches')]].map(([n, run]) => ({ id: 'git' + n, group: 'git', keys: n === 'Commit' ? ['Alt+Shift+KeyG'] : [], run })));
 const cmdName = (c) => c.id.startsWith('file_') ? w('goFile') + ' ' + c.id.slice(5) : w(c.id.startsWith('mode_') || c.id.startsWith('pane_') ? 'c_' + c.id : 'c_' + c.id);
 const byId = Object.fromEntries(COMMANDS.map((c) => [c.id, c]));
 const runCommand = (id) => byId[id]?.run();

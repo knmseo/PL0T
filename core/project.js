@@ -133,4 +133,4 @@ function readProject(root) {
   }));
   return { name: path.basename(root), root, readAt: Date.now(), git: gitInfo(root), files: list, links: [...links.values()].map((l) => ({ from: l.from, to: l.to, how: l.how, names: [...l.names].slice(0, 40) })) };
 }
-module.exports = { readProject, SKIP };
+module.exports = { readProject, SKIP, SECRET };

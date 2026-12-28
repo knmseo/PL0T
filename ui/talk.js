@@ -81,7 +81,7 @@ function turnHtml(c, t, last) {
   if (t.denied?.length) h += `<div class="say warn">${w('blocked')}${t.denied.map((d) => `<pre>${esc(d.command)}</pre>`).join('')}${last ? `<div class="acts"><button data-allow="${t.id}">${w('allowOnce')}</button></div>` : ''}</div>`;
   if (t.undone) h += `<div class="dim">${w('undone')}: ${t.undone.done.map(base).map(esc).join(', ') || '0'}${t.undone.kept.length ? `<div class="warn">${w('undoKept')}: ${t.undone.kept.map(base).map(esc).join(', ')}</div>` : ''}</div>`;
   const open = T.full.has(t.id), n = (t.full || '').split('\n').length;
-  h += `<div class="foot2">${r && t.full ? `<button data-full2="${t.id}">${open ? '[-]' : '[+]'} ${w('fullAnswer')}, ${num(n, 'lines')}</button>` : ''}${t.undo && !t.undone?.done.length ? `<button data-undo="${t.id}">&lt;- ${w('undoTurn')}</button>` : ''}<span class="dim">${ago(t.at)}${t.took ? ', ' + Math.max(1, Math.round(t.took / 1000)) + 's' : ''}</span></div>`;
+  h += `<div class="foot2">${r && t.full ? `<button data-full2="${t.id}">${open ? '[-]' : '[+]'} ${w('fullAnswer')}, ${num(n, 'lines')}</button>` : ''}${t.undo && !t.undone?.done.length ? `<button data-undo="${t.id}">&lt;- ${w('undoTurn')}</button>` : ''}${G.s?.groups?.some((g) => g.id === t.id) ? `<button data-gcommit="${t.id}">${w('g_commitThis')}</button>` : ''}<span class="dim">${ago(t.at)}${t.took ? ', ' + Math.max(1, Math.round(t.took / 1000)) + 's' : ''}</span></div>`;
   if (r && open) h += `<div class="md">${md(t.full)}</div>`;
   return h + '</article>';
 }
@@ -191,7 +191,7 @@ function talkKey(e) { // true when handled. Enter sends, Shift+Enter makes a new
 }
 $('main').addEventListener('click', async (e) => {
   const t = e.target.closest('.talk button'); if (!t) return; const d = t.dataset, c = chatNow(), p = T.posts.find((x) => x.id === T.post), has = (k) => k in d, go = (a, b) => { if (!T.offline) api(a, b).catch((x) => say(x.message, 5000)); };
-  if (has('unref')) { T.refs[t.closest('.pane').dataset.pane].splice(+d.unref, 1); drawTalk(); } else if (has('mode')) setMode(d.mode); else if (has('stop')) go('stop', { id: d.stop }); else if (has('accounts')) openSettings('accounts');
+  if (has('unref')) { T.refs[t.closest('.pane').dataset.pane].splice(+d.unref, 1); drawTalk(); } else if (has('mode')) setMode(d.mode); else if (has('stop')) go('stop', { id: d.stop }); else if (has('accounts')) openSettings('accounts'); else if (has('gcommit')) commitTurn(d.gcommit);
   else if (has('newchat')) { pickChat(null); focusPrompt('chat'); } else if (has('allchats')) { pickChat(null); drawTalk(); }
   else if (has('openchat') || has('workon')) { pickChat(d.openchat || d.workon); if (has('workon')) S.mode = 'code'; T.follow = false; keepPanes(); drawTalk(); bodyOf('chat').querySelector('.scroll').scrollTop = 0; }
   else if (has('dropchat')) { if (await sure(w('deleteChatSure'))) go('dropChat', { chat: d.dropchat }); }
@@ -209,7 +209,7 @@ $('main').addEventListener('click', async (e) => {
   else if (has('toprompt')) { const x = p.comments.find((y) => y.id === d.toprompt); T.draft.chat = `${w('fromAsk')} "${p.title}":\n${x.text}\n\n`; T.refs.chat = [...p.refs]; setMode('code'); const f = bodyOf('chat').querySelector('[data-keep="chat"]'); f.value = T.draft.chat; tall(f); }
 });
 /* Yes-or-no question, in the app rather than the browser's own box */
-function sure(text) { return new Promise((ok) => { const b = document.createElement('div'); b.className = 'sure'; b.innerHTML = `<div role="alertdialog" aria-modal="true"><p>${esc(text)}</p><div class="acts"><button data-n>${w('cancel')}</button><button class="main" data-y>${w('yes')}</button></div></div>`; const end = (v) => { b.remove(); removeEventListener('keydown', k, true); ok(v); }, k = (e) => { if (e.code === 'Escape') { e.stopPropagation(); end(false); } }; b.onclick = (e) => { if (e.target.closest('[data-y]')) end(true); else if (e.target === b || e.target.closest('[data-n]')) end(false); }; addEventListener('keydown', k, true); document.body.append(b); b.querySelector('[data-y]').focus(); }); }
+function sure(text, yes = w('yes')) { return new Promise((ok) => { const b = document.createElement('div'); b.className = 'sure'; b.innerHTML = `<div role="alertdialog" aria-modal="true"><p>${esc(text)}</p><div class="acts"><button data-n>${w('cancel')}</button><button class="main" data-y>${esc(yes)}</button></div></div>`; const end = (v) => { b.remove(); removeEventListener('keydown', k, true); ok(v); }, k = (e) => { if (e.code === 'Escape') { e.stopPropagation(); end(false); } }; b.onclick = (e) => { if (e.target.closest('[data-y]')) end(true); else if (e.target === b || e.target.closest('[data-n]')) end(false); }; addEventListener('keydown', k, true); document.body.append(b); b.querySelector('[data-y]').focus(); }); }
 
 /* Pointing at a step shows its files on the map */
 const hintFiles = (list, n) => { const want = new Set(list.filter((f) => files.has(f)).map(visible)); for (const b of document.querySelectorAll('.blk')) b.classList.toggle('hint', want.has(b.dataset.id)); const on = want.size ? n : 0; if (on !== hinted) { hinted = on; drawLegend(on); } }; let hinted = 0;

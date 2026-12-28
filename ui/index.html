@@ -10,7 +10,7 @@
 <body>
 <header id="bar">
   <strong id="name"></strong>
-  <span id="branch" class="dim"></span>
+  <button id="branch"></button>
   <span id="live" class="dim" data-w="live"></span>
   <span class="gap"></span>
   <div id="panes" role="group"></div>
@@ -35,6 +35,8 @@
   <section class="pane" data-pane="info"><div class="tbar"></div><div class="body" id="info" tabindex="0"></div></section>
   <section class="pane" data-pane="chat"><div class="tbar"></div><div class="body talk" tabindex="0"></div></section>
   <section class="pane" data-pane="ask"><div class="tbar"></div><div class="body talk" tabindex="0"></div></section>
+  <section class="pane" data-pane="git"><div class="tbar"></div><div class="body gitp" tabindex="0"></div></section>
+  <section class="pane" data-pane="diff"><div class="tbar"></div><div class="body gitp" tabindex="0"></div></section>
   <section class="pane" data-pane="code"><div class="tbar"></div><div class="body codeBody" tabindex="0"></div></section>
   <div id="bars"></div><div id="drop" hidden></div>
   <p id="empty" class="dim" data-w="noPanes" hidden></p>
@@ -51,6 +53,7 @@
 <script src="app.js"></script>
 <script src="commands.js"></script>
 <script src="talk.js"></script>
+<script src="git.js"></script>
 <script src="settings.js"></script>
 <script src="start.js"></script>
 </body>
