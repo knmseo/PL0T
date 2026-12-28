@@ -137,8 +137,7 @@ class Git {
   async far(args) {
     const o = { timeout: 5 * MINUTE, env: {} }; if (!process.env.GIT_SSH_COMMAND && !(await this.git(['config', 'core.sshCommand'])).out.trim()) o.env.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes';
     const r = await this.git(args, o); if (r.code === 0 || !WHY.find((x) => x[0] === 'signin')[1].test(r.err)) return r;
-    const gh = programs.find('gh'); if (!gh || (await programs.run('gh', ['auth', 'status', '--hostname', 'github.com'])).code !== 0) return r; const k = 'credential.https://github.com.helper';
-    return this.git(['-c', k + '=', '-c', `${k}=!"${gh.file.replace(/\\/g, '/')}" auth git-credential`, ...args], o);
+    const key = await require('./github.js').ghKey(); return key ? this.git([...key, ...args], o) : r;
   }
   async good(name) { name = String(name || ''); return !!name && !name.startsWith('-') && (await this.git(['check-ref-format', 'refs/heads/' + name])).code === 0; }
   async commit(x) { return HASH.test(x) && (await this.git(['cat-file', '-e', x + '^{commit}'])).code === 0; }
@@ -207,6 +206,14 @@ const OPS = {
   unstash: [true, async function ({ ref, hash, keep }) { return await sameStash(this, ref, hash) ? this.git(['stash', keep ? 'apply' : 'pop', ref]) : { why: 'moved' }; }],
   dropStash: [false, async function ({ ref, hash }) { if (!await sameStash(this, ref, hash)) return { why: 'moved' }; const title = (await this.git(['log', '-1', '--format=%s', hash])).out.trim(); return { ...await this.git(['stash', 'drop', ref]), more: { stash: { hash, title } } }; }],
   keepStash: [false, async function ({ hash, title }) { return await this.commit(hash) ? this.git(['stash', 'store', '-m', String(title || 'stash').slice(0, 300), hash]) : null; }],
+  /* for the GitHub screens */
+  setRemote: [false, async function ({ name, url }) { return this.git(['remote', 'add', name, url]); }],
+  useFork: [false, async function ({ url, was }) { // the original becomes "upstream", your fork becomes "origin", and pushes go to the fork
+    const names = await this.lines(['remote']); if (names.includes(was) && was !== 'upstream' && !names.includes('upstream')) { const r = await this.git(['remote', 'rename', was, 'upstream']); if (r.code !== 0) return r; } if ((await this.lines(['remote'])).includes('origin')) return { why: 'exists' };
+    const r = await this.git(['remote', 'add', 'origin', url]); if (r.code !== 0) return r; await this.git(['config', 'remote.pushDefault', 'origin']); return this.far(['fetch', 'origin']);
+  }],
+  takeBranch: [true, async function ({ remote, name }) { if (!await this.good(name)) return null; const r = await this.far(['fetch', remote, `+refs/heads/${name}:refs/remotes/${remote}/${name}`]); if (r.code !== 0) return r; if ((await this.git(['show-ref', '--verify', '-q', 'refs/heads/' + name])).code !== 0) return this.git(['switch', '--track', '-c', name, `${remote}/${name}`]); const x = await this.git(['switch', name]); if (x.code !== 0) return x; const y = await this.git(['merge', '--ff-only', `${remote}/${name}`]); return y.code === 0 ? y : x; }],
+  takePr: [true, async function ({ remote, n }) { const b = 'pr-' + n, r = await this.far(['fetch', remote, `refs/pull/${n}/head`]); if (r.code !== 0) return r; const has = (await this.git(['show-ref', '--verify', '-q', 'refs/heads/' + b])).code === 0, x = await this.git(has ? ['switch', b] : ['switch', '--no-track', '-c', b, 'FETCH_HEAD']); if (x.code !== 0) return x; if (has) { const y = await this.git(['merge', '--ff-only', 'FETCH_HEAD']); return y.code === 0 ? y : x; } await this.git(['config', `branch.${b}.remote`, remote]); await this.git(['config', `branch.${b}.merge`, `refs/pull/${n}/head`]); return x; }],
   addRemote: [false, async function ({ name, url }) { url = String(url || '').trim(); if (!await this.good(name)) return { why: 'badname' }; if (!/^(https?:\/\/|ssh:\/\/|git@|\/|[A-Za-z]:[\\/])\S+$/.test(url)) return { why: 'badurl' }; const r = await this.git(['remote', 'add', name, url]); return r.code === 0 ? this.far(['fetch', name]) : r; }],
   dropRemote: [false, async function ({ name }) { return await this.good(name) ? this.git(['remote', 'remove', name]) : null; }],
   who: [false, async function ({ name, email }) { name = String(name || '').trim(); email = String(email || '').trim(); if (!name || !/^\S+@\S+$/.test(email)) return { why: 'badwho' }; const a = await this.git(['config', '--global', 'user.name', name]); return a.code === 0 ? this.git(['config', '--global', 'user.email', email]) : a; }],

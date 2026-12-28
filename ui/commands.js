@@ -37,7 +37,7 @@ const COMMANDS = [
   { id: 'pane_code', group: 'panes', keys: ['Alt+Digit5'], run: () => { if (!S.docs.length) return; const c = 'c' + S.act.slice(1); showPane(Tiles.has(S.tree, c) ? c : 'code'); } },
   ...[1, 2, 3, 4].map((n) => ({ id: 'file_' + n, group: 'panes', keys: ['Alt+Digit' + (n + 5)], run: () => goFile(n) })),
 ];
-COMMANDS.push(...[['Commit', () => { showGit('changes'); bodyOf('git').querySelector('.t4 textarea')?.focus(); }], ['Fetch', () => GIT.fetch()], ['Pull', () => GIT.pull()], ['Push', () => GIT.push()], ['Branch', () => newBranch()], ['Stash', () => GIT.stash()], ['History', () => showGit('history')], ['Branches', () => showGit('branches')]].map(([n, run]) => ({ id: 'git' + n, group: 'git', keys: n === 'Commit' ? ['Alt+Shift+KeyG'] : [], run })));
+COMMANDS.push(...[['Commit', () => { showGit('changes'); bodyOf('git').querySelector('.t4 textarea')?.focus(); }], ['Fetch', () => GIT.fetch()], ['Pull', () => GIT.pull()], ['Push', () => GIT.push()], ['Branch', () => newBranch()], ['Stash', () => GIT.stash()], ['History', () => showGit('history')], ['Branches', () => showGit('branches')], ['Hub', () => showGit('github')], ['Pr', () => { showGit(); GIT.newPr(); }]].map(([n, run]) => ({ id: 'git' + n, group: 'git', keys: n === 'Commit' ? ['Alt+Shift+KeyG'] : [], run })));
 const cmdName = (c) => c.id.startsWith('file_') ? w('goFile') + ' ' + c.id.slice(5) : w(c.id.startsWith('mode_') || c.id.startsWith('pane_') ? 'c_' + c.id : 'c_' + c.id);
 const byId = Object.fromEntries(COMMANDS.map((c) => [c.id, c]));
 const runCommand = (id) => byId[id]?.run();
@@ -57,7 +57,7 @@ addEventListener('keydown', (e) => {
   if (lifted && c === 'Escape') { e.preventDefault(); letGo(false); return; }
   const cmd = commandFor(combo), typing = e.target.matches('input,textarea,select');
   if (!$('settings').hidden) { if (c === 'Escape' || cmd?.id === 'settings') { e.preventDefault(); closeSettings(); } else trapTab(e); return; }
-  if (!P) { if (cmd?.id === 'settings') { e.preventDefault(); openSettings(); } else if (!hot) homeKey(e); return; }
+  if (!P) { if (cmd?.id === 'settings') { e.preventDefault(); openSettings(); } else if (!hot && (!typing || /Arrow|Escape/.test(c))) homeKey(e); return; }
   if (!$('finder').hidden) {
     if (c === 'Escape' || cmd?.id === 'find') { e.preventDefault(); hideFinder(); }
     else if (c === 'ArrowDown' || c === 'ArrowUp') { e.preventDefault(); hitAt = Math.max(0, Math.min(hits.length - 1, hitAt + (c === 'ArrowDown' ? 1 : -1))); [...$('hits').children].forEach((x, i) => { x.classList.toggle('on', i === hitAt); if (i === hitAt) x.scrollIntoView({ block: 'nearest' }); }); }

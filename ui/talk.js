@@ -14,7 +14,7 @@ const fileChip = (p, extra = '') => { const real = p.replace(/^\+\s*/, ''), know
 const refChip = (r, i) => `<span class="chip">${esc(base(r.path))}${r.fn ? ` <small>${esc(r.fn)}</small>` : ''}${i == null ? '' : `<button data-unref="${i}" aria-label="${w('remove')}">x</button>`}</span>`;
 /* A little Markdown. Everything is escaped first, so a reply can only ever become the few tags made here. */
 function md(text) {
-  const inline = (s) => esc(s).replace(/`([^`\n]+)`/g, (_, c) => { const raw = c.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), m = /^@?\.?\/?([^\s:#]+)(?:[:#]L?(\d+)(?:-\d+)?)?$/.exec(raw); return m && files.has(m[1]) ? `<button class="go" data-go="${esc(m[1])}" data-line="${m[2] || ''}">${c}</button>` : `<code>${c}</code>`; }).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s.,)!?]|$)/g, '$1<em>$2</em>');
+  const inline = (s) => esc(s).replace(/`([^`\n]+)`/g, (_, c) => { const raw = c.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), m = /^@?\.?\/?([^\s:#]+)(?:[:#]L?(\d+)(?:-\d+)?)?$/.exec(raw); return m && files.has(m[1]) ? `<button class="go" data-go="${esc(m[1])}" data-line="${m[2] || ''}">${c}</button>` : `<code>${c}</code>`; }).replace(/!?\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)<>"]+)\)|(^|[\s(])(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/g, (_, t, u, pre, bare) => (u || bare ? `${pre || ''}<a href="${u || bare}" title="${u || bare}" target="_blank" rel="noopener noreferrer">${t || bare}</a>` : _)).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s.,)!?]|$)/g, '$1<em>$2</em>');
   return text.split(/(```[^\n]*\n[\s\S]*?(?:```|$))/).map((part) => {
     if (part.startsWith('```')) return `<pre>${esc(part.replace(/^```[^\n]*\n/, '').replace(/```$/, '').trimEnd())}</pre>`;
     return part.split(/\n\s*\n/).filter((x) => x.trim()).map((b) => {
@@ -105,8 +105,8 @@ function drawChat() {
 }
 async function sendChat(text, more = {}) {
   text = text.trim(); if (!text || !mayRun()) return false; if (running()) { say(w('busy')); return false; }
-  const refs = more.refs || T.refs.chat, r = await api('say', { chat: T.chat, mode: S.mode, text, refs, options: agentOptions(), ...more }).catch((e) => { say(e.message, 5000); return { failed: true }; });
-  if (r.failed || r.busy || r.empty) return false; if (!more.refs) T.refs.chat = []; if (r.chat) pickChat(r.chat); T.follow = true; drawTalk(); return true;
+  const refs = more.refs || T.refs.chat, r = await api('say', { ...(T.issue && text.startsWith(`#${T.issue.n} `) ? { issue: T.issue } : {}), chat: T.chat, mode: S.mode, text, refs, options: agentOptions(), ...more }).catch((e) => { say(e.message, 5000); return { failed: true }; });
+  if (r.failed || r.busy || r.empty) return false; if (!more.refs) { T.refs.chat = []; T.issue = null; } if (r.chat) pickChat(r.chat); T.follow = true; drawTalk(); return true;
 }
 let talkOf = '';
 const pickChat = (id) => { T.chat = id; store.set('chat:' + talkOf, id); };

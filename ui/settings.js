@@ -31,7 +31,7 @@ function openSettings(s) { if (s) section = s; hideMenu(); if (!$('finder').hidd
 function closeSettings() { if ($('settings').hidden) return; recording = null; $('settings').hidden = true; $('settings').innerHTML = ''; if (P && S.tree) focusPane(S.focus); else if (P) drawStart(); else drawHome(); }
 const trapTab = (e) => { if (e.code !== 'Tab') return; const f = [...$('settings').querySelectorAll('button,input,select,a[href]')].filter((x) => !x.disabled), i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } };
 async function recheck() { if (T.offline) return; try { const r = await fetch('api/accounts' + location.search); who = await r.json(); } catch { who = null; } if (section === 'accounts') drawSettings(); }
-function signinNews(n) { if (n.done) { signing[n.who] = { ...signing[n.who], ...n }; recheck(); } else signing[n.who] = n; drawSettings(); }
+function signinNews(n) { if (n.done && n.who === 'github') { Q.s = null; if (P && G.tab === 'github') loadHub(true); } if (n.done) { signing[n.who] = { ...signing[n.who], ...n }; recheck(); } else signing[n.who] = n; drawSettings(); }
 function recordKey(e, combo) { e.preventDefault(); e.stopPropagation(); const k = combo.split('+').pop(); if (/^(Control|Alt|Shift|Meta|OS)/.test(k)) return; const id = recording; recording = null; if (combo !== 'Escape' && k && !/^(Lang\d|KanaMode|Convert|NonConvert|CapsLock)$/.test(k)) setKeys(id, [...new Set([...keysOf(id), combo])]); drawSettings(); }
 const setLook = (x) => { store.set('look', { ...lookPref(), ...x }); applyLook(); };
 $('settings').addEventListener('click', (e) => {

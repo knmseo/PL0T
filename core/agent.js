@@ -95,10 +95,10 @@ class Agent {
 
   // ---------- plan and code share one conversation, so building remembers the plan ----------
   chat(cid) { let c = this.data.chats.find((x) => x.id === cid); if (!c) { c = { id: id(), title: '', at: Date.now(), session: null, plan: null, turns: [] }; this.data.chats.unshift(c); } return c; }
-  async say({ chat: cid, mode, text, refs, allow, options }, step = null) {
+  async say({ chat: cid, mode, text, refs, allow, options, issue }, step = null) {
     if (this.data.chats.some((c) => c.turns.some((t) => t.running) || (c.building && !step)) || (mode !== 'plan' && this.hold?.())) return { busy: true };
     mode = mode === 'plan' ? 'plan' : 'code'; const c = this.chat(cid); text = str(text, 20000).trim(); if (!text) return { empty: true };
-    const t = { id: id(), mode, text, refs: list(refs), at: Date.now(), running: true, doing: null, ...(step ? { step } : {}) }; c.turns.push(t); c.active = Date.now(); if (!step) delete c.paused; if (!c.title) c.title = text.slice(0, 70); this.tell('chat', c);
+    const t = { id: id(), mode, text, refs: list(refs), at: Date.now(), running: true, doing: null, ...(step ? { step } : {}) }; c.turns.push(t); c.active = Date.now(); if (!step) delete c.paused; if (!c.title) c.title = text.slice(0, 70); if (Number.isInteger(issue?.n)) c.issue = { n: issue.n, title: str(issue.title, 200) }; this.tell('chat', c);
     let prompt = refsText(refs) + text;
     if (c.plan) prompt = `The current plan (the user may have edited it):\nGoal: ${c.plan.goal}\n${c.plan.steps.map((s, i) => `${i + 1}. [${s.done ? 'done' : 'to do'}] ${s.title}${s.files.length ? ' — ' + s.files.join(', ') : ''}`).join('\n')}\n\n${prompt}`;
     const before = mode === 'code' ? await snaps.snap(this.root) : null; let last = 0;

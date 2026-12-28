@@ -8,7 +8,7 @@ See your project while Claude Code works on it. PL0T draws a code project as a l
 | Chat, set to Plan | Claude reads the project and writes steps, each with the files it will touch | Nothing |
 | Chat, set to Code | Claude edits files, ticks off steps and flags files outside the plan | Files. Tests and builds run; any other command waits for you |
 | Inquiries | Questions as posts with branching replies. They run beside the chat | Nothing |
-| Git, Diff | Commit by plan step, push and pull, branches, history, conflicts | Nothing. Only you press these buttons |
+| Git, Diff | Commit by plan step, push and pull, branches, history, conflicts, pull requests, issues | Nothing. Only you press these buttons |
 | Details, files, Code | What a file uses, its variables, functions and loops, and the code itself | |
 
 **Plans.** Each chat can hold a plan, and you can keep as many as you like. Open one, edit its steps, and press "Stop here" on the step to stop after. Build then runs one step at a time up to that step, so each can be checked and undone. It pauses early if something fails, needs your OK, or Claude has a question.
@@ -72,7 +72,24 @@ Every shortcut can be changed in Settings.
 
 A discard or hard reset can be put back, until the next one. Pull, switch and other actions that change files wait while Claude is coding. Your own git runs underneath, with your settings, hooks and sign-in.
 
-Not in the panel: blame, submodules, worktrees, commit signing setup. Pull requests, forks and issues come next.
+### GitHub
+
+Needs [gh](https://cli.github.com), GitHub's own program, signed in from Settings, Accounts. PL0T never sees your sign-in.
+
+| To do this | How |
+|---|---|
+| Download a project | Get from GitHub, on the start page |
+| Put a project on GitHub | Git, GitHub. Private unless you tick otherwise |
+| Open a pull request | Commit on a branch, then New pull request. The plan's goal and steps fill in the text |
+| Review one | Open it, then Files. Click a line number to comment. Approve or ask for changes under Talk |
+| Try one on your computer | Try it here |
+| Merge | Only for the owner or maintainers of the main repository |
+| Turn an issue into work | Plan this puts it in the prompt for you to read and send. The pull request then closes it |
+| Work on someone else's project | Fork it. Pushes go to your copy, pull requests to the original |
+
+Text from issues and comments is written by other people, so it never goes to Claude by itself.
+
+Not in the panel: blame, submodules, worktrees, commit signing setup, merge queues, GitHub Actions logs and notifications.
 
 ### Panes
 
@@ -120,10 +137,11 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/desk.js` keeps settings and the project list, and browses folders
 - `core/watch.js` notices saves
 - `core/git.js` is everything the Git panel can do
+- `core/github.js` is pull requests, issues, forks and downloads, through gh
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
-- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `git.js` Git and Diff, `settings.js` settings, `home.js` the start page and layouts
+- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the start page and layouts
 - `desktop/main.js` is the desktop window
-- `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories: `npm test`
+- `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in: `npm test`
 
 `vendor/typescript.js` is Microsoft's TypeScript, used as the parser, under the Apache 2.0 license.
 
@@ -131,4 +149,4 @@ Themes use the colours of Catppuccin (AnuPpuccin), Typewriter, Things, Tokyo Nig
 
 ## Not tested yet
 
-The desktop window, and macOS.
+The desktop window, macOS, and changing things on the real GitHub from inside the app (the tests use a stand-in).

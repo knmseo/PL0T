@@ -7,7 +7,7 @@
   "scripts": {
     "map": "node core/server.js",
     "desktop": "electron .",
-    "test": "node test/run.js && node test/agent.js && node test/git.js"
+    "test": "node test/run.js && node test/agent.js && node test/git.js && node test/github.js"
   },
   "engines": { "node": ">=20" },
   "devDependencies": { "electron": "*" },

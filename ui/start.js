@@ -11,7 +11,7 @@ async function enterProject() {
   let h; try { h = await (await fetch('api/home' + location.search)).json(); } catch (e) { return say(w('failed') + ' ' + e.message, 60000); } H.list = h.list; if (h.open) await enterProject(); else drawHome();
   const es = new EventSource('api/events' + location.search); let was = true;
   const again = async () => { if (!P) return; try { const next = await load(), keep = [...document.querySelectorAll('.pane>.body')].map((x) => [x, x.scrollTop]); if (next.root !== P.root) return location.reload(); take(next); for (const [x, t] of keep) x.scrollTop = t; } catch { /* the next save tries again */ } };
-  es.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === 'signin') hear(m); else if (!P) return; else if (m.type === 'files') { again(); loadGit(); } else if (m.type === 'git') loadGit(); else hear(m); };
+  es.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === 'signin') hear(m); else if (m.type === 'download') downloadNews(m.download); else if (!P) return; else if (m.type === 'files') { again(); loadGit(); } else if (m.type === 'git') loadGit(); else hear(m); };
   es.onerror = () => { if (was) { was = false; say(w('lost'), 600000); } };
   es.onopen = async () => { if (was) return; was = true; $('note').classList.remove('on'); if (!P) return; try { takeTalk(await (await fetch('api/talk' + location.search)).json(), P.root); } catch { /* keep what is shown */ } again(); };
 })();

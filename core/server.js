@@ -5,16 +5,16 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { spawn } = require('child_process');
 const { readProject, SKIP } = require('./project.js');
-const { Git } = require('./git.js'), { watch } = require('./watch.js'), desk = require('./desk.js');
+const { Git } = require('./git.js'), { Hub, repos, download, stopDownload } = require('./github.js'), { watch } = require('./watch.js'), desk = require('./desk.js');
 const { Agent, accounts, signIn, stopSignIn } = require('./agent.js');
 const UI = path.join(__dirname, '..', 'ui'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
 /* One open project: its agent, its git and its folder watcher */
 function openProject(dir, send) {
-  const agent = new Agent(dir, send), git = new Git(dir, agent, send); agent.hold = () => git.touching;
+  const agent = new Agent(dir, send), git = new Git(dir, agent, send), hub = new Hub(git, send); agent.hold = () => git.touching;
   let t1, t2, unwatch = () => {}; const poke = () => { clearTimeout(t1); t1 = setTimeout(() => send({ type: 'files' }), 250); }, pokeGit = () => { clearTimeout(t2); t2 = setTimeout(() => send({ type: 'git' }), 300); };
   try { unwatch = watch(dir, SKIP, (name) => { const p = name.split(path.sep); if (p[0] === '.git' && /^(refs|packed-refs|FETCH_HEAD|MERGE_HEAD|CHERRY_PICK_HEAD|REVERT_HEAD|rebase-merge|rebase-apply)$/.test(p[1] || '')) pokeGit(); if (p[0] === '.git' ? /^(HEAD|index)$/.test(p[1] || '') : !p.some((s) => SKIP.has(s))) poke(); }); } catch { /* the map still works, without live updates */ }
-  return { dir, agent, git, close: () => { clearTimeout(t1); clearTimeout(t2); unwatch(); agent.stopAll(); agent.flush(); } };
+  return { dir, agent, git, hub, close: () => { clearTimeout(t1); clearTimeout(t2); unwatch(); agent.stopAll(); agent.flush(); } };
 }
 /* Starts with a project, or without one: then the window opens on the list of projects */
 function start(root, port = 0) {
@@ -34,10 +34,13 @@ function start(root, port = 0) {
       const json = (x) => reply(200, 'application/json', JSON.stringify(x));
       if (url.pathname === '/api/home') return json({ open: now?.dir || null, list: desk.listed() });
       if (url.pathname === '/api/browse') return json(desk.browse(url.searchParams.get('path')));
-      if (!now && /^\/api\/(project|talk|git)/.test(url.pathname)) return reply(409, 'text/plain', 'No project is open');
+      if (!now && /^\/api\/(project|talk|git|hub)/.test(url.pathname)) return reply(409, 'text/plain', 'No project is open');
       if (url.pathname === '/api/project') { try { return reply(200, 'application/json', JSON.stringify(readProject(now.dir))); } catch (e) { return reply(500, 'text/plain', String(e.message)); } }
       if (url.pathname === '/api/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write(': hi\n\n'); listeners.add(res); req.on('close', () => listeners.delete(res)); return; }
       if (url.pathname === '/api/talk') return reply(200, 'application/json', JSON.stringify(now.agent.data));
+      const wait = (p) => { p.then(json).catch((e) => reply(500, 'text/plain', String(e.message))); };
+      if (url.pathname === '/api/repos') return wait(repos());
+      const on = /^\/api\/hub\/(state|prs|issues|pr|issue|draft|people)$/.exec(url.pathname); if (on) { const v = url.searchParams.get('v') || ''; return wait(on[1] === 'state' ? now.hub.state(v === 'again') : now.hub[on[1]](v)); }
       const look = /^\/api\/git(?:\/(log|diff|show))?$/.exec(url.pathname);
       if (look) { const q = (k) => url.searchParams.get(k) || '', { git } = now, go = look[1] === 'log' ? git.log({ all: q('all') === '1', q: q('q').slice(0, 200), file: q('file'), n: q('n') }) : look[1] === 'diff' ? git.diff(q('file')) : look[1] === 'show' ? git.show(q('hash')) : git.state(); go.then((x) => reply(200, 'application/json', JSON.stringify(x))).catch((e) => reply(500, 'text/plain', String(e.message))); return; }
       if (url.pathname === '/api/accounts') { accounts(now?.dir || process.cwd()).then((a) => reply(200, 'application/json', JSON.stringify(a))); return; }
@@ -48,8 +51,8 @@ function start(root, port = 0) {
         let body = ''; req.setEncoding('utf8'); req.on('data', (d) => { body += d; if (body.length > 2e6) req.destroy(); });
         req.on('end', async () => {
           let b; try { b = JSON.parse(body || '{}'); } catch { return reply(400, 'text/plain', 'Bad request'); }
-          const { agent, git } = now || {}, MINE = { open: () => open(b), close: () => { now?.close(); now = null; }, forget: () => { desk.forget(String(b.path)); return { list: desk.listed() }; }, pref: () => desk.setPref(b.k, b.v), signin: () => ({ started: signIn(b.who, send) }) };
-          const DO = { say: () => { const go = agent.say(b); return Promise.race([go, new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]); }, build: () => Promise.race([agent.build(b), new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]), stop: () => agent.stop(b.id), plan: () => agent.setPlan(b.chat, b.plan || {}), undo: () => agent.undoTurn(b.chat, b.turn), dropChat: () => agent.dropChat(b.chat), post: () => agent.post(b), reply: () => agent.reply(b), mark: () => agent.mark(b), retry: () => agent.retry(b), dropPost: () => agent.dropPost(b.post), git: () => git.act(b) };
+          const { agent, git, hub } = now || {}, MINE = { download: () => download(b, send), stopDownload: () => stopDownload(), open: () => open(b), close: () => { now?.close(); now = null; }, forget: () => { desk.forget(String(b.path)); return { list: desk.listed() }; }, pref: () => desk.setPref(b.k, b.v), signin: () => ({ started: signIn(b.who, send) }) };
+          const DO = { say: () => { const go = agent.say(b); return Promise.race([go, new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]); }, build: () => Promise.race([agent.build(b), new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]), stop: () => agent.stop(b.id), plan: () => agent.setPlan(b.chat, b.plan || {}), undo: () => agent.undoTurn(b.chat, b.turn), dropChat: () => agent.dropChat(b.chat), post: () => agent.post(b), reply: () => agent.reply(b), mark: () => agent.mark(b), retry: () => agent.retry(b), dropPost: () => agent.dropPost(b.post), git: () => git.act(b), hub: () => hub.act(b) };
           const fn = Object.hasOwn(MINE, act[1]) ? MINE[act[1]] : Object.hasOwn(DO, act[1]) ? DO[act[1]] : null; if (!fn) return reply(404, 'text/plain', 'Not found'); if (!now && !Object.hasOwn(MINE, act[1])) return reply(409, 'text/plain', 'No project is open');
           try { reply(200, 'application/json', JSON.stringify((await fn()) ?? {})); } catch (e) { reply(500, 'text/plain', String(e.message)); }
         }); return;
