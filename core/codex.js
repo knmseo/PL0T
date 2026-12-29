@@ -19,18 +19,33 @@ function argsFor(root, mode, { session, fork, net, model, effort }) {
   if (/^[\w.:/-]{1,80}$/.test(model || '')) a.push('-m', model); if (/^[a-z]{1,20}$/.test(effort || '')) a.push('-c', `model_reasoning_effort="${effort}"`); a.push(...winSandbox());
   if (session) a.push(fork ? 'fork' : 'resume', session); a.push('-'); return a; // the message itself goes in through stdin
 }
+/* The full rules go along when a conversation starts or changes mode. They stay in its memory, so after that a line is enough.
+   Codex shortens long conversations and may lose them that way. So they come back every 12th message, and at once when an answer isn't in the agreed shape. */
+const AGAIN = {
+  plan: 'Still PLAN mode, same rules as before: change nothing, and end with the ```report block (goal, steps, found, asks, next).',
+  code: 'Still CODE mode, same rules as before: only what was asked, no internet, no push or merge, and end with the ```report block (did, found, decided, asks, finished, next).',
+  ask: 'Same rules as before for this forum thread: change nothing, put the answer first, and use the language of the question.',
+  prep: 'Still PREP mode, same rules as before: change the plan only when the user decides something, and end with the ```report block (title, gist, notes, drop, plan, change, asks).',
+};
+const knows = (t, mode, net) => !!t && t.mode === mode && !t.net && !net && t.n < 12 && !!AGAIN[mode];
+/* Remembers which conversation has heard which rules */
+function heard(agent, out, was, mode, net, full) {
+  if (!out.session) return; const all = (agent.data.told ||= {}), shaped = !out.error && (mode === 'ask' || /```report\s*\n/.test(out.text)); delete all[out.session]; if (shaped) all[out.session] = { mode, net, n: full ? 1 : was.n + 1 };
+  const k = Object.keys(all); for (const x of k.slice(0, Math.max(0, k.length - 300))) delete all[x]; agent.save();
+}
 const why = (m) => (/not logged in|log ?in|sign in|401|unauthorized|refresh token|missing bearer/i.test(m) ? 'signin' : /unrecognized subcommand|unexpected argument|no rollout found|session not found|thread.{0,40}not found/i.test(m) ? 'lost' : 'failed');
 /* What went wrong, without Codex's own wrapping */
 const clean = (m) => { try { const x = JSON.parse(m); return str(x.error?.message || x.detail || x.message || m, 600); } catch { return str(m, 600); } };
 
 function run(agent, key, mode, prompt, { session, fork, allow = [], options = {} }, on, system) {
   const net = allow.length > 0, more = mode !== 'code' ? '' : net ? `\nThis time you have internet access, only to run what the user allowed:\n${allow.map((x) => '- ' + x.replace(/^\w+\(|\)$/g, '')).join('\n')}\n` : '\nYou have no internet access here, so installing packages can\'t work. When the work needs it, try the exact command once, then stop and say so in "found". Don\'t delete files unless the user asked for it.\n';
+  const was = session && agent.data.told?.[session], full = !knows(was, mode, net), rules = full ? `${system}${more}` : AGAIN[mode] + '\n';
   return new Promise((done) => {
     const out = { session: null, text: '', all: '', error: null, denied: [], touched: [] }, child = programs.start('codex', argsFor(agent.root, mode, { session, fork, net, model: options.cxModel, effort: options.cxEffort }), { cwd: agent.root, stdio: ['pipe', 'pipe', 'pipe'] });
     if (!child) return done({ ...out, error: 'missing' }); agent.live.set(key, child); let rest = '', err = '', bad = '', final = '', said = '', over = false;
     const finish = (code) => {
       if (over) return; over = true; agent.live.delete(key); out.text = final || said; if (child.stoppedByUser) out.error = 'stopped';
-      else if (bad || (!out.text && !out.error)) { const m = bad || err.replace(/^Reading .*stdin.*$/gm, '').trim().slice(-600) || `Codex ended with code ${code}`; out.error = why(m); out.detail = clean(m); } done(out);
+      else if (bad || (!out.text && !out.error)) { const m = bad || err.replace(/^Reading .*stdin.*$/gm, '').trim().slice(-600) || `Codex ended with code ${code}`; out.error = why(m); out.detail = clean(m); } heard(agent, out, was, mode, net, full); done(out);
     };
     const read = (line) => {
       let e; try { e = JSON.parse(line); } catch { return; } const i = e.item || {};
@@ -45,7 +60,7 @@ function run(agent, key, mode, prompt, { session, fork, allow = [], options = {}
     };
     child.stdout.setEncoding('utf8'); child.stdout.on('data', (d) => { rest += d; let n; while ((n = rest.indexOf('\n')) >= 0) { read(rest.slice(0, n)); rest = rest.slice(n + 1); } });
     child.stderr.setEncoding('utf8'); child.stderr.on('data', (d) => { err = (err + d).slice(-4000); }); child.on('error', () => { out.error = 'missing'; finish(1); }); child.on('close', (c) => { if (rest.trim()) read(rest); finish(c); });
-    child.stdin.on('error', () => {}); child.stdin.end(`<how_to_work>\n${system}${more}</how_to_work>\n\n${prompt}`);
+    child.stdin.on('error', () => {}); child.stdin.end(`<how_to_work>\n${rules}</how_to_work>\n\n${prompt}`);
   });
 }
 async function account() {

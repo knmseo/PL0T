@@ -2,6 +2,9 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.4.1, 29 December 2026
+- Codex uses fewer tokens in longer chats: it gets PL0T's rules once, instead of with every message.
+
 ## 1.4.0, 29 December 2026
 - **Codex** can do everything Claude Code does here: plan, design, code, inquiries and Prep. Choose by the prompt, or in Settings, Coding agent. Sign in under Settings, Accounts.
 - Switch between Claude and Codex at any time, also in the middle of a chat. The one that joins is told what was said.
