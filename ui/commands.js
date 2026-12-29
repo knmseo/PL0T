@@ -34,6 +34,7 @@ const COMMANDS = [
   { id: 'pane_info', group: 'panes', keys: ['Alt+Digit2'], run: () => showPane('info') },
   { id: 'pane_chat', group: 'panes', keys: ['Alt+Digit3'], run: () => showPane('chat') },
   { id: 'pane_ask', group: 'panes', keys: ['Alt+Digit4', 'Alt+KeyI'], run: () => showPane('ask') },
+  { id: 'pane_blueprint', group: 'panes', keys: ['Alt+KeyB'], run: () => showPane('blueprint') },
   { id: 'pane_preview', group: 'panes', keys: ['Alt+KeyV'], run: () => showPane('preview') },
   { id: 'pane_design', group: 'panes', keys: ['Alt+Shift+KeyD'], run: () => showPane('design') },
   { id: 'popout', group: 'panes', keys: ['Alt+KeyW'], run: () => (SOLO ? close() : popOut(S.focus)) },
@@ -76,6 +77,7 @@ addEventListener('keydown', (e) => {
   if (narrow() && cmd?.group === 'panes') return;
   const onButton = e.target.matches('button,a,select') && e.target.tabIndex >= 0;
   if (onButton && (c === 'Enter' || c === 'Space') && !hot) return;
+  if (S.focus === 'blueprint' && BP.one && (!hot || combo === 'Mod+KeyZ') && BP.one.key1(e, combo)) return;
   if (cmd) { e.preventDefault(); hideMenu(); if (SOLO && ELSE.has(cmd.id)) { post({ to: 'main', do: 'run', id: cmd.id }); opener?.focus(); return; } cmd.run(); return; }
   const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[c];
   if (go && !hot && !e.shiftKey) { e.preventDefault(); step(...go); } else if (c === 'Escape') { e.preventDefault(); goBack(); }

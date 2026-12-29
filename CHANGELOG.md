@@ -2,6 +2,13 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.6.0, 29 December 2026
+- **Blueprint** is a new panel (Alt B, and a tab in Prep). It draws a plan as blocks and wires: every file, function, check and decision, with its role and why, in the order it happens. Coloured wires show what one hands to another.
+- Click a block for its details. Edit, add, remove and rewire blocks with the mouse or the keyboard, and undo it. This changes the plan itself and uses no tokens.
+- Drag blocks to arrange a step your way, or into another step to move them there. Where blocks sit stays on your computer.
+- Every answer keeps its own blueprint. **See blueprint** under an answer opens it, and the newest one marks what changed.
+- A Design window of its own now knows which chat it belongs to, so Use this offers that plan's steps.
+
 ## 1.5.0, 29 December 2026
 - Plans are files now, in `.pl0t/plans` in your project. Commit them and your team sees the same plans. Your existing plans have moved there; nothing about them changed.
 - Every step lists its **actions**: which files and functions get made or changed, what each one is for, and why.

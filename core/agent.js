@@ -100,7 +100,7 @@ function missed(c, me, now) {
 }
 class Agent {
   constructor(root, send) {
-    this.root = root; this.send = send; this.live = new Map(); this.sent = new Map(); this.design = null; // set by the server for code projects
+    this.root = root; this.send = send; this.live = new Map(); this.sent = new Map(); this.kept = new Map(); this.design = null; // set by the server for code projects
     this.dir = dataDir(root);
     this.file = path.join(this.dir, 'talk.json'); this.data = { chats: [], posts: [] };
     try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (Array.isArray(d.chats) && Array.isArray(d.posts)) this.data = d; } catch { /* first time here */ }
@@ -246,6 +246,14 @@ class Agent {
     const c = this.data.chats.find((x) => x.id === cid); if (!c || !c.plan || c.trouble) return; this.readPlans(); if (!c.plan) return; const was = new Map(c.plan.steps.map((s) => [s.id, s])), had = new Set(c.plan.steps.flatMap((s) => (s.blocks || []).map((b) => b.id)));
     c.plan.goal = str(plan.goal, 400) || c.plan.goal; c.plan.steps = list(plan.steps).slice(0, 200).map((s) => { const o = was.get(s.id), blocks = o?.blocks || []; return plans.sum({ id: str(s.id, 20) || id(), title: str(s.title, 200), blocks, ...(blocks.length ? { touch: o.touch } : { files: list(s.files).map((f) => str(f, 300)) }), done: !!s.done, ...Object.fromEntries(MORE.filter((k) => s[k]).map((k) => [k, str(s[k], 3000)])), ...(s.design ? { design: { screen: str(s.design.screen, 20), version: str(s.design.version, 10), name: str(s.design.name, 60) } } : {}) }); });
     const now = new Set(c.plan.steps.flatMap((s) => s.blocks.map((b) => b.id))), gone = (x) => had.has(x) && !now.has(x); c.plan.wires = list(c.plan.wires).filter((x) => !gone(x[0]) && !gone(x[1])); c.plan.passes = list(c.plan.passes).filter((x) => !gone(x[0]) && !gone(x[2])); c.plan.until = c.plan.steps.some((s) => s.id === plan.until) ? plan.until : null; delete c.paused; this.tell('chat', c);
+  }
+  /* Your changes in the blueprint. They are the same lines Claude writes: a change, or the whole plan as it was, to take one back (was: what the plan has to be right now for that). */
+  lines({ chat: cid, text, was }) {
+    const c = this.data.chats.find((x) => x.id === cid); if (!c?.plan) return { empty: true }; if (c.trouble) return { trouble: c.trouble }; if (c.building || c.turns.some((t) => t.running && t.mode === 'code')) return { busy: true }; this.readPlans(); if (!c.plan) return { empty: true };
+    const say = () => plans.write(plans.full(c.plan), { done: true }), before = say(); text = str(text, 400000);
+    if (was != null) { if (was !== before) return { moved: true }; const p = plans.parse(text), old = new Map(c.plan.steps.map((s) => [s.id, s])), drawn = this.kept.get(c.id) || {}; if (p.version !== 1) return { empty: true }; const { notes, odd, until } = c.plan; c.plan = { ...plans.flat(p.doc), notes, odd, until }; for (const s of c.plan.steps) { const d = old.get(s.id)?.design || drawn[s.id]; if (d) s.design = d; } }
+    else { const p = rewrite(c.plan, 'change\n' + text); if (!p || p.bad) return { empty: true }; const { sure, bad, diff, ...plan } = p; this.kept.set(c.id, { ...this.kept.get(c.id), ...Object.fromEntries(c.plan.steps.filter((s) => s.design).map((s) => [s.id, s.design])) }); c.plan = plan; }
+    if (!c.plan.steps.some((s) => s.id === c.plan.until)) c.plan.until = null; delete c.paused; this.tell('chat', c); return { ok: true, before, now: say() };
   }
   /* A plan from Prep becomes a chat here, whole or only some of its parts. Taking it again later keeps what is finished. */
   take(prep, { parts, chat: cid }) {

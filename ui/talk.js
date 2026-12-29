@@ -98,7 +98,7 @@ function planCard(c) {
   return `<div class="plan">${planWarn({ flags: c.flags })}<label class="goal"><span class="lab">${w('goal')}</span><textarea class="bare hi" rows="1" data-keep="goal:${c.id}" data-goal aria-label="${w('goal')}">${esc(p.goal)}</textarea></label>
     <ol>${stepRows(p.steps, (s, i) => { const inRange = !s.done && i >= from && i <= to, open = T.openPlans.has(s.id); return `<li class="${s.done ? 'done' : i === from ? 'now' : ''}${inRange ? ' in3' : ''}${i === to ? ' last' : ''}" data-files="${esc(s.files.map((f) => f.replace(/^\+\s*/, '')).join('|'))}"><button class="tick" data-tick="${i}" title="${w(s.done ? 'markTodo' : 'markDone')}" aria-label="${w(s.done ? 'markTodo' : 'markDone')}">${s.done ? '[x]' : i === from ? '[&gt;]' : '[ ]'}</button><div><div class="stepline"><span class="dim">${i + 1}.</span><input class="bare" data-keep="step:${s.id}" data-step="${i}" aria-label="${w('step')} ${i + 1}" value="${esc(s.title)}"><button class="tog" data-stepmore="${s.id}" aria-expanded="${open}" aria-label="${w('y_details')}">${open ? '[-]' : '[+]'}</button>${!open && !s.done && stepFlags(c.flags, s).length ? `<span class="warn" title="${esc(stepFlags(c.flags, s).map(flagText).join('\n'))}">!</span>` : ''}</div>${s.design ? `<div class="chips">${designChip(s.design)}</div>` : ''}
       ${open ? `<div class="stepmore">${s.detail ? `<div class="md">${md(s.detail)}</div>` : ''}${s.check ? `<p><span class="lab">${w('doneWhen')}</span> ${esc(s.check)}</p>` : ''}${actionList(p, s, s.done ? [] : c.flags)}${(s.blocks?.length ? s.touch || [] : s.files).length ? `<div class="chips">${(s.blocks?.length ? s.touch : s.files).map((f) => fileChip(f)).join('')}</div>` : ''}<div class="acts">${s.done || i === to ? '' : `<button data-until="${i}">${w('stopHere')}</button>`}<button data-cut="${i}"${busy ? ' disabled' : ''}>${w('remove')}</button></div></div>` : ''}</div></li>${i === to && to < p.steps.length - 1 ? `<li class="stopline">${w('stops1')}</li>` : ''}`; })}</ol>
-    <div class="acts"><button data-add${busy ? ' disabled' : ''}>+ ${w('step')}</button>${c.file ? `<span class="dim planfile" title="${w('pf_where')}">.pl0t/plans/${esc(c.file)}</span>` : ''}</div></div>`;
+    <div class="acts"><button data-add${busy ? ' disabled' : ''}>+ ${w('step')}</button><button data-blue="">${w('p_blueprint')}</button>${c.file ? `<span class="dim planfile" title="${w('pf_where')}">.pl0t/plans/${esc(c.file)}</span>` : ''}</div></div>`;
 }
 /* One question: picking an answer sends it. Several: pick or type an answer to each, then send them together. */
 const answerTo = (t, i) => [t.report.asks[i].options[T.picks[t.id]?.[i]]?.label, (T.draft[`answer:${t.id}:${i}`] || '').trim()].filter(Boolean).join('\n');
@@ -127,6 +127,7 @@ function turnHtml(c, t, last) {
   if (r) {
     if (t.mode === 'plan' && r.steps.length && !t.diff) h += sec('planned', last && c.plan ? `<ol class="plsteps">${stepRows(c.plan.steps.slice(0, 12), (s, i) => `<li class="${s.done ? 'done' : ''}">${i + 1}. ${esc(s.title)}${s.blocks?.length ? ` <span class="dim">${num(s.blocks.length, 'k_actions')}</span>` : ''}</li>`)}</ol>${c.plan.steps.length > 12 ? `<p class="dim">+${c.plan.steps.length - 12}</p>` : ''}` : `<p>${num(r.steps.length, 'stepsN')}</p>`);
     if (t.diff?.length) h += sec('pf_changed', t.diff.slice(0, 24).map((d) => `<div class="gd ${{ '+': 'add', '-': 'del', '~': 'mod' }[d.k]}"><b>${d.k}</b><span>${diffText(d)}</span></div>`).join('') + (t.diff.length > 24 ? `<p class="dim">+${t.diff.length - 24}</p>` : '')); if (t.odd) h += `<p class="warn">! ${num(t.odd, 'pf_odd')}</p>`;
+    if (t.plan) h += `<div class="acts"><button data-blue="${t.id}">${w('bp_see')}</button></div>`;
     if (r.did.length) h += sec('did', many(r.did), 'lead'); if (t.design?.version) h += `<div class="chips dsmade">${designChip(t.design)}</div>`; if ((t.mode === 'plan' && !r.steps.length || t.mode === 'design' && !t.design?.version) && t.full) h += `<div class="md">${md(t.full)}</div>`;
   } else { if (t.design?.version) h += `<div class="chips dsmade">${designChip(t.design)}</div>`; if (t.full) h += `<div class="md">${md(t.full)}</div>`; }
   if (t.files?.length) h += sec('filesL', `<div class="chips">${t.files.map((f) => fileChip((f.how === 'new' ? '+ ' : '') + f.path, f.off ? ' off' : '')).join('')}</div>${t.files.some((f) => f.off) ? `<p class="warn">! ${w('offPlan')}</p>` : ''}`);
@@ -224,7 +225,7 @@ let titled = '';
 function drawTalk() {
   if (!P) return; drawAsk(); drawChat();
   const now = talkTitle('chat') + '\n' + talkTitle('ask'); if (now !== titled) { titled = now; drawTitles(); }
-  drawState(); if (!document.querySelector('.plan li:hover')) hintFiles([]);
+  drawState(); drawBlueprint(); if (!document.querySelector('.plan li:hover')) hintFiles([]);
 }
 /* The first block of the bottom line: what Claude is doing. Click it to go there. */
 function drawState() {
@@ -295,7 +296,7 @@ for (const [ev, on] of [['pointerover', 1], ['pointerout', 0], ['focusin', 1], [
 function takeTalk(d, root) { talkOf = root; T.chats = d.chats || []; T.posts = d.posts || []; T.sample = !!d.sample; T.chat = store.get('chat:' + root, null); if (!chatNow()) T.chat = null; }
 function hear(m) { // news from the app's engine
   const swap = (list, x) => { const i = list.findIndex((y) => y.id === x.id); if (i < 0) list.unshift(x); else list[i] = x; };
-  if (m.type === 'chat') { const isNew = !T.chats.some((c) => c.id === m.chat.id); swap(T.chats, m.chat); if (isNew && !m.quiet) { T.chat = m.chat.id; T.stick = true; } const t = m.chat.turns.at(-1); if (t?.design && T.chat === m.chat.id && (t.running || t.design.version) && D.screen !== t.design.screen && T.follow) pickScreen(t.design.screen); if (t && !t.running) T.follow = false; drawTalk(); if (t?.design) drawDesign(); }
+  if (m.type === 'chat') { const isNew = !T.chats.some((c) => c.id === m.chat.id); swap(T.chats, m.chat); if (isNew && !m.quiet) { T.chat = m.chat.id; T.stick = true; if (!SOLO) store.set('chat:' + talkOf, T.chat); } const t = m.chat.turns.at(-1); if (t?.design && T.chat === m.chat.id && (t.running || t.design.version) && D.screen !== t.design.screen && T.follow) pickScreen(t.design.screen); if (t && !t.running) T.follow = false; drawTalk(); if (t?.design) drawDesign(); }
   if (m.type === 'post') { swap(T.posts, m.post); drawTalk(); }
   if (m.type === 'gone') { T.chats = T.chats.filter((c) => c.id !== m.gone); T.posts = T.posts.filter((p) => p.id !== m.gone); if (T.chat === m.gone) T.chat = null; if (T.post === m.gone) T.post = null; drawTalk(); }
   if (m.type === 'signin') signinNews(m.signin);

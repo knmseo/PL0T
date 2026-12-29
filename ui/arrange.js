@@ -1,7 +1,7 @@
 'use strict';
 /* What you see while no panel is open: go back to where you left off, or arrange the panels yourself in a small copy of the screen.
    The sketch is the same kind of tree as the real screen. Two of its tiles stand for places: 'file' and 'code' are where files open. */
-const SKETCH = ['map', 'info', 'chat', 'ask', 'preview', 'design', 'git', 'diff', 'file', 'code'], ALONE = SKETCH.slice(0, 8);
+const SKETCH = ['map', 'blueprint', 'info', 'chat', 'ask', 'preview', 'design', 'git', 'diff', 'file', 'code'], ALONE = SKETCH.slice(0, 9);
 const K = { tree: null, at: null, from: '', root: null, drag: null, placed: { panes: {}, bars: [] } };
 const named = () => store.get('layouts', []).filter((l) => l && l.name && Tiles.valid(l.tree, SKETCH));
 const paneNames = (tree) => Tiles.leaves(tree).filter((x) => SKETCH.includes(x)).map((x) => w('p_' + x)).join(', ');

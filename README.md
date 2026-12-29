@@ -7,6 +7,7 @@ PL0T has two sides, each with projects of its own. **Prep** is for thinking an i
 | In Dev | What it's for | What Claude can change |
 |---|---|---|
 | Map | Files, folders and the lines between them. Lights up what changed | |
+| Blueprint | The plan as blocks and wires: what happens, in what order, and why. You can change it there | |
 | Chat, set to Plan | Claude reads the project and writes steps, each with the files it will touch | Nothing |
 | Chat, set to Design | Claude draws a screen as a mockup before it is built | Nothing |
 | Chat, set to Code | Claude edits files, ticks off steps and flags files outside the plan | Files. Tests and builds run; any other command waits for you |
@@ -38,6 +39,8 @@ test a3 npm test | proves the count | a mistake is easier to find here
 The kinds are `new`, `fn`, `edit`, `del`, `test`, `pick` (a decision), `get` (a package) and `ask` (something for you). Actions run from top to bottom; `wire a1 > a3` says otherwise, and `pass a2.number > a5.count` says what one hands to another. PL0T checks the plan by these rules, without asking Claude, and marks what is wrong. You can edit the file anywhere. When you and Claude change it at the same time, both changes are kept. When git reports a conflict in it, settle that in Git first. The whole format is described at the top of `core/plan.js`.
 
 Only the plan is shared. Chats, mockups and the step to stop after stay on your computer. Prep plans are files as well, in `.pl0t/prep-plans` in your home folder. A plan file you put there becomes a Prep project.
+
+**Blueprint.** A plan drawn as blocks and wires. Each step is a frame and each action in it a block, with its role and its why. Grey wires show the order, coloured wires what one action hands to another. Click a block to see and change everything about it. Drag from the square on its right side to say what comes next, or from the round dot to say what uses its result. Drag a block to arrange the step your way, or into another step to move it there. Tidy puts everything back. Your changes go into the plan file as single lines, use no tokens, and are told to Claude with your next message. Every answer that made a plan keeps its own blueprint; you can look at an old one, but only the newest is the plan. In Prep it's a tab beside the plan.
 
 **Claude or Codex.** Either can do the work. When Codex is installed, the prompt has a button that switches between them, and you can do that in the middle of a chat: the one that joins is told what was said and which files changed. This file says Claude for whichever you chose. They keep to the same limits in different ways:
 
@@ -89,6 +92,8 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | Copy a reference to paste into a prompt | Right-click | `C` |
 | Attach a file to the prompt, or ask about it | Right-click | `Space`, `?` |
 | Show or leave Preview or Design | Its name at the top | `Alt` `V`, `Alt` `Shift` `D` |
+| Show or leave Blueprint | Its name at the top | `Alt` `B` |
+| In Blueprint: move, change, add after, remove, take back | Click, Edit, + Action after this, Remove, Undo | Arrow keys, `Enter`, `N`, `Delete`, `Ctrl Z` or `⌘ Z` |
 | Set the chat to Design | Design, by the prompt | `Alt` `D` |
 | Open a panel in a new window | `[->]` in its title | `Alt` `W` |
 | Move between chats in Prep | Click one | `Alt` + arrows |
@@ -187,10 +192,10 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/preview.js` shows the project's page; `core/inside.js` is the script added to it; `core/design.js` keeps the mockups
 - `core/codex.js` runs Codex, in the same modes
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
-- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `layout.js` where things go on the map, `prep.js` the Prep page, `news.js` new versions and what changed, `frame.js` Preview and Design, `windows.js` panels in windows of their own, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
+- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `layout.js` where things go on the map, `blueprint.js` the Blueprint and `blueprint-layout.js` where its blocks and wires go, `prep.js` the Prep page, `news.js` new versions and what changed, `frame.js` Preview and Design, `windows.js` panels in windows of their own, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
 - `core/update.js` updates PL0T itself. The version number is the one in `package.json`. To release one, raise that number, add its notes to the top of `CHANGELOG.md` in the same shape as the others, and push. Everyone's PL0T then offers it
 - `desktop/open.js` is what the icon runs, `browser.js` its window, `shortcut.js` makes the icon
-- `test/run.js` checks the readers, `test/plan.js` checks plan files, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in, `test/prep.js` checks Prep, `test/preview.js` checks Preview and Design, `test/codex.js` checks Codex and switching with a stand-in, `test/window.js` checks the icon's program: `npm test`
+- `test/run.js` checks the readers, `test/plan.js` checks plan files, `test/blueprint.js` checks that blocks and wires never cross, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in, `test/prep.js` checks Prep, `test/preview.js` checks Preview and Design, `test/codex.js` checks Codex and switching with a stand-in, `test/window.js` checks the icon's program: `npm test`
 
 `vendor/typescript.js` is Microsoft's TypeScript, used as the parser, under the Apache 2.0 license.
 

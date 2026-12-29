@@ -75,6 +75,12 @@ class Prep {
     const v = { v: (last?.v || 0) + 1, at: Date.now(), by, chat, message: str(message, 160).trim() || auto, plan }; p.log.push(v); if (p.log.length > 300) p.log.shift(); p.plan = plan; if (!p.title && plan.goal) p.title = plan.goal.slice(0, 80); return v;
   }
   edit({ prep, plan }) { this.readFiles(); const p = this.get(prep); if (!p || p.trouble) return; this.commit(p, tidyPlan(plan, p.plan), { by: 'you' }); this.tell(p); }
+  /* Your changes in the blueprint, as lines. was: see lines() in agent.js */
+  lines({ prep, text, was }) {
+    this.readFiles(); const p = this.get(prep); if (!p) return { empty: true }; if (p.trouble) return { trouble: p.trouble }; const before = write(p.plan); let plan; text = str(text, 400000);
+    if (was != null) { if (was !== before) return { moved: true }; const a = parse(text); if (a.version !== 1) return { empty: true }; plan = housed(a.doc); } else { const made = rewrite(p.plan, p.plan, 'change\n' + text); if (!made || made.bad) return { empty: true }; plan = made.plan; }
+    this.commit(p, plan, { by: 'you' }); this.tell(p); return { ok: true, before, now: write(p.plan) };
+  }
   back({ prep, v }) { const p = this.get(prep), x = p?.log.find((y) => y.v === v); if (!x) return; const made = this.commit(p, structuredClone(x.plan), { by: 'you', message: `Go back to version ${v}`, alone: true }); if (made) made.back = true; this.tell(p); }
   note({ prep, id: nid, text, kind, drop }) { const p = this.get(prep); if (!p) return; const n = p.notes.find((x) => x.id === nid); text = str(text, 600).trim(); if (drop) { if (n) { p.notes = p.notes.filter((x) => x !== n); (p.gone ||= []).push({ text: n.text, at: Date.now() }); p.gone = p.gone.slice(-40); } } else if (n) { if (text) n.text = text; if (kind) n.kind = kind === 'decision' ? 'decision' : 'fact'; n.at = Date.now(); } else if (text) p.notes.push({ id: id(2), text, kind: kind === 'decision' ? 'decision' : 'fact', by: 'you', at: Date.now() }); this.tell(p); }
 

@@ -1,6 +1,6 @@
 'use strict';
 /* The map, the Inside view and the side panel. Reads the project; never changes it. */
-const FIXED = ['map', 'info', 'chat', 'ask', 'preview', 'design', 'git', 'diff', 'code']; // plus one pane per open file (f1, f2 …) and one per pinned code (c1, c2 …)
+const FIXED = ['map', 'blueprint', 'info', 'chat', 'ask', 'preview', 'design', 'git', 'diff', 'code']; // plus one pane per open file (f1, f2 …) and one per pinned code (c1, c2 …)
 const SOLO = new URLSearchParams(location.search).get('panel'); // set in a window that shows one panel (windows.js)
 const bus = typeof BroadcastChannel === 'function' && window.PREFS ? new BroadcastChannel('pl0t') : null; // to PL0T's other windows
 const $ = (id) => document.getElementById(id);
@@ -288,7 +288,7 @@ function drawLegend(step) {
   else h = w('lgNone');
   $('legend').innerHTML = h;
 }
-function drawAll() { if (!P) return R.on ? drawPrep() : drawHome(); drawNew(); drawBars(); drawMap(); look(); for (const d of S.docs) asDoc(d, () => drawInside(true)); drawInfo(); drawCodes(); drawTitles(); drawTalk(); drawGit(); drawPreview(); drawDesign(); }
+function drawAll() { if (!P) return R.on ? drawPrep() : drawHome(); drawNew(); drawBars(); drawMap(); look(); for (const d of S.docs) asDoc(d, () => drawInside(true)); drawInfo(); drawCodes(); drawTitles(); drawTalk(); drawGit(); drawPreview(); drawDesign(); drawBlueprint(); }
 let noteT; const say = (t, ms = 1600) => { $('note').textContent = t; $('note').classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => $('note').classList.remove('on'), ms); };
 const refOf = (path, x) => '@' + path + (x ? ` (${plainTitle(x).trim()}, ${'line ' + x.line})` : '');
 async function copy(path) { const x = S.open === path && S.fn != null ? files.get(path).funcs.find((k) => k.id === S.fn) : null, t = refOf(path, x); try { await navigator.clipboard.writeText(t); say(w('copied') + ': ' + t); } catch { say(w('copyFail') + t, 6000); } }
@@ -367,7 +367,7 @@ $('main').addEventListener('contextmenu', (e) => { const l = linkAt(e); if (!l |
 // ---------- panes: tiled, never overlapping ----------
 const HOME = { file: { by: ['map'], side: 'right', share: .5 }, code: { by: ['info'], side: 'bottom', share: .62 }, info: { by: ['map'], side: 'bottom', share: .42 }, ask: { by: ['map'], side: 'bottom', share: .4 }, map: { by: [], side: 'left' }, chat: { by: [], side: 'right' } };
 const narrow = () => innerWidth <= 600, boxes = () => ({ x: 0, y: 0, w: $('main').clientWidth, h: $('main').clientHeight });
-let placed = { panes: {}, bars: [] }, talkSeen = '', gitSeen = '', frameSeen = '';
+let placed = { panes: {}, bars: [] }, talkSeen = '', gitSeen = '', frameSeen = '', blueSeen = false;
 /* An empty screen isn't kept, so the last real one can be brought back */
 const keepPanes = () => { if (!S.tree || !P || SOLO) return; session.set(here()); store.set('tiles:' + here(), { mode: S.mode, tree: S.tree, off: [...S.off], was: S.was, docs: S.docs.map((d) => ({ id: d.id, path: d.path })), pins: [...S.pins], act: S.act, out: [...OUT.keys()] }); };
 function restorePanes(k) {
@@ -392,6 +392,7 @@ function spotFor(id) { // where a new pane goes
     return { by: [to], side: long(now[to]), share: .5 };
   }
   if (id === 'preview' || id === 'design') { const other = id === 'preview' ? 'design' : 'preview', to = now[other] ? other : big(Object.keys(now).filter((x) => x !== 'chat')) || 'chat'; return { by: [to].filter((x) => now[x]), side: now[to] ? long(now[to]) : 'right', share: .55 }; }
+  if (id === 'blueprint') { const to = now.map ? 'map' : big(Object.keys(now)); return { by: [to].filter(Boolean), side: to && now[to].h >= 620 ? 'bottom' : to ? long(now[to]) : 'right', share: .62 }; }
   if (id === 'git') { const b = now.map, stacked = b && now.ask && now.ask.x === b.x && now.ask.w === b.w; if (stacked && b.w >= 640) return { by: ['map', 'ask'], side: 'right', share: .52 }; const to = big(Object.keys(now)); return { by: [to].filter(Boolean), side: to ? long(now[to]) : 'right', share: .5 }; }
   if (id === 'diff') { const c = now.chat, to = c && c.h >= 480 && c.w >= 380 ? 'chat' : big(Object.keys(now).filter((x) => x !== 'git')) || 'git'; return { by: [to], side: now[to] ? (to === 'chat' ? 'bottom' : long(now[to])) : 'right', share: .55 }; }
   if (/^c\d/.test(id)) { const f = 'f' + id.slice(1); return { by: [f], side: now[f] ? long(now[f]) : 'right', share: .5 }; }
@@ -418,7 +419,7 @@ function pinCode(id) { // from the shared Code pane to a pinned one, and back
 function markFocus() { const many = Object.keys(placed.panes).length > 1; for (const el of document.querySelectorAll('.pane')) el.classList.toggle('focus', many && el.dataset.pane === S.focus); }
 function placePanes() {
   let tree = S.tree;
-  if (narrow()) { const l = Tiles.leaves(tree), two = (/^(chat|ask|git|diff|preview|design)$/.test(S.focus) ? [S.focus] : S.focus === 'map' || S.focus === 'info' || !S.act ? ['map', 'info'] : [S.act, S.pins.has(S.act) ? 'c' + S.act.slice(1) : 'code']).filter((x) => l.includes(x)); tree = two.length > 1 ? { dir: 'col', r: .56, a: two[0], b: two[1] } : two[0] || l[0] || null; }
+  if (narrow()) { const l = Tiles.leaves(tree), two = (/^(chat|ask|git|diff|preview|design|blueprint)$/.test(S.focus) ? [S.focus] : S.focus === 'map' || S.focus === 'info' || !S.act ? ['map', 'info'] : [S.act, S.pins.has(S.act) ? 'c' + S.act.slice(1) : 'code']).filter((x) => l.includes(x)); tree = two.length > 1 ? { dir: 'col', r: .56, a: two[0], b: two[1] } : two[0] || l[0] || null; }
   if (S.full) tree = S.full;
   placed = Tiles.place(tree, boxes());
   for (const el of document.querySelectorAll('.pane')) { if (!el.querySelector(':scope>.corner')) el.insertAdjacentHTML('beforeend', '<i class="corner" aria-hidden="true">+</i>'.repeat(4)); const b = placed.panes[el.dataset.pane]; el.hidden = !b; if (b) Object.assign(el.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' }); }
@@ -429,6 +430,7 @@ function placePanes() {
   const seen = ['chat', 'ask'].filter((x) => placed.panes[x]).join(); if (seen !== talkSeen) { talkSeen = seen; if (map) drawTalk(); }
   const git = ['git', 'diff'].filter((x) => placed.panes[x]).join(); if (git !== gitSeen) { gitSeen = git; if (map) drawGit(); }
   const fr = ['preview', 'design'].filter((x) => placed.panes[x]).join(); if (fr !== frameSeen) { frameSeen = fr; if (map) { drawPreview(); drawDesign(); } }
+  const bl = !!placed.panes.blueprint; if (bl !== blueSeen) { blueSeen = bl; if (map) drawBlueprint(); }
 }
 /* The map keeps fitting its pane until you pan or zoom; after that it keeps its middle in the middle */
 let mapBox = null;
@@ -439,7 +441,7 @@ function drawTitles() {
   const tb = (attr, icon, word, key) => `<button ${attr} tabindex="-1" title="${w(word)}${keyText(key) ? ` (${keyText(key)})` : ''}" aria-label="${w(word)}">${icon}</button>`;
   for (const el of document.querySelectorAll('.pane')) {
     const id = el.dataset.pane, big = S.full === id, d = id === 'code' ? codeDoc() : docOf(id), k = /^f\d/.test(id) ? 'file' : /^c\d|^code/.test(id) ? 'code' : id;
-    const [name, sub] = k === 'file' ? [base(d.path), dirOf(d.path)] : k === 'code' ? [w('p_code'), d ? base(d.path) : ''] : [w('p_' + id), id === 'info' ? (S.pick ? base(S.pick) : P.name) : id === 'git' || id === 'diff' ? gitTitle(id) : id === 'preview' || id === 'design' ? frameTitle(id) : talkTitle(id)];
+    const [name, sub] = k === 'file' ? [base(d.path), dirOf(d.path)] : k === 'code' ? [w('p_code'), d ? base(d.path) : ''] : [w('p_' + id), id === 'info' ? (S.pick ? base(S.pick) : P.name) : id === 'git' || id === 'diff' ? gitTitle(id) : id === 'preview' || id === 'design' ? frameTitle(id) : id === 'blueprint' ? blueTitle() : talkTitle(id)];
     el.firstElementChild.innerHTML = `<b>${esc(name)}</b><span>${sub ? `<i>${esc(sub)}</i>` : ''}</span>` + (k === 'code' ? `<button data-pin="${id}" tabindex="-1" title="${w('pinWhy')}">${w(id === 'code' ? 'pin' : 'unpin')}</button>` : '') + (SOLO && id === PANE ? tb(`data-shut="${id}"`, '&lt;-', 'w_back', 'close') : (SOLO || T.offline || !bus ? '' : tb(`data-out="${id}"`, '-&gt;', 'w_out', 'popout')) + tb(`data-full="${id}"`, big ? 'v' : '^', big ? 'unfull' : 'full', 'full') + tb(`data-shut="${id}"`, 'x', k === 'file' ? 'closeFile' : 'closePane', 'close'));
     el.setAttribute('aria-label', name + (sub ? ', ' + sub : ''));
   }

@@ -10,6 +10,8 @@ const { openPrep } = require('./prep.js'), { Preview } = require('./preview.js')
 const { openOut } = require('./programs.js'), news = require('./update.js');
 const VERSION = require('../package.json').version, UI = path.join(__dirname, '..', 'ui'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
+/* The page reads and checks plans with the same code as the app */
+const PLAN = `const PLAN = (() => { const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'plan.js'), 'utf8')}\nreturn module.exports; })();`;
 /* One open project: its agent, its git and its folder watcher */
 function openProject(dir, send) {
   const agent = new Agent(dir, send), git = new Git(dir, agent, send), hub = new Hub(git, send); agent.hold = () => git.touching; agent.keepPlans(); const preview = new Preview(dir, agent.dir, send), design = agent.design = new Design(dir, agent.dir, send, () => preview.html().web);
@@ -61,15 +63,16 @@ function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), w
         req.on('end', async () => {
           let b; try { b = JSON.parse(body || '{}'); } catch { return reply(400, 'text/plain', 'Bad request'); }
           const { agent, git, hub, preview, design } = now || {}, soon = (go) => Promise.race([go, new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]);
-          const PREP = { make: () => prep.make(b), chat: () => prep.newChat(b), rename: () => prep.rename(b), dropChat: () => prep.dropChat(b), drop: () => prep.drop(b), say: () => soon(prep.say(b)), stop: () => prep.agent.stop(b.id), edit: () => prep.edit(b), back: () => prep.back(b), note: () => prep.note(b), take: () => { const x = prep.get(b.prep); return x && agent ? agent.take(x, b) : { empty: true }; } };
+          const PREP = { make: () => prep.make(b), chat: () => prep.newChat(b), rename: () => prep.rename(b), dropChat: () => prep.dropChat(b), drop: () => prep.drop(b), say: () => soon(prep.say(b)), stop: () => prep.agent.stop(b.id), edit: () => prep.edit(b), lines: () => prep.lines(b), back: () => prep.back(b), note: () => prep.note(b), take: () => { const x = prep.get(b.prep); return x && agent ? agent.take(x, b) : { empty: true }; } };
           const MINE = { prep: () => (Object.hasOwn(PREP, b.do) ? PREP[b.do]() : { why: 'unknown' }), notes: () => news.notes(), make: () => desk.make(b), download: () => download(b, send), stopDownload: () => stopDownload(), open: () => open(b), close: () => { now?.close(); now = null; }, forget: () => { desk.forget(String(b.path)); return { list: desk.listed() }; }, pref: () => desk.setPref(b.k, b.v), bye: () => { pages.delete(String(b.me)); coming = 0; }, onlyMe: () => { newest = String(b.me); for (const x of pages) if (x !== String(b.me)) pages.delete(x); send({ type: 'moved', to: String(b.me) }); }, link: () => ({ ok: openOut(b.url) }), version: () => news.version(), check: () => news.check(), update: () => update(), signin: () => ({ started: signIn(b.who, send) }) };
-          const DO = { preview: () => preview.act(b), draw: () => soon(agent.draw(b)), use: () => agent.use(b), design: () => (['rename', 'see', 'drop'].includes(b.do) ? design[b.do](b) : { why: 'unknown' }), say: () => soon(agent.say(b)), build: () => soon(agent.build(b)), stop: () => agent.stop(b.id), plan: () => agent.setPlan(b.chat, b.plan || {}), undo: () => agent.undoTurn(b.chat, b.turn), dropChat: () => agent.dropChat(b.chat), post: () => agent.post(b), reply: () => agent.reply(b), mark: () => agent.mark(b), retry: () => agent.retry(b), dropPost: () => agent.dropPost(b.post), git: () => git.act(b), hub: () => hub.act(b) };
+          const DO = { preview: () => preview.act(b), draw: () => soon(agent.draw(b)), use: () => agent.use(b), design: () => (['rename', 'see', 'drop'].includes(b.do) ? design[b.do](b) : { why: 'unknown' }), say: () => soon(agent.say(b)), build: () => soon(agent.build(b)), stop: () => agent.stop(b.id), plan: () => agent.setPlan(b.chat, b.plan || {}), lines: () => agent.lines(b), undo: () => agent.undoTurn(b.chat, b.turn), dropChat: () => agent.dropChat(b.chat), post: () => agent.post(b), reply: () => agent.reply(b), mark: () => agent.mark(b), retry: () => agent.retry(b), dropPost: () => agent.dropPost(b.post), git: () => git.act(b), hub: () => hub.act(b) };
           const fn = Object.hasOwn(MINE, act[1]) ? MINE[act[1]] : Object.hasOwn(DO, act[1]) ? DO[act[1]] : null; if (!fn) return reply(404, 'text/plain', 'Not found'); if (!now && !Object.hasOwn(MINE, act[1])) return reply(409, 'text/plain', 'No project is open');
           try { reply(200, 'application/json', JSON.stringify((await fn()) ?? {})); } catch (e) { reply(500, 'text/plain', String(e.message)); }
         }); return;
       }
       return reply(404, 'text/plain', 'Not found');
     }
+    if (url.pathname === '/plan.js') return reply(200, 'text/javascript', PLAN);
     const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1), type = TYPES[path.extname(name)];
     if (!type || !/^[\w.-]+$/.test(name) || !fs.existsSync(path.join(UI, name))) return reply(404, 'text/plain', 'Not found');
     if (name !== 'index.html' || url.searchParams.get('key') !== key) return reply(200, type, fs.readFileSync(path.join(UI, name)));
