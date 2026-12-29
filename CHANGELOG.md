@@ -2,6 +2,14 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.5.0, 29 December 2026
+- Plans are files now, in `.pl0t/plans` in your project. Commit them and your team sees the same plans. Your existing plans have moved there; nothing about them changed.
+- Every step lists its **actions**: which files and functions get made or changed, what each one is for, and why.
+- PL0T checks plans by itself and marks problems, such as a missing reason or a change to a file that doesn't exist.
+- Changing a plan is quicker and uses fewer tokens: only the lines that change are written, and Claude and Codex no longer get the plan with every message.
+- You can edit a plan file in any editor. PL0T picks it up, also while Claude is working.
+- Prep plans are files too, with their notes, in PL0T's own folder.
+
 ## 1.4.1, 29 December 2026
 - Codex uses fewer tokens in longer chats: it gets PL0T's rules once, instead of with every message.
 

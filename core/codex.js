@@ -2,7 +2,7 @@
 /* Runs Codex CLI the way agent.js runs Claude Code: same modes, same questions, same shape of answer.
    Codex has no list of allowed tools. It works inside a sandbox instead: reading only, or changing files in this project only, and always without internet.
    So installing packages and pushing can't happen by themselves. You can allow internet for one message. */
-const fs = require('fs'), path = require('path'), os = require('os'), programs = require('./programs.js');
+const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), programs = require('./programs.js');
 const str = (x, n) => String(x ?? '').slice(0, n), WIN = process.platform === 'win32';
 /* Things that need the internet, so in the sandbox they fail */
 const INSTALL = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|ci|create|dlx|update|upgrade)\b|npx\s+(?!--no-install\b)\S|yarn\s*$|pip3?\s+install|uv\s+(?:add|sync|pip)|poetry\s+(?:add|install)|cargo\s+(?:add|install|fetch)|go\s+(?:get|mod\s+(?:tidy|download))|gem\s+install|bundle\s+install|brew\s+install|apt(?:-get)?\s+install|curl\s|wget\s)/, NEVER = /\bgit\s+(?:push|merge)\b|\bgh\s+pr\s+merge\b/;
@@ -22,15 +22,16 @@ function argsFor(root, mode, { session, fork, net, model, effort }) {
 /* The full rules go along when a conversation starts or changes mode. They stay in its memory, so after that a line is enough.
    Codex shortens long conversations and may lose them that way. So they come back every 12th message, and at once when an answer isn't in the agreed shape. */
 const AGAIN = {
-  plan: 'Still PLAN mode, same rules as before: change nothing, and end with the ```report block (goal, steps, found, asks, next).',
+  plan: 'Still PLAN mode, same rules as before: change nothing. A plan, or the lines that change, goes in a ```plan block. End with the ```report block.',
   code: 'Still CODE mode, same rules as before: only what was asked, no internet, no push or merge, and end with the ```report block (did, found, decided, asks, finished, next).',
   ask: 'Same rules as before for this forum thread: change nothing, put the answer first, and use the language of the question.',
-  prep: 'Still PREP mode, same rules as before: change the plan only when the user decides something, and end with the ```report block (title, gist, notes, drop, plan, change, asks).',
+  prep: 'Still PREP mode, same rules as before: change the plan only when the user decides something, in a ```plan block with just the lines that change. End with the ```report block (title, gist, notes, drop, change, asks).',
 };
-const knows = (t, mode, net) => !!t && t.mode === mode && !t.net && !net && t.n < 12 && !!AGAIN[mode];
+const edition = (rules) => crypto.createHash('sha1').update(rules).digest('hex').slice(0, 8); // after an update of PL0T the rules can be different
+const knows = (t, mode, net, r) => !!t && t.r === r && t.mode === mode && !t.net && !net && t.n < 12 && !!AGAIN[mode];
 /* Remembers which conversation has heard which rules */
-function heard(agent, out, was, mode, net, full) {
-  if (!out.session) return; const all = (agent.data.told ||= {}), shaped = !out.error && (mode === 'ask' || /```report\s*\n/.test(out.text)); delete all[out.session]; if (shaped) all[out.session] = { mode, net, n: full ? 1 : was.n + 1 };
+function heard(agent, out, was, mode, net, full, r) {
+  if (!out.session) return; const all = (agent.data.told ||= {}), shaped = !out.error && (mode === 'ask' || /```report\s*\n/.test(out.text)); delete all[out.session]; if (shaped) all[out.session] = { mode, net, r, n: full ? 1 : was.n + 1 };
   const k = Object.keys(all); for (const x of k.slice(0, Math.max(0, k.length - 300))) delete all[x]; agent.save();
 }
 const why = (m) => (/not logged in|log ?in|sign in|401|unauthorized|refresh token|missing bearer/i.test(m) ? 'signin' : /unrecognized subcommand|unexpected argument|no rollout found|session not found|thread.{0,40}not found/i.test(m) ? 'lost' : 'failed');
@@ -39,13 +40,13 @@ const clean = (m) => { try { const x = JSON.parse(m); return str(x.error?.messag
 
 function run(agent, key, mode, prompt, { session, fork, allow = [], options = {} }, on, system) {
   const net = allow.length > 0, more = mode !== 'code' ? '' : net ? `\nThis time you have internet access, only to run what the user allowed:\n${allow.map((x) => '- ' + x.replace(/^\w+\(|\)$/g, '')).join('\n')}\n` : '\nYou have no internet access here, so installing packages can\'t work. When the work needs it, try the exact command once, then stop and say so in "found". Don\'t delete files unless the user asked for it.\n';
-  const was = session && agent.data.told?.[session], full = !knows(was, mode, net), rules = full ? `${system}${more}` : AGAIN[mode] + '\n';
+  const was = session && agent.data.told?.[session], r = edition(system), full = !knows(was, mode, net, r), rules = full ? `${system}${more}` : AGAIN[mode] + '\n';
   return new Promise((done) => {
     const out = { session: null, text: '', all: '', error: null, denied: [], touched: [] }, child = programs.start('codex', argsFor(agent.root, mode, { session, fork, net, model: options.cxModel, effort: options.cxEffort }), { cwd: agent.root, stdio: ['pipe', 'pipe', 'pipe'] });
     if (!child) return done({ ...out, error: 'missing' }); agent.live.set(key, child); let rest = '', err = '', bad = '', final = '', said = '', over = false;
     const finish = (code) => {
       if (over) return; over = true; agent.live.delete(key); out.text = final || said; if (child.stoppedByUser) out.error = 'stopped';
-      else if (bad || (!out.text && !out.error)) { const m = bad || err.replace(/^Reading .*stdin.*$/gm, '').trim().slice(-600) || `Codex ended with code ${code}`; out.error = why(m); out.detail = clean(m); } heard(agent, out, was, mode, net, full); done(out);
+      else if (bad || (!out.text && !out.error)) { const m = bad || err.replace(/^Reading .*stdin.*$/gm, '').trim().slice(-600) || `Codex ended with code ${code}`; out.error = why(m); out.detail = clean(m); } heard(agent, out, was, mode, net, full, r); done(out);
     };
     const read = (line) => {
       let e; try { e = JSON.parse(line); } catch { return; } const i = e.item || {};

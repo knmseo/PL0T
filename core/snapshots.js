@@ -4,6 +4,7 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const { run } = require('./programs.js');
 const git = (root, args, options) => run('git', ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', '-c', 'core.safecrlf=false', '-C', root, ...args], options);
 
+/* Plans (.pl0t) are left out of what a turn changed, so undoing code never undoes a plan. */
 /* A picture of every file git would track right now -> tree id, or null outside a git project */
 async function snap(root) {
   const where = await git(root, ['rev-parse', '--git-path', 'index']); if (where.code !== 0) return null;
@@ -13,7 +14,7 @@ async function snap(root) {
 }
 async function changes(root, before, after) {
   if (!before || !after) return []; const d = await git(root, ['diff', '--name-status', '--no-renames', '-z', '--relative', before, after]), p = d.out.split('\0').filter(Boolean), out = [];
-  for (let i = 0; i + 1 < p.length; i += 2) out.push({ path: p[i + 1], how: { A: 'new', D: 'gone' }[p[i][0]] || 'changed' }); return out;
+  for (let i = 0; i + 1 < p.length; i += 2) if (!p[i + 1].startsWith('.pl0t/')) out.push({ path: p[i + 1], how: { A: 'new', D: 'gone' }[p[i][0]] || 'changed' }); return out;
 }
 const blobIn = async (root, tree, file) => { const r = await git(root, ['ls-tree', tree, '--', './' + file]); const m = /^\d+ blob ([0-9a-f]+)\t/.exec(r.out); return m ? m[1] : null; };
 /* Puts a turn's files back. A file edited since then is left alone and reported. */

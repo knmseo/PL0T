@@ -6,7 +6,7 @@ const { readScript } = require('./js-reader.js');
 const others = require('./other-readers.js');
 const posix = path.posix;
 
-const SKIP = new Set(['.git', 'node_modules', '__pycache__', '.next', '.nuxt', 'dist', 'build', 'out', 'coverage', 'vendor', '.venv', 'venv', '.idea', '.vscode', '.DS_Store', '.cache', 'target', 'Pods']);
+const SKIP = new Set(['.git', '.pl0t', 'node_modules', '__pycache__', '.next', '.nuxt', 'dist', 'build', 'out', 'coverage', 'vendor', '.venv', 'venv', '.idea', '.vscode', '.DS_Store', '.cache', 'target', 'Pods']);
 const LANG = { js: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', jsx: 'JavaScript', ts: 'TypeScript', tsx: 'TypeScript', mts: 'TypeScript', html: 'HTML', htm: 'HTML', css: 'CSS', sql: 'SQL', py: 'Python', md: 'Text', txt: 'Text', json: 'Data', webmanifest: 'Data', yml: 'Data', yaml: 'Data', xml: 'Data', toml: 'Data', csv: 'Data', svg: 'Image', png: 'Image', jpg: 'Image', jpeg: 'Image', gif: 'Image', webp: 'Image', ico: 'Image', woff: 'Font', woff2: 'Font', ttf: 'Font', otf: 'Font' };
 const BINARY = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'woff', 'woff2', 'ttf', 'otf', 'pdf', 'zip', 'mp4', 'mp3', 'bin', 'pyc', 'wasm']);
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx)|id_(rsa|ed25519).*|credentials.*\.json)$/i;

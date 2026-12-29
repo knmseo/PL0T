@@ -7,7 +7,33 @@ if (a[0] === '--version') { console.log('9.9.9 (Claude Code)'); process.exit(0);
 if (a[0] === 'auth' && a[1] === 'status') { console.log(JSON.stringify({ loggedIn: !fs.existsSync('/tmp/fake-signed-out'), email: 'test@example.com', subscriptionType: 'pro' })); process.exit(0); }
 if (a[0] === 'auth') { console.log('Opening browser to sign in…\nIf it did not open, visit: https://claude.ai/oauth/authorize?x=1\nand not https://evil.example/claude.ai/'); setTimeout(() => process.exit(0), 700); return; }
 if (process.env.FAKE_LOG) fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ args: a }) + '\n');
-const wait = (ms) => new Promise((r) => setTimeout(r, ms)), end = (result, extra) => say({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: 0.01, permission_denials: [], ...extra }), report = (o) => '\n```report\n' + JSON.stringify(o) + '\n```\n';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)), end = (result, extra) => say({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: 0.01, permission_denials: [], ...extra }), report = (o) => '\n```report\n' + JSON.stringify(o) + '\n```\n', mem = require('path').join(require('os').tmpdir(), 'fakeplan-'), lines = (t) => { fs.writeFileSync(mem + sid, ''); return '\n```plan\n' + t.trim() + '\n```\n'; };
+const PREP1 = `pl0t 1 | A shop that remembers the cart
+part p1 | Foundations
+step s1 | Choose where data lives
+about | Keep it in one JSON file, because the shop is small.
+check | Reloading keeps the cart
+new a1 data.json | holds the cart | one small file is enough for one shop
+edit a2 lib/store.js#Store > cart | reads and writes the file | everything already asks Store
+step s2 | Load it on start
+about | Read the file once.
+check | No error in the console
+edit a3 page.js#start() | loads the cart before drawing | otherwise the page flashes empty
+part p2 | The page
+step s3 | Show the cart count
+about | Next to the total.
+check | It says 2 after adding two
+edit a4 page.js#draw() | prints the count | people look at the total before paying
+test a5 npm test | proves the count | a wrong number is easier to find here
+pass a2.cart > a4.items`, DEV1 = `pl0t 1 | Show how many items are in the cart
+step s1 | Count the items
+edit a1 lib/store.js#Store > count | adds up quantities | one row can hold several items
+step s2 | Show the count
+check | It says 2 after adding two
+new a2 count.js | draws the number | the header will need it later
+fn a3 count.js#showCount(count) | puts the number beside the total | page.js is long already
+edit a4 page.js#draw() | calls showCount | the total is drawn there
+pass a1.count > a3.count`;
 (async () => {
   const q = fs.readFileSync(0, 'utf8'), readOnly = val('--tools') === 'Read,Grep,Glob'; if (process.env.FAKE_LOG) fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ prompt: q, resumed: has('--resume') ? val('--resume') : null }) + '\n');
   say({ type: 'system', subtype: 'init', tools: val('--tools').split(','), permissionMode: val('--permission-mode') });
@@ -16,8 +42,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms)), end = (result, extra
   tool('Read', { file_path: process.cwd() + '/page.js' }); await wait(/slow/.test(q) ? 20000 : 120);
   if (/PREP mode/.test(fs.readFileSync(val('--append-system-prompt-file'), 'utf8'))) {
     const ask1 = q.split('---\n\n').pop(), now = {}, has1 = /\[(\w+)\] PART Foundations/.exec(q), step1 = /\[(\w+)\] Choose where data lives/.exec(q); await wait(/take long/.test(ask1) ? 700 : 60);
-    if (/make a plan/.test(ask1)) return end('## A plan\n\nTwo parts. The first ends in something you can run.' + report({ title: 'First plan', gist: 'Proposed a two part plan.', notes: [{ text: 'Data lives in one JSON file', kind: 'decision' }], plan: { goal: 'A shop that remembers the cart', parts: [{ title: 'Foundations', steps: [{ title: 'Choose where data lives', detail: 'Keep it in one JSON file, because the shop is small.', check: 'Reloading keeps the cart', files: ['+data.json', 'lib/store.js'] }, { title: 'Load it on start', detail: 'Read the file once.', check: 'No error in the console', files: ['page.js'] }] }, { title: 'The page', steps: [{ title: 'Show the cart count', detail: 'Next to the total.', check: 'It says 2 after adding two', files: ['page.js'] }] }] }, change: 'First plan, in two parts', asks: [] }));
-    if (/add a step/.test(ask1)) return end('Added it.' + report({ title: 'Undo', gist: 'Added an undo step.', plan: { goal: 'A shop that remembers the cart', parts: [{ id: has1?.[1], title: 'Foundations', steps: [{ id: step1?.[1], title: 'Choose where data lives', detail: 'Keep it in one JSON file, because the shop is small.', check: 'Reloading keeps the cart', files: ['+data.json', 'lib/store.js'] }, { title: 'Undo the last change', detail: 'Keep ten.', check: 'Undo works', files: [] }] }, ...(/\[(\w+)\] PART The page/.test(q) ? [{ id: /\[(\w+)\] PART The page/.exec(q)[1], title: 'The page', steps: [{ id: /\[(\w+)\] Show the cart count/.exec(q)?.[1], title: 'Show the cart count', detail: 'Next to the total.', check: 'It says 2 after adding two', files: ['page.js'] }] }] : [])] }, change: 'Add undo, drop loading', asks: [] }));
+    if (/make a plan/.test(ask1)) return end('## A plan\n\nTwo parts. The first ends in something you can run.' + lines(PREP1) + report({ title: 'First plan', gist: 'Proposed a two part plan.', notes: [{ text: 'Data lives in one JSON file', kind: 'decision' }], change: 'First plan, in two parts', asks: [] }));
+    if (/add a step/.test(ask1)) return end('Added it.' + lines('change\nstep s1\nstep s4 | Undo the last change\nabout | Keep ten.\ncheck | Undo works\nfn a6 lib/store.js#undo() | takes back the last change | people press the wrong button\ndrop s2') + report({ title: 'Undo', gist: 'Added an undo step.', change: 'Add undo, drop loading', asks: [] }));
     if (/which way/.test(ask1)) return end('It depends.' + report({ title: 'Two ways', gist: 'Asked which way.', asks: [{ question: 'Which colour?', options: [{ label: 'Red' }, { label: 'Blue' }] }, { question: 'Which size?', options: [{ label: 'Small' }, { label: 'Large' }] }] }));
     return end('Most small games keep **one folder per kind of thing**:\n\n- `src/` for code\n- `assets/` for pictures and sound\n- `levels/` for data\n\n### The other way\n\nOne folder per feature. It pays off once several people work on it.\n\nFor this project I would start with the first.' + report({ title: 'File structure', gist: 'Small games keep one folder per kind of thing: src, assets, levels.', notes: [{ text: 'Folders by kind: src, assets, levels', kind: 'fact' }], asks: [] }));
   }
@@ -30,11 +56,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms)), end = (result, extra
     await wait(/take long/.test(ask1) ? 1500 : 60); return end('Here is the page.\n\n```html\n' + page(take ? 'two' : 'one', '<!-- ``` -->') + '\n```\n' + rep({ did: ['One column with the total above the button'], found: ['The prices are made up'] }));
   }
   if (/forum thread/.test(fs.readFileSync(val('--append-system-prompt-file'), 'utf8'))) return end(`The page draws itself in \`page.js\`, using **Store** from \`lib/store.js\`. You asked: ${q.split('\n').pop()}`);
-  if (readOnly && /The current plan/.test(q)) return end('Changed.' + report({ goal: 'Show how many items are in the cart', steps: [{ title: 'Count the items', files: ['lib/store.js'] }, { title: 'Style the count', files: ['look.css'] }], found: [], asks: [], next: '' }));
+  if (readOnly && /just answer/.test(q)) return end('Because Store does that.' + report({ found: [], asks: [], next: '' }));
+  if (readOnly && /whole plan/.test(q)) return end('Changed.' + lines('pl0t 1 | Show how many items are in the cart\nstep s1 | Count the items\nedit a1 lib/store.js | counts | it knows the cart\nstep s2 | Style the count\nedit a2 look.css | makes it stand out | it is easy to miss') + report({ found: [], asks: [], next: '' }));
+  if (readOnly && /old way/.test(q)) return end('Planned.' + report({ goal: 'The old way', steps: [{ title: 'Count the items', files: ['lib/store.js'] }, { title: 'Style the count', files: ['look.css'] }], found: [], asks: [], next: '' }));
+  if (readOnly && (/```plan/.test(q) || (has('--resume') && fs.existsSync(mem + sid)))) { if (/take long/.test(q)) await wait(900); return end('Changed.' + lines('change\nstep s2 | Style the count\nedit a4 look.css | makes the count stand out | it is easy to miss') + report({ found: [], asks: [], next: '' })); }
   if (readOnly && /several questions/.test(q) && !/1\. Which/.test(q)) return end('A few things first.' + report({ goal: 'Ask', steps: [], found: [], asks: [{ question: 'Which colour?', options: [{ label: 'Red', changes: [] }, { label: 'Blue', changes: [] }] }, { question: 'Which size?', options: [{ label: 'Small', changes: [] }, { label: 'Large', changes: [] }] }, { question: 'What is it called?', options: [] }], next: '' }));
-  if (readOnly) return end('I read the page and the store.' + report({ goal: 'Show how many items are in the cart', steps: [{ title: 'Count the items', files: ['lib/store.js'] }, { title: 'Show the count', files: ['page.js', '+count.js'] }], found: ['The total ignores items without a price'], asks: [{ question: 'Where should the count go?', options: [{ label: 'Next to the total', changes: ['page.js'] }, { label: 'In the header', changes: ['index.html'] }] }], next: 'Build step 1' }));
-  const ask = q.split('\n').pop(), n = +(/Build step (\d+)/.exec(ask) || [0, 1])[1];
+  if (readOnly) return end('I read the page and the store.' + lines(DEV1) + report({ found: ['The total ignores items without a price'], asks: [{ question: 'Where should the count go?', options: [{ label: 'Next to the total', changes: ['page.js'] }, { label: 'In the header', changes: ['index.html'] }] }], next: 'Build step 1' }));
+  const ask = q.split('\n').findLast((x) => /^Build step/.test(x)) || q.split('\n').pop(), n = +(/Build step (\d+)/.exec(ask) || [0, 1])[1];
   fs.appendFileSync('page.js', '// edited\n'); fs.writeFileSync('extra.js', 'const extra = 1;\n'); tool('Edit', { file_path: process.cwd() + '/page.js' }); await wait(120);
   const allowed = a.includes('Bash(npm install left-pad)') || (/Build step/.test(ask) && !/blocked/.test(ask));
-  end('Done, the count is shown.' + report({ did: ['The page now shows the count'], found: [], decided: [{ chose: 'A plain number', instead: 'A badge', why: 'It matches the total' }], asks: /tricky/.test(ask) ? [{ question: 'Which way?', options: [{ label: 'Left', changes: [] }] }] : [], finished: /unsure/.test(ask) ? [] : [n], next: 'Check it in the browser' }), { permission_denials: allowed ? [] : [{ tool_name: 'Bash', tool_input: { command: 'npm install left-pad' } }] });
+  end('Done, the count is shown.' + report({ did: ['The page now shows the count'], found: [], decided: [{ chose: 'A plain number', instead: 'A badge', why: 'It matches the total' }], asks: /tricky/.test(ask) ? [{ question: 'Which way?', options: [{ label: 'Left', changes: [] }] }] : [], finished: /unsure/.test(ask) ? [] : [/This step:\nstep (\w+)/.exec(q)?.[1] || n], next: 'Check it in the browser' }), { permission_denials: allowed ? [] : [{ tool_name: 'Bash', tool_input: { command: 'npm install left-pad' } }] });
 })();
