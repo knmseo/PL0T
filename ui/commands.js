@@ -4,6 +4,7 @@ const COMMANDS = [
   { id: 'find', group: 'general', keys: ['Mod+KeyK'], run: () => ($('finder').hidden ? showFinder() : hideFinder()) },
   { id: 'settings', group: 'general', keys: ['Mod+Comma'], run: () => ($('settings').hidden ? openSettings() : closeSettings()) },
   { id: 'mode_plan', group: 'modes', keys: ['Alt+KeyP'], run: () => setMode('plan') },
+  { id: 'mode_design', group: 'modes', keys: ['Alt+KeyD'], run: () => setMode('design') },
   { id: 'mode_code', group: 'modes', keys: ['Alt+KeyC'], run: () => setMode('code') },
   { id: 'projects', group: 'general', keys: ['Alt+KeyO'], run: () => allProjects() },
   { id: 'layout', group: 'general', keys: ['Alt+KeyL'], run: () => layoutMenu() },
@@ -33,6 +34,9 @@ const COMMANDS = [
   { id: 'pane_info', group: 'panes', keys: ['Alt+Digit2'], run: () => showPane('info') },
   { id: 'pane_chat', group: 'panes', keys: ['Alt+Digit3'], run: () => showPane('chat') },
   { id: 'pane_ask', group: 'panes', keys: ['Alt+Digit4', 'Alt+KeyI'], run: () => showPane('ask') },
+  { id: 'pane_preview', group: 'panes', keys: ['Alt+KeyV'], run: () => showPane('preview') },
+  { id: 'pane_design', group: 'panes', keys: ['Alt+Shift+KeyD'], run: () => showPane('design') },
+  { id: 'popout', group: 'panes', keys: ['Alt+KeyW'], run: () => (SOLO ? closePane(PANE) : popOut(S.focus)) },
   { id: 'pane_git', group: 'panes', keys: ['Alt+KeyG'], run: () => showGit() },
   { id: 'pane_code', group: 'panes', keys: ['Alt+Digit5'], run: () => { if (!S.docs.length) return; const c = 'c' + S.act.slice(1); showPane(Tiles.has(S.tree, c) ? c : 'code'); } },
   ...[1, 2, 3, 4].map((n) => ({ id: 'file_' + n, group: 'panes', keys: ['Alt+Digit' + (n + 5)], run: () => goFile(n) })),
@@ -72,7 +76,7 @@ addEventListener('keydown', (e) => {
   if (narrow() && cmd?.group === 'panes') return;
   const onButton = e.target.matches('button,a,select') && e.target.tabIndex >= 0;
   if (onButton && (c === 'Enter' || c === 'Space') && !hot) return;
-  if (cmd) { e.preventDefault(); hideMenu(); cmd.run(); return; }
+  if (cmd) { e.preventDefault(); hideMenu(); if (SOLO && ELSE.has(cmd.id)) { post({ to: 'main', do: 'run', id: cmd.id }); opener?.focus(); return; } cmd.run(); return; }
   const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[c];
   if (go && !hot && !e.shiftKey) { e.preventDefault(); step(...go); } else if (c === 'Escape') { e.preventDefault(); goBack(); }
 });

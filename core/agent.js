@@ -1,9 +1,10 @@
 'use strict';
 /* Runs Claude Code in the background, one mode at a time:
-   plan  reads and proposes steps     code  edits files     ask  answers inquiries, read-only     prep  thinks a project through (prep.js)
+   plan  reads and proposes steps     design  draws a screen as a mockup, read-only (design.js)     code  edits files
+   ask  answers inquiries, read-only     prep  thinks a project through (prep.js)
    Everything is kept on this computer, in the .pl0t folder of your home folder. */
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
-const programs = require('./programs.js'), snaps = require('./snapshots.js'), { dataDir } = require('./desk.js');
+const programs = require('./programs.js'), snaps = require('./snapshots.js'), { dataDir } = require('./desk.js'), { pageIn, apply } = require('./design.js');
 const id = () => crypto.randomBytes(5).toString('hex');
 
 const SHARED = `You are working inside an app that shows the user a map of this project's files. They see your reply split into short labelled parts, so keep each part to one plain sentence. Refer to files by their path from the project root.`;
@@ -20,6 +21,23 @@ You are in CODE mode. When asked to build one step of a plan, build only that st
 End your reply with exactly one fenced block that starts with \`\`\`report and holds only this JSON:
 {"did": ["..."], "found": ["..."], "decided": [{"chose": "...", "instead": "what you rejected", "why": "..."}], ${OPTIONS}, "finished": [numbers of the plan steps now complete], "next": "one sentence"}
 Leave a list empty when there is nothing to say.`,
+  design: `You are in DESIGN mode: drawing one screen of the user's project as a mockup, before it is built. You can read the project but not change it. The user sees your page in a frame and can point at any part of it.
+Look before you draw: find the project's colours, fonts, spacing, corners, words and existing parts, and use them, so the mockup looks like it belongs to this project. If there is nothing to follow, choose a look that fits the subject and what the user described, and say in "did" what you chose. Avoid the look that every generated page has: purple gradients, a row of identical cards, an emoji as an icon, a badge above every heading.
+The mockup is one complete HTML page that starts with <!doctype html>, with its CSS in a <style> element. It works on a phone (375px) and on a desktop. A small script is fine for what the user would try, such as opening a menu. It can link the project's own stylesheets, pictures and fonts by their path from the project root, starting with / (for example /css/site.css). Nothing else loads: no other websites, no libraries, no web fonts from elsewhere. For a photo that doesn't exist yet, draw a plain block that says what it shows.
+Write real words in the language the project uses, never filler text. Mark numbers and names you made up in "found".
+Answer in one of these ways:
+- A new screen, or another version: the whole page in one \`\`\`html block.
+- A change to the page you were given: one \`\`\`edits block, with one or more of these. Copy the old lines exactly, with enough of them to fit only one place:
+<<<<
+old lines
+====
+new lines
+>>>>
+- Only a question from the user: answer it, without a block.
+Change only what the user asked for and leave the rest exactly as it is. When the user points at a part, the change is about that part.
+End your reply with exactly one fenced block that starts with \`\`\`report and holds only this JSON:
+{"title": "2 to 4 words naming the screen", "did": ["..."], "found": ["..."], ${OPTIONS}, "next": "one sentence"}
+Write the report in English. Leave a list empty when there is nothing to say.`,
   ask: `You are answering a question about this project, posted like a forum thread. You can read files but not change them.
 Answer in the language of the question. Put the answer in the first sentence, then only the detail that helps. Prefer plain words, and explain any term you need.
 Refer to files by their path from the project root, in backticks. Say so when you aren't sure or when the code doesn't settle it. If the user is wrong about something, say that plainly.`,
@@ -54,12 +72,14 @@ function tidy(r) {
 /* What a step from Prep knows besides its title and files */
 const MORE = ['detail', 'check', 'part'];
 /* A changed plan keeps what was already finished */
-function carry(old, now) { const key = (s) => s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); for (const s of now) { const was = old.find((o) => key(o) === key(s)); if (was) { s.id = was.id; s.done = was.done; for (const k of MORE) if (was[k]) s[k] = was[k]; } } const lost = old.filter((o) => o.done && !now.some((s) => s.id === o.id)); return [...lost, ...now]; }
-const refsText = (refs) => list(refs).length ? 'The user is pointing at:\n' + refs.map((r) => `- @${r.path}${r.fn ? ` (${r.fn}, line ${r.line})` : ''}`).join('\n') + '\n\n' : '';
+function carry(old, now) { const key = (s) => s.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); for (const s of now) { const was = old.find((o) => key(o) === key(s)); if (was) { s.id = was.id; s.done = was.done; for (const k of [...MORE, 'design']) if (was[k]) s[k] = was[k]; } } const lost = old.filter((o) => o.done && !now.some((s) => s.id === o.id)); return [...lost, ...now]; }
+/* What the user points at: files, functions, or a part of a page they clicked in Preview or Design */
+const partText = (e) => `- This part of the page${e.at ? ` ${str(e.at, 300)}` : ''}: ${str(e.name, 80)}${e.text ? ` "${str(e.text, 140)}"` : ''}\n  Selector: ${str(e.sel, 400)}\n${e.in ? `  Drawn by: ${str(e.in, 200)}\n` : ''}  Looks: ${str(e.look, 200)}\n  HTML: ${str(e.html, 1200)}`;
+const refsText = (refs) => list(refs).length ? 'The user is pointing at:\n' + refs.map((r) => (r.el ? partText(r.el) : `- @${r.path}${r.fn ? ` (${r.fn}, line ${r.line})` : ''}`)).join('\n') + '\n\n' : '';
 
 class Agent {
   constructor(root, send) {
-    this.root = root; this.send = send; this.live = new Map();
+    this.root = root; this.send = send; this.live = new Map(); this.design = null; // set by the server for code projects
     this.dir = dataDir(root);
     this.file = path.join(this.dir, 'talk.json'); this.data = { chats: [], posts: [] };
     try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (Array.isArray(d.chats) && Array.isArray(d.posts)) this.data = d; } catch { /* first time here */ }
@@ -81,7 +101,7 @@ class Agent {
     if (extra.model) args.push('--model', extra.model); if (extra.effort) args.push('--effort', extra.effort); if (extra.budget > 0) args.push('--max-budget-usd', String(extra.budget));
     if (session) { args.push('--resume', session); if (fork) args.push('--fork-session'); }
     return new Promise((done) => {
-      const out = { session: null, text: '', error: null, denied: [], touched: [] }, child = programs.start('claude', args, { cwd: this.root, stdio: ['pipe', 'pipe', 'pipe'] });
+      const out = { session: null, text: '', all: '', error: null, denied: [], touched: [] }, child = programs.start('claude', args, { cwd: this.root, stdio: ['pipe', 'pipe', 'pipe'] });
       if (!child) return done({ ...out, error: 'missing' });
       this.live.set(key, child); let rest = '', err = '', said = '', over = false;
       const finish = (code) => { if (over) return; over = true; this.live.delete(key); if (child.stoppedByUser) out.error = 'stopped'; else if (!out.text && !out.error) { out.text = said; if (!said) { out.error = 'failed'; out.detail = err.trim().slice(-600) || `Claude Code ended with code ${code}`; } } done(out); };
@@ -90,10 +110,11 @@ class Agent {
         if (e.type === 'assistant' && !e.parent_tool_use_id) {
           if (e.error === 'authentication_failed') out.error = 'signin';
           for (const b of list(e.message?.content)) {
-            if (b.type === 'text' && b.text?.trim() && !e.error) { said = b.text; on({ k: 'said', t: split(b.text).text.slice(0, 200) }); }
+            if (b.type === 'text' && b.text?.trim() && !e.error) { said = b.text; out.all += b.text + '\n'; on({ k: 'said', t: split(b.text).text.slice(0, 200) }); }
             if (b.type === 'tool_use') { const i = b.input || {}, f = i.file_path || i.notebook_path || i.path, rel = f && path.relative(this.root, path.resolve(this.root, f)).split(path.sep).join('/'), edit = /^(Edit|Write|NotebookEdit)$/.test(b.name); if (edit && rel && !rel.startsWith('..')) out.touched.push(rel); on({ k: edit ? 'edit' : b.name === 'Read' ? 'read' : /^(Bash|PowerShell)$/.test(b.name) ? 'run' : /^(Grep|Glob)$/.test(b.name) ? 'search' : /^Web/.test(b.name) ? 'web' : 'work', t: str(rel && !rel.startsWith('..') ? rel : i.command || i.pattern || i.query || i.url || i.description || b.name, 160) }); }
           }
         }
+        if (mode === 'design' && e.type === 'user') on({ k: 'draw', t: '' }); // it has read something and goes on
         if (e.type === 'result') { if (e.is_error) { if (!out.error) { out.error = e.subtype === 'error_max_budget_usd' ? 'budget' : 'failed'; out.detail = str(e.result || list(e.errors).join('\n') || e.subtype); } } else out.text = [...list(e.earlier_results), e.result || said].filter(Boolean).pop() || ''; out.cost = e.total_cost_usd; out.denied = list(e.permission_denials).filter((d) => /^(Bash|PowerShell)$/.test(d.tool_name)).map((d) => ({ tool: d.tool_name, command: str(d.tool_input?.command, 500) })).filter((d, i, all) => d.command && i === all.findIndex((x) => x.command === d.command)); }
       };
       child.stdout.setEncoding('utf8'); child.stdout.on('data', (d) => { rest += d; let n; while ((n = rest.indexOf('\n')) >= 0) { read(rest.slice(0, n)); rest = rest.slice(n + 1); } });
@@ -108,13 +129,14 @@ class Agent {
   // ---------- plan and code share one conversation, so building remembers the plan ----------
   chat(cid) { let c = this.data.chats.find((x) => x.id === cid); if (!c) { c = { id: id(), title: '', at: Date.now(), session: null, plan: null, turns: [] }; this.data.chats.unshift(c); } return c; }
   async say({ chat: cid, mode, text, refs, allow, options, issue }, step = null) {
-    if (this.data.chats.some((c) => c.turns.some((t) => t.running) || (c.building && !step)) || (mode !== 'plan' && this.hold?.())) return { busy: true };
+    if (this.data.chats.some((c) => c.turns.some((t) => t.running) || (c.building && !step)) || (mode === 'code' && this.hold?.())) return { busy: true };
     mode = mode === 'plan' ? 'plan' : 'code'; const c = this.chat(cid); text = str(text, 20000).trim(); if (!text) return { empty: true };
     const t = { id: id(), mode, text, refs: list(refs), at: Date.now(), running: true, doing: null, ...(step ? { step } : {}) }; c.turns.push(t); c.active = Date.now(); if (!step) delete c.paused; if (!c.title) c.title = text.slice(0, 70); if (Number.isInteger(issue?.n)) c.issue = { n: issue.n, title: str(issue.title, 200) }; this.tell('chat', c);
     let prompt = refsText(refs) + text;
     if (c.plan) prompt = `The current plan (the user may have edited it):\nGoal: ${c.plan.goal}\n${c.plan.steps.map((s, i) => `${i + 1}. [${s.done ? 'done' : 'to do'}] ${s.title}${s.files.length ? ' — ' + s.files.join(', ') : ''}`).join('\n')}\n\n${prompt}`;
     /* A step from Prep brings its details, and the first message brings what was decided there */
     const now = step && c.plan?.steps[step.n - 1]; if (now?.detail || now?.check) prompt += `\n${now.detail ? `\nDetails: ${now.detail}` : ''}${now.check ? `\nDone when: ${now.check}` : ''}`;
+    if (now?.design && this.design) prompt += this.design.brief(now.design);
     if (!c.session && c.from?.notes) prompt = `This plan was prepared earlier. What was decided and learned then:\n${c.from.notes}\n\n${prompt}`;
     const before = mode === 'code' ? await snaps.snap(this.root) : null; let last = 0;
     const r = await this.run(t.id, mode, prompt, { session: c.session, allow: list(allow).filter((a) => /^(Bash|PowerShell)\([^\n]{1,500}\)$/.test(a)), options }, (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('chat', c); } });
@@ -127,6 +149,23 @@ class Agent {
       const expected = new Set(c.plan.steps.flatMap((x) => x.files.map((f) => f.replace(/^\+\s*/, '')))); if (expected.size) for (const f of t.files) if (![...expected].some((e) => e === f.path || (e.endsWith('/') && f.path.startsWith(e)))) f.off = true;
     }
     c.active = Date.now(); this.tell('chat', c); return { chat: c.id, turn: t };
+  }
+  /* Draws or changes one screen. It doesn't join the chat's own conversation: a page is long, and everything it needs comes along each time. */
+  async draw({ chat: cid, text, refs, options, screen, version, fresh }) {
+    text = str(text, 20000).trim(); if (!text || !this.design) return { empty: true }; await this.design.open(); if (this.data.chats.some((c) => c.building || c.turns.some((t) => t.running))) return { busy: true };
+    const c = this.chat(cid), b = this.design.begin({ screen, version, fresh, text, chat: c.id }), t = { id: id(), mode: 'design', text, refs: list(refs), at: Date.now(), running: true, doing: null, design: { screen: b.s.id, name: b.s.name, from: b.from?.id || null, fresh: b.fresh } }; c.turns.push(t); c.active = Date.now(); if (!c.title) c.title = text.slice(0, 70); this.tell('chat', c);
+    const plan = c.plan ? `The plan this belongs to: ${c.plan.goal}\n${c.plan.steps.slice(0, 20).map((s, i) => `${i + 1}. ${s.title}`).join('\n')}\n\n` : ''; let last = 0; const on = (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('chat', c); } };
+    let r = await this.run(t.id, 'design', plan + b.prompt + refsText(refs) + text, { options }, on), got = pageIn(split(r.text).text); if (!got.html && !got.edits && !got.cut) { const all = pageIn(split(r.all).text); if (all.html || all.edits) got = { ...all, text: got.text }; }
+    let html = got.html || (got.edits && b.html ? apply(b.html, got.edits) : null), rep = tidy(split(r.text).report), title = split(r.text).report?.title;
+    if (!html && got.edits && !r.error) { on({ k: 'draw', t: '' }); const again = await this.run(t.id, 'design', `${b.prompt}${refsText(refs)}${text}\n\nEdits didn't fit the page. Answer with the whole page in one html block.`, { options }, on); got = pageIn(split(again.text).text); html = got.html || null; rep = tidy(split(again.text).report) || rep; r = { ...again, cost: (r.cost || 0) + (again.cost || 0) }; }
+    if (!html && !r.error && (got.cut || got.edits)) r.error = 'cut'; const v = this.design.done(b, r.error ? null : html, { name: title, ask: text }); if (r.error && !b.s.versions.length) this.design.drop({ screen: b.s.id }); // nothing came of it
+    Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: got.text, report: rep, error: r.error, detail: r.detail, denied: [], cost: r.cost }); t.design = { ...t.design, name: b.s.name, version: v?.id || null }; c.active = Date.now(); this.tell('chat', c); return { chat: c.id, turn: t, screen: b.s.id };
+  }
+  /* The chosen mockup goes to a step of the plan. Without a plan, or with step 'new', it gets a step of its own. */
+  use({ chat: cid, screen, version, step }) {
+    const s = this.design?.screen(screen); if (!s || !this.design.version(screen, version)) return { empty: true }; const c = this.data.chats.find((x) => x.id === cid) || this.data.chats.find((x) => x.id === s.chat) || this.chat(null); if (c.building || c.turns.some((t) => t.running)) return { busy: true };
+    const design = { screen, version, name: s.name }; if (!c.plan) { c.plan = { goal: `Build ${s.name}`, steps: [], until: null }; if (!c.title) c.title = c.plan.goal; } let to = c.plan.steps.find((x) => x.id === step && !x.done);
+    if (!to) { to = { id: id(), title: `Build ${s.name}`, files: [], done: false }; c.plan.steps.push(to); } to.design = design; delete c.paused; c.active = Date.now(); this.tell('chat', c); return { chat: c.id, step: to.id };
   }
   /* Builds from the next unfinished step up to and including the chosen one: one run per step, so each can be checked and undone.
      Stops early on an error, a question, a blocked command, or a step Claude doesn't report as finished. */
@@ -142,11 +181,11 @@ class Agent {
     }
     if (c.building === run) delete c.building; if (why) c.paused = why; this.tell('chat', c); return { chat: c.id, why };
   }
-  setPlan(cid, plan) { const c = this.data.chats.find((x) => x.id === cid); if (!c || !c.plan) return; c.plan.goal = str(plan.goal, 400) || c.plan.goal; c.plan.steps = list(plan.steps).slice(0, 200).map((s) => ({ id: str(s.id, 20) || id(), title: str(s.title, 200), files: list(s.files).map((f) => str(f, 300)), done: !!s.done, ...Object.fromEntries(MORE.filter((k) => s[k]).map((k) => [k, str(s[k], 3000)])) })); c.plan.until = c.plan.steps.some((s) => s.id === plan.until) ? plan.until : null; delete c.paused; this.tell('chat', c); }
+  setPlan(cid, plan) { const c = this.data.chats.find((x) => x.id === cid); if (!c || !c.plan) return; c.plan.goal = str(plan.goal, 400) || c.plan.goal; c.plan.steps = list(plan.steps).slice(0, 200).map((s) => ({ id: str(s.id, 20) || id(), title: str(s.title, 200), files: list(s.files).map((f) => str(f, 300)), done: !!s.done, ...Object.fromEntries(MORE.filter((k) => s[k]).map((k) => [k, str(s[k], 3000)])), ...(s.design ? { design: { screen: str(s.design.screen, 20), version: str(s.design.version, 10), name: str(s.design.name, 60) } } : {}) })); c.plan.until = c.plan.steps.some((s) => s.id === plan.until) ? plan.until : null; delete c.paused; this.tell('chat', c); }
   /* A plan from Prep becomes a chat here, whole or only some of its parts. Taking it again later keeps what is finished. */
   take(prep, { parts, chat: cid }) {
     const from = prep.plan.parts.filter((x) => !list(parts).length || parts.includes(x.id)); if (!from.some((x) => x.steps.length)) return { empty: true }; let c = cid && this.data.chats.find((x) => x.id === cid); if (c && (c.building || c.turns.some((t) => t.running))) return { busy: true }; if (!c) c = this.chat(null);
-    const was = c.plan?.steps || [], steps = from.flatMap((x) => x.steps.map((s) => ({ id: s.id, title: s.title, files: [...s.files], detail: s.detail, check: s.check, part: x.title, done: !!was.find((o) => o.id === s.id)?.done })));
+    const was = c.plan?.steps || [], steps = from.flatMap((x) => x.steps.map((s) => ({ id: s.id, title: s.title, files: [...s.files], detail: s.detail, check: s.check, part: x.title, done: !!was.find((o) => o.id === s.id)?.done, ...(was.find((o) => o.id === s.id)?.design ? { design: was.find((o) => o.id === s.id).design } : {}) })));
     c.plan = { goal: prep.plan.goal || prep.title, steps: [...was.filter((o) => o.done && !steps.some((s) => s.id === o.id)), ...steps], until: null }; c.title = c.plan.goal; delete c.paused; c.active = Date.now();
     c.from = { prep: prep.id, title: prep.title, v: prep.log[prep.log.length - 1]?.v || 0, parts: list(parts), notes: prep.notes.map((n) => `- ${n.kind === 'decision' ? 'Decided: ' : ''}${n.text}`).join('\n').slice(0, 12000) }; this.tell('chat', c); return { chat: c.id };
   }

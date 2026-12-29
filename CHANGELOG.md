@@ -2,6 +2,12 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.3.0, 29 December 2026
+- **Preview** shows your page as it runs, at phone, tablet or desktop size, and reloads it when a file is saved. It works with plain HTML files, with a command such as npm run dev, and with something you already run.
+- Click **Point**, then a part of the page, to ask for a change to exactly that part. Errors on the page are listed, and can go to the chat.
+- **Design** is a new mode in the chat, between Plan and Code. Claude draws a screen as a mockup in your project's own look. Ask for changes, compare versions, then choose Use this to build it.
+- Every panel can open in a new window: the arrow in its title, or Alt W. Closing that window brings the panel back.
+
 ## 1.2.0, 28 December 2026
 - PL0T tells you when a new version is out. The button at the top shows what changed and installs it.
 - Prep has projects of its own, apart from the code projects in Dev. The main page lists them on the right.

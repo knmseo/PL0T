@@ -8,12 +8,21 @@ PL0T has two sides, each with projects of its own. **Prep** is for thinking an i
 |---|---|---|
 | Map | Files, folders and the lines between them. Lights up what changed | |
 | Chat, set to Plan | Claude reads the project and writes steps, each with the files it will touch | Nothing |
+| Chat, set to Design | Claude draws a screen as a mockup before it is built | Nothing |
 | Chat, set to Code | Claude edits files, ticks off steps and flags files outside the plan | Files. Tests and builds run; any other command waits for you |
 | Inquiries | Questions as posts with branching replies. They run beside the chat | Nothing |
+| Preview | Your page as it runs. Point at a part to ask for a change | |
+| Design | The mockups, with every version | |
 | Git, Diff | Commit by plan step, push and pull, branches, history, conflicts, pull requests, issues | Nothing. Only you press these buttons |
 | Details, files, Code | What a file uses, its variables, functions and loops, and the code itself | |
 
 **Prep.** Ask anything, such as "How are game files usually structured?". Claude answers and looks things up on the web. It can't see or change any files on your computer. Have several chats open side by side: they share the plan, the notes, and the gist of what was said in the others. The plan stays on the left like a git history. Every change to it is a version that you can open and go back to. To build from it, open a project in Dev, set the chat to Plan and choose **Import from Prep**, for the whole plan or just some of its parts. If the plan changes in Prep later, Dev offers to take the changes and keeps the steps that are done.
+
+**Preview.** Shows your page inside PL0T and reloads it when a file is saved. For plain HTML files it works at once. When the project has a command that runs it, such as `npm run dev`, PL0T shows the command and waits for you to press Start, because that runs the project's own code. You can also type another command, or the address of something you already run. **Point** lets you click a part of the page; the part goes to the chat, where you say what should change. Errors on the page are listed under it.
+
+**Design.** Set the chat to Design and describe a screen. Claude reads the project for its colours, fonts and parts, and draws the screen as a real page. Each change is a version (A1, A2). Another version starts a new letter (B1). **Use this** gives the mockup to a step of your plan, and Code builds from it. Mockups are kept in PL0T's folder, so nothing is added to the project. They are shown sealed: they can use the project's styles, pictures and fonts, but not the internet, so fonts from Google Fonts look different in a mockup.
+
+**Windows.** Every panel has `[->]` in its title, which moves it to a window of its own, for a second screen. What you pick, open and type stays connected. Close that window and the panel goes back to where it was.
 
 **Plans in Dev.** Each chat can hold a plan, and you can keep as many as you like. The plan's name in the chat opens the list of all of them. In Code, the box above the prompt shows which plan you're building and what's next, and lets you choose the step to stop after. Build then runs one step at a time up to that step, so each can be checked and undone. It pauses early if something fails, needs your OK, or Claude has a question.
 
@@ -52,6 +61,9 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | See every use of a variable | Click it inside a file | |
 | Copy a reference to paste into a prompt | Right-click | `C` |
 | Attach a file to the prompt, or ask about it | Right-click | `Space`, `?` |
+| Show or leave Preview or Design | Its name at the top | `Alt` `V`, `Alt` `Shift` `D` |
+| Set the chat to Design | Design, by the prompt | `Alt` `D` |
+| Open a panel in a new window | `[->]` in its title | `Alt` `W` |
 | Move between chats in Prep | Click one | `Alt` + arrows |
 | Switch Chat between Plan and Code | Plan, Code, beside the prompt | `Alt` `P`, `Alt` `C` |
 | Go to Inquiries | Inquiries, at the top | `Alt` `I` |
@@ -121,9 +133,9 @@ Each open file gets its own pane, with its code one button away. Following a lin
 
 ## Your data
 
-Chats, Prep plans, inquiries, settings, layouts and the project list are kept in `.pl0t` in your home folder. Nothing is added to the project. Before each Code turn the app stores a snapshot in git's own storage, without touching your history or staged files, so the turn can be undone.
+Chats, Prep plans, inquiries, mockups, settings, layouts and the project list are kept in `.pl0t` in your home folder. Nothing is added to the project. Before each Code turn the app stores a snapshot in git's own storage, without touching your history or staged files, so the turn can be undone.
 
-Claude Code runs with the hooks and settings of the project you open, so only open projects you trust.
+Claude Code runs with the hooks and settings of the project you open, so only open projects you trust. Preview runs a project's command only when you press Start. The page it shows has an address of its own and can't reach PL0T. To make pointing and reloading work, PL0T adds a small script to the page as it passes through and leaves out the page's security headers. Your files stay as they are, and Open in your browser shows the page without any of that.
 
 ## What it can read
 
@@ -144,11 +156,12 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/git.js` is everything the Git panel can do
 - `core/github.js` is pull requests, issues, forks and downloads, through gh
 - `core/prep.js` keeps Prep: its chats, the plan with every version, and the notes
+- `core/preview.js` shows the project's page; `core/inside.js` is the script added to it; `core/design.js` keeps the mockups
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
-- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `layout.js` where things go on the map, `prep.js` the Prep page, `news.js` new versions and what changed, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
+- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `layout.js` where things go on the map, `prep.js` the Prep page, `news.js` new versions and what changed, `frame.js` Preview and Design, `windows.js` panels in windows of their own, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
 - `core/update.js` updates PL0T itself. The version number is the one in `package.json`. To release one, raise that number, add its notes to the top of `CHANGELOG.md` in the same shape as the others, and push. Everyone's PL0T then offers it
 - `desktop/open.js` is what the icon runs, `browser.js` its window, `shortcut.js` makes the icon
-- `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in, `test/prep.js` checks Prep, `test/window.js` checks the icon's program: `npm test`
+- `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in, `test/prep.js` checks Prep, `test/preview.js` checks Preview and Design, `test/window.js` checks the icon's program: `npm test`
 
 `vendor/typescript.js` is Microsoft's TypeScript, used as the parser, under the Apache 2.0 license.
 
@@ -156,4 +169,4 @@ Themes use the colours of Catppuccin (AnuPpuccin), Typewriter, Things, Tokyo Nig
 
 ## Not tested yet
 
-Prep with the real Claude Code (the tests use a stand-in), and changing things on the real GitHub from inside the app (the tests use a stand-in).
+Preview with large frameworks such as Next.js, Design with the real Claude Code, Prep with the real Claude Code (the tests use a stand-in), and changing things on the real GitHub from inside the app (the tests use a stand-in).

@@ -36,4 +36,4 @@ function openOut(url) {
   let u; try { u = new URL(url); } catch { return false; } if (!/^https?:$/.test(u.protocol)) return false;
   const [cmd, ...a] = process.platform === 'darwin' ? ['open', u.href] : WIN ? ['rundll32', 'url.dll,FileProtocolHandler', u.href] : ['xdg-open', u.href]; spawn(cmd, a, { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); return true;
 }
-module.exports = { find, start, run, kill, openOut };
+module.exports = { find, places, start, run, kill, openOut };

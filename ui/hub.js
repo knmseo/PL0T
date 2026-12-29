@@ -68,7 +68,7 @@ const hubTitle = () => (G.view.hub === 'newpr' ? w('u_newPr') : G.view.hub === '
 
 // ---------- what each button does ----------
 /* Puts something from GitHub in the prompt. You read it and press send yourself: other people wrote it. */
-function toChat(mode, textNow, refs = [], issue = null) { T.draft.chat = textNow; T.refs.chat = refs; T.issue = issue; if (mode === 'plan') pickChat(null); setMode(mode); const f = bodyOf('chat').querySelector('.t4 [data-keep="chat"]'); f.value = textNow; tall(f); }
+function toChat(mode, textNow, refs = [], issue = null) { if (elsewhere('chat', { do: 'hubchat', a: [mode, textNow, refs, issue] })) return; T.draft.chat = textNow; T.refs.chat = refs; T.issue = issue; if (mode === 'plan') pickChat(null); setMode(mode); const f = bodyOf('chat').querySelector('.t4 [data-keep="chat"]'); f.value = textNow; tall(f); }
 Object.assign(GIT, {
   hubAgain: () => loadHub(true), newPr: () => { delete T.draft.prtitle; delete T.draft.prbody; lookHub({ hub: 'newpr' }); }, newIssue: () => lookHub({ hub: 'newissue' }),
   publish: async () => { const v = await askFor(w('u_publish'), [{ label: w('u_repoName'), value: P.name.replace(/\s+/g, '-') }, { check: true, label: w('u_public') }], w('u_publishNow')); if (!v) return; const r = await hubDo('publish', { name: v[0], open: v[1] === 'on' }, w('u_published')); if (r.ok) loadHub(true); },
