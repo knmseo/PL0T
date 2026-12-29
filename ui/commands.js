@@ -36,7 +36,7 @@ const COMMANDS = [
   { id: 'pane_ask', group: 'panes', keys: ['Alt+Digit4', 'Alt+KeyI'], run: () => showPane('ask') },
   { id: 'pane_preview', group: 'panes', keys: ['Alt+KeyV'], run: () => showPane('preview') },
   { id: 'pane_design', group: 'panes', keys: ['Alt+Shift+KeyD'], run: () => showPane('design') },
-  { id: 'popout', group: 'panes', keys: ['Alt+KeyW'], run: () => (SOLO ? closePane(PANE) : popOut(S.focus)) },
+  { id: 'popout', group: 'panes', keys: ['Alt+KeyW'], run: () => (SOLO ? close() : popOut(S.focus)) },
   { id: 'pane_git', group: 'panes', keys: ['Alt+KeyG'], run: () => showGit() },
   { id: 'pane_code', group: 'panes', keys: ['Alt+Digit5'], run: () => { if (!S.docs.length) return; const c = 'c' + S.act.slice(1); showPane(Tiles.has(S.tree, c) ? c : 'code'); } },
   ...[1, 2, 3, 4].map((n) => ({ id: 'file_' + n, group: 'panes', keys: ['Alt+Digit' + (n + 5)], run: () => goFile(n) })),

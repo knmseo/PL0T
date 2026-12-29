@@ -3,7 +3,11 @@
    Inquiries: a forum of questions with branching replies. They run side by side. */
 const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, picks: {}, stick: true, list: null, steps: store.get('steps', false), openPlans: new Set(), findPlan: '', offline: !!window.MAP_DATA, sample: false };
 const api = async (what, body = {}) => { const r = await fetch('api/do/' + what + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw Error(await r.text()); return r.json(); };
-const agentOptions = () => store.get('agent', {});
+const agentOptions = () => ({ ...store.get('agent', {}), engine: ENGINE });
+/* Who answers next. Only shown when there is a choice. Both see the same chat, plan and files: the one that joins is told what was said. */
+const engineBtn = () => (HAS.codex || ENGINE === 'codex' ? `<button type="button" class="pick1 eng" data-engine title="${w('en_why')}">${AI[ENGINE]} v</button>` : '');
+function setEngine(e) { if (e === ENGINE) return; store.set('agent', { ...store.get('agent', {}), engine: e }); findEngine(); drawAll(); if (!$('settings').hidden) drawSettings(); say(`${w('en_now')} ${AI[ENGINE]}`); }
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-engine]'); if (!t) return; e.stopPropagation(); e.preventDefault(); const b = t.getBoundingClientRect(); openMenu(b.left, b.bottom + 4, Object.keys(AI).map((k) => ['', HAS[k] ? () => setEngine(k) : null, '', `${k === ENGINE ? '&gt;' : '&nbsp;'} ${k === 'claude' ? 'Claude Code' : 'Codex'}${HAS[k] ? '' : ` <small>${w('notInstalled')}</small>`}`])); }, true);
 const chatNow = () => T.chats.find((c) => c.id === T.chat) || null;
 const running = () => { const c = T.chats.find((x) => x.turns.some((t) => t.running)); return c ? { chat: c, turn: c.turns.find((t) => t.running) } : null; };
 const mayRun = () => { if (T.offline) say(w('offline'), 5000); return !T.offline; };
@@ -27,7 +31,7 @@ function md(text) {
   }).join('');
 }
 const doing = (d, t, id) => `<div class="doing"><span class="spin" aria-hidden="true"></span> ${esc(d ? w('do_' + d.k) : w('do_start'))} <span class="dim">${esc(d?.t || '')}</span> <span class="dim clock" data-since="${t}"></span><button data-stop="${id}">${w('stop')}</button></div>`;
-const trouble = (x, retry) => `<div class="say warn">${esc(w('err_' + x.error))}${x.detail ? `<pre>${esc(x.detail)}</pre>` : ''}<div class="acts">${x.error === 'signin' || x.error === 'missing' ? `<button data-accounts>${w('openAccounts')}</button>` : ''}${retry}</div></div>`;
+const trouble = (x, retry) => `<div class="say warn">${esc(w('err_' + x.error, x.engine || 'claude'))}${x.detail ? `<pre>${esc(x.detail)}</pre>` : ''}<div class="acts">${x.error === 'signin' || x.error === 'missing' ? `<button data-accounts>${w('openAccounts')}</button>` : ''}${retry}</div></div>`;
 /* Redraw part of a pane without losing what is being typed there */
 function put(el, html) {
   if (el.last === html) return; const a = document.activeElement, k = el.contains(a) && a.dataset.keep, at = k && [a.selectionStart, a.selectionEnd]; el.last = html; el.innerHTML = html;
@@ -104,7 +108,7 @@ const turnOf2 = (id) => T.chats.flatMap((c) => c.turns).find((t) => t.id === id)
 async function sendAnswers(t) { const x = answersText(t); if (!x) return; if (t.mode ? await sendChat(x, { refs: [], mode: t.mode, ...(t.design ? { design: { screen: t.design.screen, version: t.design.version || t.design.from } } : {}) }) : await prepSay(chatOfTurn(t.id), x)) { dropAnswers(t); t.mode ? drawTalk() : drawPrep(); } }
 /* What you said, then what came back: a block each, with the answer in short sections that each have a heading */
 const youSaid = (t, tag = '') => `<div class="who1"><b>${w('you')}</b>${tag}<span class="dim">${ago(t.at)}</span></div><div class="said">${esc(t.text).replace(/\n/g, '<br>')}${t.refs?.length ? `<div class="chips">${t.refs.map((x) => refChip(x)).join('')}</div>` : ''}</div>`;
-const claudeSaid = (t) => `<div class="who1 cl"><b>Claude</b>${t.took ? `<span class="dim">${Math.max(1, Math.round(t.took / 1000))}s</span>` : ''}</div>`;
+const claudeSaid = (t) => `<div class="who1 cl"><b>${AI[t.engine] || 'Claude'}</b>${t.took ? `<span class="dim">${Math.max(1, Math.round(t.took / 1000))}s</span>` : ''}</div>`;
 function turnHtml(c, t, last) {
   const r = t.report, sec = (k, v, cls = '') => `<section class="sec ${cls}"><h3>${w(k)}</h3>${v}</section>`, many = (l) => l.length === 1 ? `<p>${inlineText(l[0])}</p>` : `<ul>${l.map((x) => `<li>${inlineText(x)}</li>`).join('')}</ul>`;
   const lv = level(), more = lv === 2 || T.more.has(t.id); let folded = 0; // Relaxed folds away what it chose and what's next. Minimal folds the findings too
@@ -121,19 +125,19 @@ function turnHtml(c, t, last) {
     if (r.next && more) h += sec('next', `<p>${inlineText(r.next)}</p>`); else if (r.next) folded++;
   }
   if (t.error) h += trouble(t, `<button data-again="${t.id}">${w('again')}</button>`);
-  if (t.denied?.length) h += `<div class="say warn">${w('blocked')}${t.denied.map((d) => `<pre>${esc(d.command)}</pre>`).join('')}${last ? `<div class="acts"><button data-allow="${t.id}">${w('allowOnce')}</button></div>` : ''}</div>`;
+  if (t.denied?.length) h += `<div class="say warn">${w(t.denied[0].net ? 'blockedNet' : 'blocked', t.engine || 'claude')}${t.denied.map((d) => `<pre>${esc(d.command)}</pre>`).join('')}${last ? `<div class="acts"><button data-allow="${t.id}">${w(t.denied[0].net ? 'allowNet' : 'allowOnce')}</button></div>` : ''}</div>`;
   if (t.undone) h += `<div class="dim">${w('undone')}: ${t.undone.done.map(base).map(esc).join(', ') || '0'}${t.undone.kept.length ? `<div class="warn">${w('undoKept')}: ${t.undone.kept.map(base).map(esc).join(', ')}</div>` : ''}</div>`;
   const open = T.full.has(t.id), n = (t.full || '').split('\n').length, foot = `${lv < 2 && (folded || T.more.has(t.id)) ? `<button data-more="${t.id}">${T.more.has(t.id) ? '[-]' : '[+]'} ${w('y_details')}</button>` : ''}${r && t.full && (more || lv === 2) ? `<button data-full2="${t.id}">${open ? '[-]' : '[+]'} ${w('fullAnswer')}, ${num(n, 'lines')}</button>` : ''}${t.undo && !t.undone?.done.length ? `<button data-undo="${t.id}">&lt;- ${w('undoTurn')}</button>` : ''}${G.s?.groups?.some((g) => g.id === t.id) ? `<button data-gcommit="${t.id}">${w('g_commitThis')}</button>` : ''}`;
   if (foot) h += `<div class="foot2">${foot}</div>`; if (r && open) h += `<div class="md">${md(t.full)}</div>`;
   if (r?.asks.length) h += asksBox(t, last);
   return h + '</div></article>';
 }
-const asksBox = (t, last) => `<section class="askbox${last ? '' : ' past'}"><h3>${w('asks')}</h3>${asksHtml(t, last)}</section>`;
+const asksBox = (t, last) => `<section class="askbox${last ? '' : ' past'}"><h3>${w('asks', t.engine || 'claude')}</h3>${asksHtml(t, last)}</section>`;
 const inlineText = (s) => md(String(s)).replace(/^<p>|<\/p>$/g, '');
 const refsBox = (at) => T.refs[at].length ? `<div class="chips">${T.refs[at].map(refChip).join('')}</div>` : '';
-const composer = (key, hint, button, extra, refs) => `<form class="write" data-form="${key}">${refs}<div class="line"><textarea rows="${key === 'chat' || key.startsWith('prep:') ? 2 : 1}" data-keep="${key}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea></div><div class="r">${extra || `<span class="dim">${w('writeHint')}</span>`}<button class="main">${button}</button></div></form>`;
+const composer = (key, hint, button, extra, refs) => `<form class="write" data-form="${key}">${refs}<div class="line"><textarea rows="${key === 'chat' || key.startsWith('prep:') ? 2 : 1}" data-keep="${key}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea></div><div class="r">${extra || `<span class="modes">${engineBtn()}<span class="dim">${w('writeHint')}</span></span>`}<button class="main">${button}</button></div></form>`;
 /* What the next message does, in words */
-const modeSwitch = () => `<div class="modes"><div class="seg" role="group" aria-label="${w('modeWhat')}">${['plan', 'design', 'code'].map((m) => `<button type="button" data-mode="${m}" aria-pressed="${S.mode === m}" title="${keyText('mode_' + m)}">${w('mode_' + m)}</button>`).join('')}</div><span class="dim">${w('mode_' + S.mode + '_why')}</span></div>`;
+const modeSwitch = () => `<div class="modes"><div class="seg" role="group" aria-label="${w('modeWhat')}">${['plan', 'design', 'code'].map((m) => `<button type="button" data-mode="${m}" aria-pressed="${S.mode === m}" title="${keyText('mode_' + m)}">${w('mode_' + m)}</button>`).join('')}</div>${engineBtn()}<span class="dim">${w('mode_' + S.mode + '_why')}</span></div>`;
 /* The chat stays at its newest line, also when the panel or the text box changes size. Scrolling up lets go; scrolling back down holds on again. */
 function keepDown(sc) {
   let was = { h: 0, c: 0, t: 0 }; const see = () => { was = { h: sc.scrollHeight, c: sc.clientHeight, t: sc.scrollTop }; };
@@ -181,7 +185,7 @@ function postList() {
 }
 function commentHtml(p, c, depth) {
   const kids = p.comments.filter((x) => x.parent === c.id), shut = T.folded.has(c.id), below = (x) => p.comments.filter((y) => y.parent === x.id).reduce((n, y) => n + 1 + below(y), 0);
-  let h = `<div class="cm ${c.by}"><button class="rail" data-fold2="${c.id}" aria-label="${w(shut ? 'unfold' : 'fold')}"></button><div><div class="who"><button data-fold2="${c.id}">${shut ? '[+]' : '[-]'}</button> <b>${c.by === 'claude' ? 'Claude' : w('you')}</b> <span class="dim">${c.running ? '' : ago(c.at)}${shut && kids.length ? ', ' + num(below(c), 'replies') : ''}</span></div>`;
+  let h = `<div class="cm ${c.by}"><button class="rail" data-fold2="${c.id}" aria-label="${w(shut ? 'unfold' : 'fold')}"></button><div><div class="who"><button data-fold2="${c.id}">${shut ? '[+]' : '[-]'}</button> <b>${c.by === 'claude' ? AI[c.engine] || 'Claude' : w('you')}</b> <span class="dim">${c.running ? '' : ago(c.at)}${shut && kids.length ? ', ' + num(below(c), 'replies') : ''}</span></div>`;
   if (shut) return h + '</div></div>';
   if (c.running) h += doing(c.doing, c.at, c.id);
   else if (c.error) h += trouble(c, `<button data-retry="${c.id}">${w('again')}</button>`);
@@ -214,7 +218,7 @@ function drawTalk() {
 /* The first block of the bottom line: what Claude is doing. Click it to go there. */
 function drawState() {
   const el = $('state'); if (!el) return; const r = running(), b = T.chats.find((c) => c.building), asks = T.posts.filter((p) => stateOf(p) === 'answering').length, held = T.chats.find((c) => c.paused), st = r?.turn.step;
-  const text = T.offline ? w('st_preview') : st ? `${w('building')} ${st.n} / ${st.of}` : r ? w(r.turn.mode === 'plan' ? 'st_planning' : r.turn.mode === 'design' ? 'st_drawing' : 'st_coding') : b ? w('do_work') : asks ? `${w('st_answers')} ${asks}` : held ? w('st_held') : w('st_idle');
+  const text = T.offline ? w('st_preview') : st ? `${w('building')} ${st.n} / ${st.of}` : r ? w(r.turn.mode === 'plan' ? 'st_planning' : r.turn.mode === 'design' ? 'st_drawing' : 'st_coding', r.turn.engine || 'claude') : b ? w('do_work') : asks ? `${w('st_answers')} ${asks}` : held ? w('st_held') : w('st_idle');
   const busy = !!(r || b || asks); el.className = busy ? 'busy' : held && !T.offline ? 'held' : ''; el.textContent = text; el.title = ''; el.onclick = () => { if (r || b || held) { pickChat((r?.chat || b || held).id); showPane('chat'); } else showPane(asks ? 'ask' : 'chat'); drawTalk(); };
   document.title = (busy ? '* ' : '') + P.name + ' - PL0T';
 }

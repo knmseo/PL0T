@@ -10,7 +10,11 @@ const store = window.PREFS ? { get: (k, d) => structuredClone(window.PREFS[k] ??
   : { get(k, d) { try { return JSON.parse(localStorage.getItem('map:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('map:' + k, JSON.stringify(v)); } catch { /* not kept */ } } };
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || ''), CTRL = isMac ? '⌘' : 'Ctrl ';
 let lang = store.get('lang', 'en');
-const w = (k) => WORDS[lang][k] ?? WORDS.en[k] ?? k;
+/* Who does the work: Claude Code or Codex. Without a choice of your own it's Claude, unless only Codex is installed. HAS: which of them are. */
+let HAS = { claude: true, codex: false }, ENGINE = 'claude'; const AI = { claude: 'Claude', codex: 'Codex' };
+const findEngine = () => { const e = store.get('agent', {}).engine; ENGINE = AI[e] ? e : HAS.codex && !HAS.claude ? 'codex' : 'claude'; };
+/* Menu text says Claude; with Codex at work it says Codex. e: who did it, for something that was done before */
+const w = (k, e) => { const s = WORDS[lang][k] ?? WORDS.en[k] ?? k; return (AI[e] ? e : ENGINE) === 'codex' ? s.replace(/Claude Code|Claude/g, 'Codex') : s; };
 const base = (p) => p.replace(/\/$/, '').split('/').pop();
 const dirOf = (p) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 const num = (n, unit) => lang === 'ko' ? (unit === 'files' || unit === 'lines' ? n + w(unit) : w(unit) + ' ' + n) : n + ' ' + (n === 1 ? w(unit).replace(/ies$/, 'y').replace(/s$/, '') : w(unit));

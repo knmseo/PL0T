@@ -266,3 +266,5 @@ pre{border:1px dashed var(--line2);border-radius:var(--round);padding:8px 10px;m
 :is(body.dragging,body:has(.split.on)) iframe{pointer-events:none}.chip.el small{max-width:16ch;display:inline-block;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;white-space:nowrap}.dsmade{margin:8px 0}
 /* a window with one panel: nothing but the panel */
 .solo :is(#bar,#foot){display:none}.solo .tbar{cursor:default}.solo .tbar button{opacity:1!important}
+.eng{color:var(--acc);padding:0 6px}
+#prep.noplan{grid-template:minmax(0,1fr)/minmax(0,1fr)}#prep.noplan :is(#prepPlan,#prepBar),#prep.nochats :is(#prepChats,#prepBar),.solo #prepChats>.r1{display:none}#prep.nochats{grid-template:minmax(0,1fr)/minmax(0,1fr)}.solo .pcol:only-child .p1{display:block}.allout{padding:16px;max-width:52ch}

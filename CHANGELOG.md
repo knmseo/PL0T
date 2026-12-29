@@ -2,6 +2,13 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.4.0, 29 December 2026
+- **Codex** can do everything Claude Code does here: plan, design, code, inquiries and Prep. Choose by the prompt, or in Settings, Coding agent. Sign in under Settings, Accounts.
+- Switch between Claude and Codex at any time, also in the middle of a chat. The one that joins is told what was said.
+- Codex works in a sandbox without internet. When it needs to install something, the chat shows the command, and you can allow internet for one message.
+- In Prep, every chat and the plan can open in a new window too.
+- What you typed in a separate window is kept when the main window reloads.
+
 ## 1.3.0, 29 December 2026
 - **Preview** shows your page as it runs, at phone, tablet or desktop size, and reloads it when a file is saved. It works with plain HTML files, with a command such as npm run dev, and with something you already run.
 - Click **Point**, then a part of the page, to ask for a change to exactly that part. Errors on the page are listed, and can go to the chat.

@@ -1,5 +1,5 @@
 'use strict';
-/* Finds and runs the command-line programs this app sits on top of: claude, git and gh. */
+/* Finds and runs the command-line programs this app sits on top of: claude, codex, git and gh. */
 const fs = require('fs'), path = require('path'), os = require('os');
 const { spawn, execFile } = require('child_process');
 const WIN = process.platform === 'win32';
@@ -7,8 +7,8 @@ const WIN = process.platform === 'win32';
 /* New installs are often missing from PATH until a restart, so the usual places are checked too */
 function places() {
   const h = os.homedir(), list = (process.env.PATH || '').split(path.delimiter);
-  list.push(path.join(h, '.local', 'bin'), path.join(h, '.claude', 'local'));
-  if (WIN) list.push(path.join(process.env.APPDATA || '', 'npm'), 'C:\\Program Files\\Git\\cmd', 'C:\\Program Files\\GitHub CLI', path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Git', 'cmd'));
+  list.push(path.join(h, '.local', 'bin'), path.join(h, '.claude', 'local'), path.dirname(process.execPath)); // the last one is where npm puts programs when Node came from a version manager
+  if (WIN) list.push(path.join(process.env.APPDATA || '', 'npm'), 'C:\\Program Files\\Git\\cmd', 'C:\\Program Files\\GitHub CLI', path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Git', 'cmd'), path.join(process.env.LOCALAPPDATA || '', 'Programs', 'OpenAI', 'Codex', 'bin'));
   else list.push('/opt/homebrew/bin', '/usr/local/bin');
   return [...new Set(list.filter(Boolean))];
 }

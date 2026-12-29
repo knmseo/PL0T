@@ -5,7 +5,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { readProject, SKIP } = require('./project.js');
 const { Git } = require('./git.js'), { Hub, repos, download, stopDownload, downloading } = require('./github.js'), { watch } = require('./watch.js'), desk = require('./desk.js');
-const { Agent, accounts, signIn, stopSignIn } = require('./agent.js');
+const { Agent, accounts, installed, signIn, stopSignIn } = require('./agent.js');
 const { openPrep } = require('./prep.js'), { Preview } = require('./preview.js'), { Design } = require('./design.js');
 const { openOut } = require('./programs.js'), news = require('./update.js');
 const VERSION = require('../package.json').version, UI = path.join(__dirname, '..', 'ui'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -40,7 +40,7 @@ function start(root, { port = 0, key = crypto.randomBytes(16).toString('hex'), w
     if (url.pathname.startsWith('/api/')) {
       if (url.searchParams.get('key') !== key) return reply(403, 'text/plain', 'Wrong key');
       const json = (x) => reply(200, 'application/json', JSON.stringify(x));
-      if (url.pathname === '/api/home') return json({ open: now?.dir || null, list: desk.listed() });
+      if (url.pathname === '/api/home') return json({ open: now?.dir || null, list: desk.listed(), has: installed() });
       if (url.pathname === '/api/browse') return json(desk.browse(url.searchParams.get('path')));
       if (!now && /^\/api\/(project|talk|git|hub|preview|design)/.test(url.pathname)) return reply(409, 'text/plain', 'No project is open');
       if (url.pathname === '/api/project') { try { return reply(200, 'application/json', JSON.stringify(readProject(now.dir))); } catch (e) { return reply(500, 'text/plain', String(e.message)); } }

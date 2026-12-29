@@ -1,12 +1,12 @@
 {
   "name": "pl0t",
-  "version": "1.3.0",
-  "description": "See a code project as a live map while Claude Code plans and codes in the background",
+  "version": "1.4.0",
+  "description": "See a code project as a live map while Claude Code or Codex plans and codes in the background",
   "bin": { "pl0t": "core/server.js" },
   "scripts": {
     "map": "node core/server.js",
     "desktop": "node desktop/open.js",
-    "test": "node test/run.js && node test/agent.js && node test/git.js && node test/github.js && node test/prep.js && node test/preview.js && node test/window.js"
+    "test": "node test/run.js && node test/agent.js && node test/git.js && node test/github.js && node test/prep.js && node test/preview.js && node test/codex.js && node test/window.js"
   },
   "engines": { "node": ">=20" },
   "private": true

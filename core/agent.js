@@ -1,10 +1,10 @@
 'use strict';
-/* Runs Claude Code in the background, one mode at a time:
+/* Runs Claude Code, or Codex (codex.js), in the background, one mode at a time:
    plan  reads and proposes steps     design  draws a screen as a mockup, read-only (design.js)     code  edits files
    ask  answers inquiries, read-only     prep  thinks a project through (prep.js)
    Everything is kept on this computer, in the .pl0t folder of your home folder. */
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
-const programs = require('./programs.js'), snaps = require('./snapshots.js'), { dataDir } = require('./desk.js'), { pageIn, apply } = require('./design.js');
+const programs = require('./programs.js'), snaps = require('./snapshots.js'), { dataDir } = require('./desk.js'), { pageIn, apply } = require('./design.js'), codex = require('./codex.js');
 const id = () => crypto.randomBytes(5).toString('hex');
 
 const SHARED = `You are working inside an app that shows the user a map of this project's files. They see your reply split into short labelled parts, so keep each part to one plain sentence. Refer to files by their path from the project root.`;
@@ -77,6 +77,12 @@ function carry(old, now) { const key = (s) => s.title.toLowerCase().replace(/[^\
 const partText = (e) => `- This part of the page${e.at ? ` ${str(e.at, 300)}` : ''}: ${str(e.name, 80)}${e.text ? ` "${str(e.text, 140)}"` : ''}\n  Selector: ${str(e.sel, 400)}\n${e.in ? `  Drawn by: ${str(e.in, 200)}\n` : ''}  Looks: ${str(e.look, 200)}\n  HTML: ${str(e.html, 1200)}`;
 const refsText = (refs) => list(refs).length ? 'The user is pointing at:\n' + refs.map((r) => (r.el ? partText(r.el) : `- @${r.path}${r.fn ? ` (${r.fn}, line ${r.line})` : ''}`)).join('\n') + '\n\n' : '';
 
+/* Claude and Codex each remember only their own part of a conversation. When you switch, the other one is told what it missed. */
+const engineOf = (o) => (o?.engine === 'codex' ? 'codex' : 'claude'), by = (t) => t.engine || 'claude', SLOT = { claude: 'session', codex: 'codex' };
+function missed(c, me, now) {
+  const all = c.turns.filter((t) => t !== now && t.mode !== 'design'), knows = c[SLOT[me]], from = knows ? all.findLastIndex((t) => by(t) === me && !['signin', 'missing', 'lost'].includes(t.error)) + 1 : 0, l = all.slice(from).filter((t) => t.full || t.report).slice(-8);
+  return l.length ? `Said earlier in this chat, before you joined${knows ? ' again' : ''}:\n${l.map((t) => `- The user: ${str(t.text, 300).replace(/\s+/g, ' ')}\n  The answer: ${str([...(t.report?.did || []), t.full].filter(Boolean).join(' '), 700).replace(/\s+/g, ' ')}${t.files?.length ? `\n  Files changed: ${t.files.slice(0, 20).map((f) => f.path).join(', ')}` : ''}`).join('\n')}\n\n` : '';
+}
 class Agent {
   constructor(root, send) {
     this.root = root; this.send = send; this.live = new Map(); this.design = null; // set by the server for code projects
@@ -91,8 +97,10 @@ class Agent {
   flush() { clearTimeout(this.timer); fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); const tmp = this.file + '.new'; fs.writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 }); fs.renameSync(tmp, this.file); }
   tell(type, thing) { this.send({ type, [type]: thing }); this.save(); }
 
-  /* One Claude Code run. on(): small updates while it works. Resolves with what came out. */
+  plain(text) { return split(text).text; }
+  /* One run. on(): small updates while it works. Resolves with what came out. */
   run(key, mode, prompt, { session, fork, allow = [], options = {} }, on) {
+    if (engineOf(options) === 'codex') { fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); return codex.run(this, key, mode, prompt, { session, fork, allow, options }, on, SYSTEM[mode] + '\n'); }
     const extra = Object.assign({}, options), args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none'];
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); const sys = path.join(this.dir, `system-${mode}.txt`); fs.writeFileSync(sys, SYSTEM[mode]);
     args.push('--append-system-prompt-file', sys);
@@ -131,17 +139,18 @@ class Agent {
   async say({ chat: cid, mode, text, refs, allow, options, issue }, step = null) {
     if (this.data.chats.some((c) => c.turns.some((t) => t.running) || (c.building && !step)) || (mode === 'code' && this.hold?.())) return { busy: true };
     mode = mode === 'plan' ? 'plan' : 'code'; const c = this.chat(cid); text = str(text, 20000).trim(); if (!text) return { empty: true };
-    const t = { id: id(), mode, text, refs: list(refs), at: Date.now(), running: true, doing: null, ...(step ? { step } : {}) }; c.turns.push(t); c.active = Date.now(); if (!step) delete c.paused; if (!c.title) c.title = text.slice(0, 70); if (Number.isInteger(issue?.n)) c.issue = { n: issue.n, title: str(issue.title, 200) }; this.tell('chat', c);
+    const t = { id: id(), mode, text, refs: list(refs), at: Date.now(), running: true, doing: null, engine: engineOf(options), ...(step ? { step } : {}) }, me = t.engine, slot = SLOT[me]; c.turns.push(t); c.active = Date.now(); if (!step) delete c.paused; if (!c.title) c.title = text.slice(0, 70); if (Number.isInteger(issue?.n)) c.issue = { n: issue.n, title: str(issue.title, 200) }; this.tell('chat', c);
     let prompt = refsText(refs) + text;
     if (c.plan) prompt = `The current plan (the user may have edited it):\nGoal: ${c.plan.goal}\n${c.plan.steps.map((s, i) => `${i + 1}. [${s.done ? 'done' : 'to do'}] ${s.title}${s.files.length ? ' — ' + s.files.join(', ') : ''}`).join('\n')}\n\n${prompt}`;
     /* A step from Prep brings its details, and the first message brings what was decided there */
     const now = step && c.plan?.steps[step.n - 1]; if (now?.detail || now?.check) prompt += `\n${now.detail ? `\nDetails: ${now.detail}` : ''}${now.check ? `\nDone when: ${now.check}` : ''}`;
     if (now?.design && this.design) prompt += this.design.brief(now.design);
-    if (!c.session && c.from?.notes) prompt = `This plan was prepared earlier. What was decided and learned then:\n${c.from.notes}\n\n${prompt}`;
+    const body = prompt, full = () => (!c[slot] && c.from?.notes ? `This plan was prepared earlier. What was decided and learned then:\n${c.from.notes}\n\n` : '') + missed(c, me, t) + body;
     const before = mode === 'code' ? await snaps.snap(this.root) : null; let last = 0;
-    const r = await this.run(t.id, mode, prompt, { session: c.session, allow: list(allow).filter((a) => /^(Bash|PowerShell)\([^\n]{1,500}\)$/.test(a)), options }, (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('chat', c); } });
+    const go = () => this.run(t.id, mode, full(), { session: c[slot], allow: list(allow).filter((a) => /^(Bash|PowerShell)\([^\n]{1,500}\)$/.test(a)), options }, (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('chat', c); } });
+    let r = await go(); if (r.error === 'lost' && c[slot]) { c[slot] = null; r = await go(); } // it no longer has this conversation, so it's told again
     const s = split(r.text), rep = tidy(s.report); Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: s.text, report: rep, error: r.error, detail: r.detail, denied: r.denied, cost: r.cost });
-    if (r.session && r.error !== 'signin' && r.error !== 'missing') c.session = r.session;
+    if (r.session && r.error !== 'signin' && r.error !== 'missing') c[slot] = r.session;
     if (mode === 'code') { const after = before && await snaps.snap(this.root); t.files = before ? await snaps.changes(this.root, before, after) : [...new Set(r.touched)].map((p) => ({ path: p, how: 'changed' })); if (before && t.files.length) t.undo = { before, after }; }
     if (mode === 'plan' && rep?.steps.length) c.plan = { goal: rep.goal || c.plan?.goal || text.slice(0, 200), steps: carry(c.plan?.steps || [], rep.steps), until: null };
     if (mode === 'code' && c.plan) {
@@ -153,7 +162,7 @@ class Agent {
   /* Draws or changes one screen. It doesn't join the chat's own conversation: a page is long, and everything it needs comes along each time. */
   async draw({ chat: cid, text, refs, options, screen, version, fresh }) {
     text = str(text, 20000).trim(); if (!text || !this.design) return { empty: true }; await this.design.open(); if (this.data.chats.some((c) => c.building || c.turns.some((t) => t.running))) return { busy: true };
-    const c = this.chat(cid), b = this.design.begin({ screen, version, fresh, text, chat: c.id }), t = { id: id(), mode: 'design', text, refs: list(refs), at: Date.now(), running: true, doing: null, design: { screen: b.s.id, name: b.s.name, from: b.from?.id || null, fresh: b.fresh } }; c.turns.push(t); c.active = Date.now(); if (!c.title) c.title = text.slice(0, 70); this.tell('chat', c);
+    const c = this.chat(cid), b = this.design.begin({ screen, version, fresh, text, chat: c.id }), t = { id: id(), mode: 'design', text, refs: list(refs), at: Date.now(), running: true, doing: null, engine: engineOf(options), design: { screen: b.s.id, name: b.s.name, from: b.from?.id || null, fresh: b.fresh } }; c.turns.push(t); c.active = Date.now(); if (!c.title) c.title = text.slice(0, 70); this.tell('chat', c);
     const plan = c.plan ? `The plan this belongs to: ${c.plan.goal}\n${c.plan.steps.slice(0, 20).map((s, i) => `${i + 1}. ${s.title}`).join('\n')}\n\n` : ''; let last = 0; const on = (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('chat', c); } };
     let r = await this.run(t.id, 'design', plan + b.prompt + refsText(refs) + text, { options }, on), got = pageIn(split(r.text).text); if (!got.html && !got.edits && !got.cut) { const all = pageIn(split(r.all).text); if (all.html || all.edits) got = { ...all, text: got.text }; }
     let html = got.html || (got.edits && b.html ? apply(b.html, got.edits) : null), rep = tidy(split(r.text).report), title = split(r.text).report?.title;
@@ -205,10 +214,12 @@ class Agent {
   }
   /* Each branch is its own conversation: it continues from the nearest answer above it, and never sees sibling branches */
   async answer(p, parent, prompt, options) {
-    let up = parent && p.comments.find((x) => x.id === parent), from = null; const path0 = []; while (up) { if (up.by === 'claude' && up.session && !up.error) { from = up.session; break; } path0.unshift(up); up = up.parent && p.comments.find((x) => x.id === up.parent); }
-    if (!from && parent) prompt = `${refsText(p.refs)}The post: ${p.title}\n${p.text}\n\n${path0.map((x) => x.text).join('\n\n')}`;
-    const c = { id: id(), parent, by: 'claude', text: '', at: Date.now(), running: true, doing: null, up: false }; p.comments.push(c); this.tell('post', p); let last = 0;
-    const r = await this.run(c.id, 'ask', prompt, { session: from, fork: !!from, options }, (d) => { c.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('post', p); } });
+    const me = engineOf(options), asked = prompt; let up = parent && p.comments.find((x) => x.id === parent), from = null; const path0 = []; while (up) { if (up.by === 'claude' && up.session && !up.error && by(up) === me) { from = up.session; break; } path0.unshift(up); up = up.parent && p.comments.find((x) => x.id === up.parent); }
+    const line = (x) => (x.by === 'claude' ? `An earlier answer: ${x.text}` : x.text), above = []; for (let x = parent && p.comments.find((y) => y.id === parent); x; x = x.parent && p.comments.find((y) => y.id === x.parent)) if (x.text) above.unshift(x);
+    const told = path0.map(line).join('\n\n'), whole = `${refsText(p.refs)}The post: ${p.title}\n${p.text}\n\n${above.map(line).join('\n\n')}`; if (parent) prompt = from ? told || asked : whole;
+    const c = { id: id(), parent, by: 'claude', engine: me, text: '', at: Date.now(), running: true, doing: null, up: false }; p.comments.push(c); this.tell('post', p); let last = 0;
+    const on = (d) => { c.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('post', p); } }; let r = await this.run(c.id, 'ask', prompt, { session: from, fork: !!from, options }, on);
+    if (r.error === 'lost' && from) r = await this.run(c.id, 'ask', whole, { options }, on); // an older Codex can't branch a conversation, so it's told the whole thread
     Object.assign(c, { running: false, doing: null, text: r.text, error: r.error, detail: r.detail, session: r.session, at: Date.now() }); p.active = Date.now(); this.tell('post', p);
   }
   mark({ post: pid, comment, what, on }) { const p = this.data.posts.find((x) => x.id === pid); if (!p) return; const t = comment ? p.comments.find((c) => c.id === comment) : p; if (!t) return; if (what === 'up') t.up = !!on; if (what === 'solved' && !comment) p.solved = !!on; this.tell('post', p); }
@@ -217,20 +228,22 @@ class Agent {
 }
 
 // ---------- accounts: this app only asks "are you signed in?" and opens each program's own sign-in ----------
-const OURS = { claude: { args: ['auth', 'login'], hosts: /^https:\/\/([\w-]+\.)*(claude\.ai|claude\.com|anthropic\.com)\// }, github: { args: ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web'], hosts: /^https:\/\/github\.com\// } };
+const OURS = { claude: { args: ['auth', 'login'], hosts: /^https:\/\/([\w-]+\.)*(claude\.ai|claude\.com|anthropic\.com)\// }, codex: { args: ['login'], hosts: /^https:\/\/([\w-]+\.)*(openai\.com|chatgpt\.com)\// }, github: { args: ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web'], hosts: /^https:\/\/github\.com\// } };
 async function accounts(root) {
-  const [cv, cs, gv, gn, ge, hv, hs] = await Promise.all([programs.run('claude', ['--version']), programs.run('claude', ['auth', 'status']), programs.run('git', ['--version']), programs.run('git', ['-C', root, 'config', 'user.name']), programs.run('git', ['-C', root, 'config', 'user.email']), programs.run('gh', ['--version']), programs.run('gh', ['auth', 'status', '--hostname', 'github.com'])]);
+  const [cx, cv, cs, gv, gn, ge, hv, hs] = await Promise.all([codex.account(), programs.run('claude', ['--version']), programs.run('claude', ['auth', 'status']), programs.run('git', ['--version']), programs.run('git', ['-C', root, 'config', 'user.name']), programs.run('git', ['-C', root, 'config', 'user.email']), programs.run('gh', ['--version']), programs.run('gh', ['auth', 'status', '--hostname', 'github.com'])]);
   let c = {}; try { c = JSON.parse(cs.out); } catch { /* an older version */ }
-  return { claude: { installed: cv.code === 0, version: cv.out.split(' ')[0].trim(), signedIn: !!c.loggedIn, who: str(c.email, 200), plan: str(c.subscriptionType || c.authMethod, 60) }, git: { installed: gv.code === 0, version: (/\d[\d.]*/.exec(gv.out) || [''])[0], name: gn.out.trim(), email: ge.out.trim() }, github: { installed: hv.code === 0, version: (/\d[\d.]*/.exec(hv.out) || [''])[0], signedIn: hs.code === 0, who: (/account (\S+)/.exec(hs.out + hs.err) || [])[1] || '' } };
+  return { claude: { installed: cv.code === 0, version: cv.out.split(' ')[0].trim(), signedIn: !!c.loggedIn, who: str(c.email, 200), plan: str(c.subscriptionType || c.authMethod, 60) }, codex: cx, git: { installed: gv.code === 0, version: (/\d[\d.]*/.exec(gv.out) || [''])[0], name: gn.out.trim(), email: ge.out.trim() }, github: { installed: hv.code === 0, version: (/\d[\d.]*/.exec(hv.out) || [''])[0], signedIn: hs.code === 0, who: (/account (\S+)/.exec(hs.out + hs.err) || [])[1] || '' } };
 }
 const signing = new Map();
 function signIn(who, send) {
   const o = OURS[who]; if (!o) return false; if (signing.has(who)) { programs.kill(signing.get(who)); signing.delete(who); }
-  const child = programs.start(who === 'github' ? 'gh' : 'claude', o.args, { stdio: ['pipe', 'pipe', 'pipe'] }); if (!child) return false; signing.set(who, child); let seen = '', sent = '';
+  const child = programs.start({ github: 'gh', codex: 'codex' }[who] || 'claude', o.args, { stdio: ['pipe', 'pipe', 'pipe'] }); if (!child) return false; signing.set(who, child); let seen = '', sent = '';
   const read = (d) => { seen = (seen + d).slice(-6000); const plain = seen.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, ''), url = (plain.match(/https:\/\/[^\s"'<>]+/g) || []).find((u) => o.hosts.test(u)) || '', code = who === 'github' ? (/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/.exec(plain) || [''])[0] : ''; if (url + code !== sent) { sent = url + code; send({ type: 'signin', signin: { who, url, code } }); } };
   child.stdout.on('data', read); child.stderr.on('data', read); child.on('error', () => {}); child.stdin.on('error', () => {}); if (who === 'github') child.stdin.write('\n');
   child.on('close', (code) => { if (signing.get(who) === child) signing.delete(who); send({ type: 'signin', signin: { who, done: true, ok: code === 0 } }); });
   setTimeout(() => programs.kill(child), 10 * 60e3).unref(); return true;
 }
 const stopSignIn = () => { for (const c of signing.values()) programs.kill(c); signing.clear(); };
-module.exports = { Agent, accounts, signIn, stopSignIn, split, tidy };
+/* Which of the two are on this computer */
+const installed = () => ({ claude: !!programs.find('claude'), codex: !!programs.find('codex') });
+module.exports = { installed, engineOf, by, SLOT, Agent, accounts, signIn, stopSignIn, split, tidy };

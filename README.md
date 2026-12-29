@@ -22,7 +22,18 @@ PL0T has two sides, each with projects of its own. **Prep** is for thinking an i
 
 **Design.** Set the chat to Design and describe a screen. Claude reads the project for its colours, fonts and parts, and draws the screen as a real page. Each change is a version (A1, A2). Another version starts a new letter (B1). **Use this** gives the mockup to a step of your plan, and Code builds from it. Mockups are kept in PL0T's folder, so nothing is added to the project. They are shown sealed: they can use the project's styles, pictures and fonts, but not the internet, so fonts from Google Fonts look different in a mockup.
 
-**Windows.** Every panel has `[->]` in its title, which moves it to a window of its own, for a second screen. What you pick, open and type stays connected. Close that window and the panel goes back to where it was.
+**Windows.** Every panel has `[->]` in its title, which moves it to a window of its own, for a second screen. In Prep, each chat and the plan have it too. What you pick, open and type stays connected. Close that window and the panel goes back to where it was.
+
+**Claude or Codex.** Either can do the work. When Codex is installed, the prompt has a button that switches between them, and you can do that in the middle of a chat: the one that joins is told what was said and which files changed. This file says Claude for whichever you chose. They keep to the same limits in different ways:
+
+| | Claude Code | Codex |
+|---|---|---|
+| Plan, Design, Inquiries | Can only read files | Works in a sandbox that can't change files |
+| Code | Edits files, runs tests and builds. Any other command waits for you | Works in a sandbox: it can change files in this project and run any command there, also one that deletes files. Undo brings back what git tracks |
+| Installing packages | Waits for you | Has no internet, so it fails, and the chat shows the command. You can allow internet for one message |
+| Push and merge | Never | Has no internet. While you allow it for a message, only its instructions stop it |
+
+Codex also uses your own Codex settings, such as its extra tools (MCP servers).
 
 **Plans in Dev.** Each chat can hold a plan, and you can keep as many as you like. The plan's name in the chat opens the list of all of them. In Code, the box above the prompt shows which plan you're building and what's next, and lets you choose the step to stop after. Build then runs one step at a time up to that step, so each can be checked and undone. It pauses early if something fails, needs your OK, or Claude has a question.
 
@@ -30,7 +41,7 @@ Claude never pushes or merges. Without Claude Code, the map still works.
 
 ## Start
 
-You need [Node.js](https://nodejs.org) 20 or newer. For Chat and Inquiries, also [Claude Code](https://code.claude.com/docs/en/setup), signed in from Settings, Accounts. Git adds history and undo.
+You need [Node.js](https://nodejs.org) 20 or newer. For Chat, Inquiries and Prep, also [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://github.com/openai/codex#readme), or both, signed in from Settings, Accounts. Git adds history and undo.
 
 ```
 git clone https://github.com/knmseo/PL0T
@@ -41,6 +52,7 @@ Then open the PL0T folder and double-click **Add to desktop** (`.cmd` on Windows
 - **The window** is Chrome, Edge or Brave showing only PL0T, with a profile of its own. Without one of those, it opens as a tab in your normal browser. On a Mac, the Dock shows the browser's icon while it's open.
 - **Closing it** ends PL0T. If Claude is still working, it finishes first; double-click the icon to get back to it.
 - **To update:** PL0T looks for a new version when it opens and every six hours. When there is one, a button at the top shows what changed and installs it. Settings, General has the same, the notes of earlier versions, and a switch to turn the notice off.
+- **To change PL0T itself,** clone it again into a second folder and work there. The one you run then updates like everyone else's. Changes made in the folder it runs from go live right away, also half-finished ones, and a mistake there can keep it from opening. To try a change, run `node core/server.js` in the second folder.
 - **Moved the PL0T folder, or Node.js?** Run Add to desktop again.
 - **On the taskbar or Dock,** pin the desktop icon, not the open window.
 - **If it doesn't open,** look in `.pl0t/log.txt` in your home folder. `log-before.txt` beside it is from the time before.
@@ -135,7 +147,7 @@ Each open file gets its own pane, with its code one button away. Following a lin
 
 Chats, Prep plans, inquiries, mockups, settings, layouts and the project list are kept in `.pl0t` in your home folder. Nothing is added to the project. Before each Code turn the app stores a snapshot in git's own storage, without touching your history or staged files, so the turn can be undone.
 
-Claude Code runs with the hooks and settings of the project you open, so only open projects you trust. Preview runs a project's command only when you press Start. The page it shows has an address of its own and can't reach PL0T. To make pointing and reloading work, PL0T adds a small script to the page as it passes through and leaves out the page's security headers. Your files stay as they are, and Open in your browser shows the page without any of that.
+Claude Code and Codex run with the hooks and settings of the project you open, so only open projects you trust. Preview runs a project's command only when you press Start. The page it shows has an address of its own and can't reach PL0T. To make pointing and reloading work, PL0T adds a small script to the page as it passes through and leaves out the page's security headers. Your files stay as they are, and Open in your browser shows the page without any of that.
 
 ## What it can read
 
@@ -157,11 +169,12 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/github.js` is pull requests, issues, forks and downloads, through gh
 - `core/prep.js` keeps Prep: its chats, the plan with every version, and the notes
 - `core/preview.js` shows the project's page; `core/inside.js` is the script added to it; `core/design.js` keeps the mockups
+- `core/codex.js` runs Codex, in the same modes
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
 - `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `layout.js` where things go on the map, `prep.js` the Prep page, `news.js` new versions and what changed, `frame.js` Preview and Design, `windows.js` panels in windows of their own, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
 - `core/update.js` updates PL0T itself. The version number is the one in `package.json`. To release one, raise that number, add its notes to the top of `CHANGELOG.md` in the same shape as the others, and push. Everyone's PL0T then offers it
 - `desktop/open.js` is what the icon runs, `browser.js` its window, `shortcut.js` makes the icon
-- `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in, `test/prep.js` checks Prep, `test/preview.js` checks Preview and Design, `test/window.js` checks the icon's program: `npm test`
+- `test/run.js` checks the readers, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in, `test/prep.js` checks Prep, `test/preview.js` checks Preview and Design, `test/codex.js` checks Codex and switching with a stand-in, `test/window.js` checks the icon's program: `npm test`
 
 `vendor/typescript.js` is Microsoft's TypeScript, used as the parser, under the Apache 2.0 license.
 
@@ -169,4 +182,4 @@ Themes use the colours of Catppuccin (AnuPpuccin), Typewriter, Things, Tokyo Nig
 
 ## Not tested yet
 
-Preview with large frameworks such as Next.js, Design with the real Claude Code, Prep with the real Claude Code (the tests use a stand-in), and changing things on the real GitHub from inside the app (the tests use a stand-in).
+Preview with large frameworks such as Next.js, Design with the real Claude Code, anything with the real Codex, Prep with the real Claude Code (the tests use a stand-in), and changing things on the real GitHub from inside the app (the tests use a stand-in).
