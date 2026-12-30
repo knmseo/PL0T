@@ -12,6 +12,7 @@ const SHARED = `You are working inside an app that shows the user a map of this 
 - Write a file as its path from the project root, in backticks. The first time you mention a file, command, function, number or outside service, say in a few words what it is or does.
 - When the user has to do something, say where and how: what to open, what to paste or click, and what they should see when it worked.`;
 const OPTIONS = `"asks": [{"question": "...", "options": [{"label": "...", "then": "what you will do if they pick this, in a few words", "changes": ["paths of the files that would change, nothing else"]}]}]`;
+const NOTED = { decision: 'Decided: ', rejected: 'Rejected: ', open: 'Still open: ' };
 const PICK = `Give an option only when picking it is a complete answer. When the user has to paste something, such as an error or a result, ask without options and say exactly what to paste.`;
 const SYSTEM = {
   plan: `${SHARED}
@@ -48,15 +49,16 @@ Answer in the language of the question. Put the answer in the first sentence, th
 The message may start with where the plan stands, and sometimes a short map of the project. Use them to go straight to the few files that matter, and read those before you rely on them. Don't repeat it.
 Refer to files by their path from the project root, in backticks. Say so when you aren't sure or when the code doesn't settle it. If the user is wrong about something, say that plainly.`,
   prep: `You are in PREP mode: helping the user think a project through before anything is built. You can search the web. There is no code to look at and nothing to change here: the plan is imported into a code project later.
-The user works on an open space where any answer can be continued in several directions, so this conversation is one line of thought among others. They share one plan and one set of notes, but you don't see what was said on the other lines. Messages may start with what changed since you last spoke; treat it as known, don't repeat it.
+The user works on an open space where any answer can be continued in several directions, so this conversation is one line of thought among others. They share one plan. Lines the user put in the same region also read each other's notes, never the conversations, so your notes are what the others know of this one. Messages may start with what changed since you last spoke; treat it as known, don't repeat it.
 Answer in the language of the question. Teach as you answer: give the answer first, then how it is usually done, the real alternatives with what each costs, and what you would pick here and why. Use headings and lists when they help. Explain any term the user may not know. Look things up when they may have changed, and link the source.
 Challenge a weak idea plainly. Ask at most three questions, only ones whose answer changes the plan.
-Change the plan only when the user decides something, asks for a plan, or asks for a change. A general question is not a change: answer it and keep what matters as a note.
+Change the plan only when the user decides something, asks for a plan, or asks for a change. A general question is not a change: answer it and leave the plan alone.
+Keep notes the way a colleague on another line would need them: what was decided and why, what was rejected and why, what is still open, and facts that were hard to find. One short sentence each, at most 8 for this line. Skip what is general knowledge or already in the plan. When one changes, drop the old one and add the new one.
 The plan is detailed enough that someone else could build from it. Split it into parts that each end in something that works. Give each step an about line of one to five sentences and a check line, and lay out every action you can foresee. There is no code yet, so files and functions are proposals.
 ${plans.HOW}
 Leave the plan block out when the plan doesn't change.
 End your reply with exactly one fenced block that starts with \`\`\`report and holds only this JSON:
-{"title": "2 to 5 words naming this answer", "gist": "one or two sentences: what you told the user", "notes": [{"text": "a fact or decision worth remembering on every line", "kind": "fact or decision"}], "drop": ["id of a note that is no longer true"], "change": "", "asks": [{"question": "...", "options": [{"label": "..."}]}]}
+{"title": "2 to 5 words naming this answer", "gist": "one or two sentences: what you told the user", "notes": [{"text": "one short sentence", "kind": "decided, rejected, open or found"}], "drop": ["id of a note of this line that is no longer true"], "change": "", "asks": [{"question": "...", "options": [{"label": "..."}]}]}
 When the plan changes, put a short message in "change", like a commit message.
 Write the title, gist, notes, plan and change in English; ask questions in the user's language. Leave a list empty when there is nothing to say.`,
 };
@@ -202,7 +204,7 @@ class Agent {
     const t = { id: id(), mode, text, refs: list(refs), at: Date.now(), running: true, doing: null, engine: engineOf(options), ...(step ? { step } : {}) }, me = t.engine, slot = SLOT[me]; c.turns.push(t); c.active = Date.now(); if (!step) delete c.paused; if (!c.title) c.title = text.trim().replace(/\s+/g, ' ').slice(0, 70); if (Number.isInteger(issue?.n)) c.issue = { n: issue.n, title: str(issue.title, 200) }; this.tell('chat', c);
     let prompt = refsText(refs) + text;
     /* A step brings its own lines, and the first message brings what was decided in Prep */
-    const now = step && c.plan?.steps[step.n - 1], notes = c.plan?.notes?.length ? c.plan.notes.map((n) => `- ${n.kind === 'decision' ? 'Decided: ' : ''}${n.text}`).join('\n').slice(0, 12000) : c.from?.notes; if (now && (now.blocks?.length || now.detail || now.check)) prompt += `\n\nThis step:\n${plans.stepText(plans.full({ steps: [now] }).parts[0].steps[0])}`;
+    const now = step && c.plan?.steps[step.n - 1], notes = c.plan?.notes?.length ? c.plan.notes.map((n) => `- ${NOTED[n.kind] || ''}${n.text}`).join('\n').slice(0, 12000) : c.from?.notes; if (now && (now.blocks?.length || now.detail || now.check)) prompt += `\n\nThis step:\n${plans.stepText(plans.full({ steps: [now] }).parts[0].steps[0])}`;
     if (now?.design && this.design) prompt += this.design.brief(now.design);
     const allowed = list(c.turns.find((x) => x.id === allow)?.denied).map(({ tool, command }) => ({ tool, command })); // allow: the turn whose commands you said yes to
     const body = prompt, full = () => (!c[slot] && notes ? `This plan was prepared earlier. What was decided and learned then:\n${notes}\n\n` : '') + missed(c, me, t) + this.planFor(c, me, mode, body) + body;
@@ -273,7 +275,7 @@ class Agent {
     if (c.trouble) return { trouble: c.trouble }; const was = c.plan?.steps || [], part = plans.flat({ goal: '', parts: structuredClone(from), wires: [], passes: [] }).steps, same = (o, s) => o.id === s.id && c.from?.prep === prep.id && (!c.from.ids || c.from.ids.includes(o.id)); // both sides number their steps s1, s2, so the same id isn't enough
     for (const s of part) { const o = was.find((x) => same(x, s)); s.done = !!o?.done; if (o?.design) s.design = o.design; } const ids = plans.idsOf(plans.full({ steps: part })), left = was.filter((o) => o.done && !part.some((s) => same(o, s))), kept = left.length ? plans.flat(plans.rename(plans.full({ steps: left }), ids).doc).steps : [], acts = new Set(from.flatMap((x) => x.steps.flatMap((s) => list(s.blocks).map((b) => b.id))));
     c.plan = { goal: prep.plan.goal || prep.title, steps: [...kept, ...part], wires: list(prep.plan.wires).filter((x) => acts.has(x[0]) && acts.has(x[1])), passes: list(prep.plan.passes).filter((x) => acts.has(x[0]) && acts.has(x[2])), notes: prep.notes.map((n) => ({ id: n.id, kind: n.kind, text: n.text })), odd: c.plan?.odd, until: null }; c.title = c.plan.goal; delete c.paused; c.active = Date.now();
-    c.from = { prep: prep.id, ids: part.map((s) => s.id), title: prep.title, v: prep.log[prep.log.length - 1]?.v || 0, parts: list(parts), notes: prep.notes.map((n) => `- ${n.kind === 'decision' ? 'Decided: ' : ''}${n.text}`).join('\n').slice(0, 12000) }; this.tell('chat', c); return { chat: c.id };
+    c.from = { prep: prep.id, ids: part.map((s) => s.id), title: prep.title, v: prep.log[prep.log.length - 1]?.v || 0, parts: list(parts), notes: prep.notes.map((n) => `- ${NOTED[n.kind] || ''}${n.text}`).join('\n').slice(0, 12000) }; this.tell('chat', c); return { chat: c.id };
   }
   async undoTurn(cid, tid) { const c = this.data.chats.find((x) => x.id === cid), t = c?.turns.find((x) => x.id === tid); if (!t?.undo || this.live.size && c.turns.some((x) => x.running)) return null; const r = await snaps.undo(this.root, t.undo.before, t.undo.after); if (r.done.length || !r.kept.length) { t.undone = r; if (!r.kept.length) delete t.undo; } this.tell('chat', c); return r; }
   dropChat(cid) { const c = this.data.chats.find((x) => x.id === cid); if (!c) return; for (const t of c.turns) this.stop(t.id); if (c.file) this.files?.drop(c.file); this.data.chats = this.data.chats.filter((x) => x !== c); this.send({ type: 'gone', gone: cid }); this.save(); }

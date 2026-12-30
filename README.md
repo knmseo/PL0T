@@ -17,7 +17,7 @@ PL0T has two sides, each with projects of its own. **Prep** is for thinking an i
 | Git, Diff | Commit by plan step, push and pull, branches, history, conflicts, pull requests, issues | Nothing. Only you press these buttons |
 | Details, files, Code | What a file uses, its variables, functions and loops, and the code itself | |
 
-**Prep.** Ask anything, such as "How are game files usually structured?". Claude answers and looks things up on the web. It can't see or change any files on your computer. You ask on an open space: click an empty spot, type, and the answer hangs under your question on a line. Click an answer to go on from it, or drag from its edge to choose where. From one answer you can go on in as many directions as you like: each branch knows what is above it, and nothing of the others. Select words in an answer to ask about just those. A question that hangs on nothing starts fresh, with only the plan and the notes. The plan stays on the left like a git history. Every change to it is a version that you can open and go back to. To build from it, open a project in Dev, set the chat to Plan and choose **Import from Prep**, for the whole plan or just some of its parts. If the plan changes in Prep later, Dev offers to take the changes and keeps the steps that are done.
+**Prep.** Ask anything, such as "How are game files usually structured?". Claude answers and looks things up on the web. It can't see or change any files on your computer. You ask on an open space: click an empty spot, type, and the answer hangs under your question on a line. Click an answer to go on from it, or drag from its edge to choose where. From one answer you can go on in as many directions as you like: each branch knows what is above it, and nothing of the others. Select words in an answer to ask about just those. A question that hangs on nothing starts fresh, with only the plan and the notes you added for every question. A **region** is a box around lines that belong together: they stay separate conversations, but know each other's notes, which are kept in one short file per region (`.pl0t/prep-regions` in your home folder). Press **+ Region** and drag a box around them. Drag from an answer onto another line to make that line know the answer. The plan stays on the left like a git history. Every change to it is a version that you can open and go back to. To build from it, open a project in Dev, set the chat to Plan and choose **Import from Prep**, for the whole plan or just some of its parts. If the plan changes in Prep later, Dev offers to take the changes and keeps the steps that are done.
 
 **Preview.** Shows your page inside PL0T and reloads it when a file is saved. For plain HTML files it works at once. When the project has a command that runs it, such as `npm run dev`, PL0T shows the command and waits for you to press Start, because that runs the project's own code. You can also type another command, or the address of something you already run. **Point** lets you click a part of the page; the part goes to the chat, where you say what should change. Errors on the page are listed under it.
 
@@ -108,6 +108,8 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | Prep: go on from an answer | Click it, or drag from its edge | Arrows to it, then `Enter` |
 | Prep: ask about some words | Select them, then **Ask about this**, or drag them out | |
 | Prep: move a box and what follows it | Drag its title, with `Shift` only that box | `Shift` + arrows |
+| Prep: a region | **+ Region**, then drag a box | `G` around the line you're at |
+| Prep: link two lines | Drag from an answer onto the other line | |
 | Prep: undo a move | | `Ctrl` + `Z` |
 | Prep: all of a long answer | **Show all** | `Space` |
 | Prep: remove | `...` on the box, or right-click | `Delete` |
@@ -205,6 +207,7 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/github.js` is pull requests, issues, forks and downloads, through gh
 - `core/plan.js` is the plan format: reading, writing, changing, checking and merging. `core/plan-files.js` keeps plans as files
 - `core/allow.js` lets Claude Code run exactly the commands you allowed
+- `core/regions.js` writes and reads the file of each region in Prep
 - `core/prep.js` keeps Prep: its questions and answers with what each one knows, the plan with every version, and the notes
 - `core/preview.js` shows the project's page; `core/inside.js` is the script added to it; `core/design.js` keeps the mockups
 - `core/brief.js` is what an inquiry is told first: the plan step, and the map if it's on

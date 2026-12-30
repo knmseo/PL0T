@@ -2,6 +2,13 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.11.0, 30 December 2026
+- Regions in Prep: press + Region and drag a box around lines that belong together. They stay separate conversations, but know each other’s notes: what was decided, rejected, found, and what is still open.
+- Each region is one file, in prep-regions in PL0T’s folder. Change it there or under Notes, and every line in the region hears about it once.
+- Drag a line into a region or out of it, and its notes come or go with it. A line in no region starts blank: it only knows the plan and the notes you added for every question.
+- Drag from an answer onto another line to link them. From there on, that line knows that answer.
+- Prep projects from before 1.9 have all their old chats in one region, so they go on knowing what they knew.
+
 ## 1.10.0, 30 December 2026
 - The plan is always in view in Dev: a line down the left edge, with a dot for each step, whichever panels are open. Press a dot to see what is in that step, change it, or ask about it.
 - Choose where building stops on that line: drag the stop mark, or press Stop here on a step. You can move it while it builds.

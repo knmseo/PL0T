@@ -53,7 +53,7 @@ function read(text) {
     else if ((k === 'wire' || k === 'unwire') && !piped) { const p = a.split(/\s*->?\s*|\s*>\s*/).filter(Boolean); if (p.length > 1 && p.every((x) => ID.test(x))) r = { k, p }; }
     else if ((k === 'pass' || k === 'unpass') && !piped) { const m = /^(\w+)(?:\.([^\s>]+))?\s*-?>\s*(\w+)(?:\.([^\s>]+))?$/.exec(a); if (m) r = { k, p: [m[1], m[2] || '', m[3], m[4] || m[2] || ''] }; }
     else if (k === 'drop' && !piped && ID.test(a)) r = { k, id: a }; else if (k === 'move' && !piped) { const m = /^(\S+)\s*-?>\s*(\S+)$/.exec(a); if (m) r = { k, id: m[1], to: m[2] }; }
-    else if (k === 'note' && piped) { const m = /^(\S*)(?:\s+(fact|decision))?$/.exec(a); if (m) r = { k, id: ID.test(m[1]) ? m[1] : '', kind: m[2] || 'fact', f: [f.join(' | ')] }; }
+    else if (k === 'note' && piped) { const m = /^(\S*)(?:\s+(fact|decision|rejected|open))?$/.exec(a); if (m) r = { k, id: ID.test(m[1]) ? m[1] : '', kind: m[2] || 'fact', f: [f.join(' | ')] }; }
     const last = out.lines.at(-1); if (r) out.lines.push(r); else if (last?.k === 'about' && !out.odd.length) last.f[0] += '\n' + got(line); else out.odd.push(line.slice(0, 2000)); // text that ran on over several lines
   }
   return out;
@@ -95,7 +95,7 @@ const stepText = (s, done = false) => [`step ${s.id}${done && s.done ? ' done' :
 /* The plan as text. In the file: everything. For Claude and Codex: without the ticks, the notes and lines that make no sense */
 function write(doc, { done = false, notes = [], odd = [] } = {}) {
   const l = [`pl0t ${VERSION} | ${put(doc.goal)}`]; for (const p of doc.parts) { if (p.id) l.push(`part ${p.id} | ${put(p.title)}`); for (const s of p.steps) l.push(stepText(s, done)); }
-  for (const [a, b] of list(doc.wires)) l.push(`wire ${a} > ${b}`); for (const [a, x, b, y] of list(doc.passes)) l.push(`pass ${a}${x ? '.' + x : ''} > ${b}${y ? '.' + y : ''}`); for (const n of notes) l.push(`note ${n.id} ${n.kind === 'decision' ? 'decision' : 'fact'} | ${put(n.text)}`); return [...l, ...odd].join('\n') + '\n';
+  for (const [a, b] of list(doc.wires)) l.push(`wire ${a} > ${b}`); for (const [a, x, b, y] of list(doc.passes)) l.push(`pass ${a}${x ? '.' + x : ''} > ${b}${y ? '.' + y : ''}`); for (const n of notes) l.push(`note ${n.id} ${['decision', 'rejected', 'open'].includes(n.kind) ? n.kind : 'fact'} | ${put(n.text)}`); return [...l, ...odd].join('\n') + '\n';
 }
 /* The last ```plan block in an answer, and the answer without it */
 function planIn(text) { const all = [...text.matchAll(/```plan[^\n]*\n([\s\S]*?)(?:\n\s*```|$(?![\s\S]))/g)], m = all.at(-1); if (!m || !read(m[1]).lines.length) return { text, plan: null }; return { text: (text.slice(0, m.index) + text.slice(m.index + m[0].length)).trim(), plan: m[1] }; }

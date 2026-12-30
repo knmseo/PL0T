@@ -56,7 +56,7 @@ function paneText(id) {
 }
 function cpText(what, b) {
   const [k, x, y] = what.split(':'); if (k === 'pre') return b.parentElement.querySelector('pre').textContent; if (k === 'pane') return paneText(x); if (k === 'turn') return turnText(turnOf2(x)); if (k === 'asked') return turnOf2(x).text; if (k === 'reply') return T.posts.find((p) => p.id === x)?.comments.find((c) => c.id === y)?.text || ''; if (k === 'step') { const l = chatNow().plan.steps, i = l.findIndex((s) => s.id === x); return stepText(l[i], i); }
-  const p = prepNow(); if (k === 'prepplan') return R.tab === 'notes' ? p.notes.map((n) => '- ' + n.text).join('\n') : R.tab === 'log' ? [...p.log].reverse().map((v) => `v${v.v} ${v.message}`).join('\n') : PLAN.write(p.plan); return k === 'plan' ? PLAN.write(PLAN.full(chatNow().plan)) : '';
+  const p = prepNow(); if (k === 'prepplan') return R.tab === 'notes' ? notesText(p) : R.tab === 'log' ? [...p.log].reverse().map((v) => `v${v.v} ${v.message}`).join('\n') : PLAN.write(p.plan); return k === 'plan' ? PLAN.write(PLAN.full(chatNow().plan)) : '';
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-cp]'); if (!b) return; e.preventDefault(); e.stopPropagation(); const x = cpText(b.dataset.cp, b); x ? copyOut(x, b) : say(w('cp_none')); }, true);
 /* Redraw part of a pane without losing what is being typed there */

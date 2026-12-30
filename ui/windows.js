@@ -49,7 +49,7 @@ function takeLate() {
 const HEAR = {
   close: () => close(),
   main: () => { if (SOLO) close(); }, // the main window opened again, or shows another project
-  prepsee: (m) => { R.tab = m.tab; if (m.v) R.v = m.v; drawPrep(); }, prepask: (m) => prepAsk(m.text || ''), prepturn: (m) => seeTurn(m.id),
+  prepsee: (m) => { R.tab = m.tab; if (m.v) R.v = m.v; if (m.region) R.region = m.region; drawPrep(); if (m.region) $('prepPlan').querySelector(`[data-rgsec="${m.region}"]`)?.scrollIntoView({ block: 'nearest' }); }, prepbox: (m) => { const pl = R.plane; if (!pl) return; if (pl.area.has(m.id)) pl.chooseArea(m.id); else pl.choose(m.id); pl.show(m.id, 200); }, prepask: (m) => prepAsk(m.text || ''), prepturn: (m) => seeTurn(m.id),
   hello: (m) => { if (SOLO) return; const o = OUT.get(m.panel); if (!o) return post({ to: m.panel, do: 'close' }); forgetLeft(m.panel); post({ to: m.panel, do: 'state', state: o.state }); },
   state: (m) => { quiet(() => { adopt(SOLO, m.state); drawAll(); if (PREP) return firstAsk(); if (S.auto) fit(); if (PANE === 'chat' || PANE === 'ask') focusPrompt(PANE); }); },
   bye: (m) => { if (SOLO) return; const o = m.root === here() && OUT.get(m.panel); if (!o) return takeLate(); o.state = m.state; setTimeout(() => { if (OUT.get(m.panel) === o && (!o.win || o.win.closed)) { forgetLeft(m.panel); adopt(m.panel, m.state); comeBack(m.panel); } }, 400); }, // still open means it was only reloaded
