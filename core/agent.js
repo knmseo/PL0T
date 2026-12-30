@@ -247,7 +247,7 @@ class Agent {
     const last = c.plan.steps.findIndex((s) => s.id === until), run = {}; if (last < 0 || c.plan.steps.slice(0, last + 1).every((s) => s.done)) return { empty: true };
     c.plan.until = until; delete c.paused; c.building = run; let why = null;
     while (c.building === run) {
-      const end = c.plan.steps.findIndex((s) => s.id === until), n = c.plan.steps.findIndex((s) => !s.done); if (n < 0 || end < 0 || n > end) break;
+      const end = c.plan.steps.findIndex((s) => s.id === (c.plan.until || until)), n = c.plan.steps.findIndex((s) => !s.done); if (n < 0 || end < 0 || n > end) break;
       const s = c.plan.steps[n], { turn: t } = await this.say({ chat: cid, mode: 'code', text: `Build step ${n + 1}: ${s.title}`, options }, { n: n + 1, of: end + 1, id: s.id }); if (!t || !c.plan) { why = 'error'; break; }
       const now = c.plan.steps.find((x) => x.id === s.id); why = t.error ? 'error' : t.report?.asks.length ? 'asks' : t.denied?.length ? 'blocked' : now && !now.done ? 'unsure' : null; if (why) break;
     }

@@ -36,7 +36,7 @@ addEventListener('message', (e) => {
 /* The part you clicked goes to the chat, where you say what should change */
 function pointed(id, el) { if (id === 'design') el.at = ''; focus(); sayInChat({ refs: [{ path: '', el }], mode: id === 'design' ? 'design' : S.mode === 'design' ? 'code' : null }); }
 function sayInChat({ refs = [], text = '', mode = null }) {
-  if (elsewhere('chat', { do: 'tochat', x: { refs, text, mode } })) return; if (mode) S.mode = mode; T.list = false; T.refs.chat.push(...refs); if (text) T.draft.chat = (T.draft.chat ? T.draft.chat + '\n\n' : '') + text;
+  if (elsewhere('chat', { do: 'tochat', x: { refs, text, mode } })) return; if (mode) S.mode = mode; T.refs.chat.push(...refs); if (text) T.draft.chat = (T.draft.chat ? T.draft.chat + '\n\n' : '') + text;
   focusPrompt('chat'); const f = bodyOf('chat').querySelector('[data-keep="chat"]'); if (f && text) { f.value = T.draft.chat; tall(f); }
 }
 /* A click inside a frame doesn't reach PL0T, but the focus does */

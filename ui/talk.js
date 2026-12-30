@@ -1,7 +1,7 @@
 'use strict';
 /* Two panes. Chat: conversations and their plans; a switch by the prompt says whether the next message plans or codes.
    Inquiries: a forum of questions with branching replies. They run side by side. */
-const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, picks: {}, stick: true, list: null, steps: store.get('steps', false), openPlans: new Set(), findPlan: '', offline: !!window.MAP_DATA, sample: false };
+const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, picks: {}, stick: true, offline: !!window.MAP_DATA, sample: false };
 const api = async (what, body = {}) => { const r = await fetch('api/do/' + what + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw Error(await r.text()); return r.json(); };
 const agentOptions = () => ({ ...store.get('agent', {}), engine: ENGINE });
 /* Who answers next. Only shown when there is a choice. Both see the same chat, plan and files: the one that joins is told what was said. */
@@ -26,7 +26,7 @@ const linkFiles = (html) => html.replace(/<(button|code|a)\b[\s\S]*?<\/\1>|<[^>]
 function md(text) {
   const inline = (s) => linkFiles(esc(s).replace(/`([^`\n]+)`/g, (_, c) => { const raw = c.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), m = /^@?\.?\/?([^\s:#]+)(?:[:#]L?(\d+)(?:-\d+)?)?$/.exec(raw); const p = m && fileNamed(m[1]); return p ? goBtn(p, c, m[2] || '') : `<code>${c}</code>`; }).replace(/!?\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)<>"]+)\)|(^|[\s(])(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/g, (_, t, u, pre, bare) => (u || bare ? `${pre || ''}<a href="${u || bare}" title="${u || bare}" target="_blank" rel="noopener noreferrer">${t || bare}</a>` : _)).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s.,)!?]|$)/g, '$1<em>$2</em>'));
   return text.split(/(```[^\n]*\n[\s\S]*?(?:```|$))/).map((part) => {
-    if (part.startsWith('```')) return `<pre>${esc(part.replace(/^```[^\n]*\n/, '').replace(/```$/, '').trimEnd())}</pre>`;
+    if (part.startsWith('```')) return preBox(part.replace(/^```[^\n]*\n/, '').replace(/```$/, '').trimEnd());
     return part.split(/\n\s*\n/).filter((x) => x.trim()).map((b) => {
       const rows = b.trim().split('\n');
       if (rows.every((x) => /^\s*([-*•]|\d+[.)])\s+/.test(x))) return (/^\s*\d/.test(rows[0]) ? '<ol>' : '<ul>') + rows.map((x) => `<li>${inline(x.replace(/^\s*([-*•]|\d+[.)])\s+/, ''))}</li>`).join('') + (/^\s*\d/.test(rows[0]) ? '</ol>' : '</ul>');
@@ -37,7 +37,28 @@ function md(text) {
   }).join('');
 }
 const doing = (d, t, id) => `<div class="doing"><span class="spin" aria-hidden="true"></span> ${esc(d ? w('do_' + d.k) : w('do_start'))} <span class="dim">${esc(d?.t || '')}</span> <span class="dim clock" data-since="${t}"></span><button data-stop="${id}">${w('stop')}</button></div>`;
-const trouble = (x, retry) => `<div class="say warn">${esc(w('err_' + x.error, x.engine || 'claude'))}${x.detail ? `<pre>${esc(x.detail)}</pre>` : ''}<div class="acts">${x.error === 'signin' || x.error === 'missing' ? `<button data-accounts>${w('openAccounts')}</button>` : ''}${retry}</div></div>`;
+const trouble = (x, retry) => `<div class="say warn">${esc(w('err_' + x.error, x.engine || 'claude'))}${x.detail ? preBox(x.detail) : ''}<div class="acts">${x.error === 'signin' || x.error === 'missing' ? `<button data-accounts>${w('openAccounts')}</button>` : ''}${retry}</div></div>`;
+/* Copies text. The button says so for a moment. */
+async function copyOut(text, b) { try { await navigator.clipboard.writeText(text); } catch { return say(w('r_noCopy'), 5000); } if (!b) return say(w('copied')); const was = b.textContent; b.textContent = w('copied').toLowerCase(); b.classList.add('ok'); setTimeout(() => { if (b.isConnected) { b.textContent = was; b.classList.remove('ok'); } }, 1300); }
+const cpBtn = (what, cls = '') => `<button class="cp ${cls}" data-cp="${esc(what)}" title="${w('cp_why')}">${w('cp')}</button>`, preBox = (text) => `<div class="prebox"><pre>${esc(text)}</pre>${cpBtn('pre')}</div>`;
+/* An answer as plain text, the way it reads on screen */
+function turnText(t) {
+  const r = t.report, list = (k, l) => (l?.length ? `${w(k)}:\n${l.map((x) => '- ' + x).join('\n')}` : ''), asks = r?.asks?.length ? r.asks.map((a) => `${a.question}\n${a.options.map((o, i) => `${i + 1}. ${o.label}`).join('\n')}`.trim()).join('\n\n') : '';
+  return [t.full, list('did', r?.did), list('filesL', (t.files || []).map((f) => f.path)), list('found', r?.found), list('decided', r?.decided?.map((d) => [d.chose, d.why].filter(Boolean).join(': '))), r?.next ? `${w('next')}: ${r.next}` : '', asks, t.error ? w('err_' + t.error) : ''].filter(Boolean).join('\n\n');
+}
+const saidBy = (e) => AI[e] || 'Claude', stepText = (s, i) => [`${i + 1}. ${s.title}`, s.detail, s.check && `${w('doneWhen')}: ${s.check}`, (s.blocks || []).map((b) => `- ${w('k_' + b.kind)} ${PLAN.aimText(b)}${b.role ? `: ${b.role}` : ''}${b.why ? ` (${b.why})` : ''}`).join('\n')].filter(Boolean).join('\n');
+/* Everything a panel says */
+function paneText(id) {
+  if (/^(f\d|c\d|code)/.test(id)) { const d = id === 'code' ? codeDoc() : docOf(id); return files.get(d?.path)?.text || ''; }
+  if (id === 'chat') return (chatNow()?.turns || []).map((t) => `${w('you')}: ${t.text}\n\n${saidBy(t.engine)}: ${turnText(t)}`).join('\n\n---\n\n');
+  if (id === 'ask') { const p = T.posts.find((x) => x.id === T.post); return p ? [`${p.title}\n${p.text}`.trim(), ...p.comments.filter((c) => c.text).map((c) => `${c.by === 'claude' ? saidBy(c.engine) : w('you')}: ${c.text}`)].join('\n\n') : T.posts.map((x) => x.title).join('\n'); }
+  if (id === 'blueprint') return BP.one?.doc ? PLAN.write(BP.one.doc) : ''; const el = bodyOf(id); return (el?.querySelector('.scroll') || el)?.innerText.trim() || '';
+}
+function cpText(what, b) {
+  const [k, x, y] = what.split(':'); if (k === 'pre') return b.parentElement.querySelector('pre').textContent; if (k === 'pane') return paneText(x); if (k === 'turn') return turnText(turnOf2(x)); if (k === 'asked') return turnOf2(x).text; if (k === 'reply') return T.posts.find((p) => p.id === x)?.comments.find((c) => c.id === y)?.text || ''; if (k === 'step') { const l = chatNow().plan.steps, i = l.findIndex((s) => s.id === x); return stepText(l[i], i); }
+  const p = prepNow(); if (k === 'prepplan') return R.tab === 'notes' ? p.notes.map((n) => '- ' + n.text).join('\n') : R.tab === 'log' ? [...p.log].reverse().map((v) => `v${v.v} ${v.message}`).join('\n') : PLAN.write(p.plan); return k === 'plan' ? PLAN.write(PLAN.full(chatNow().plan)) : '';
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-cp]'); if (!b) return; e.preventDefault(); e.stopPropagation(); const x = cpText(b.dataset.cp, b); x ? copyOut(x, b) : say(w('cp_none')); }, true);
 /* Redraw part of a pane without losing what is being typed there */
 function put(el, html) {
   if (el.last === html) return; const a = document.activeElement, k = el.contains(a) && a.dataset.keep, at = k && [a.selectionStart, a.selectionEnd]; el.last = html; el.innerHTML = html;
@@ -50,44 +71,22 @@ setInterval(() => { for (const c of document.querySelectorAll('.clock')) { const
 
 // ---------- Plan and Code ----------
 const planName = (c) => c.plan?.goal || c.title;
-const isPlan = (c) => !!c.plan || c.turns[0]?.mode === 'plan';
 const nextStep = (p) => p.steps.findIndex((s) => !s.done);
 /* The step to stop after. Until you choose one, that's just the next step. */
 const untilStep = (p) => { const n = nextStep(p), i = p.steps.findIndex((s) => s.id === p.until); return i >= n && n >= 0 ? i : n; };
 const planState = (c) => c.building || c.turns.some((t) => t.running) ? 'working' : !c.plan ? 'draft' : nextStep(c.plan) < 0 ? 'done' : c.paused ? 'paused' : c.plan.steps.some((s) => s.done) ? 'part' : 'ready';
 const stateTag = (c) => { const s = planState(c); return `<span class="tag ${{ working: 'answering', done: 'solved', paused: 'warn' }[s] || ''}">${w('pl_' + s)}</span>`; };
-const meter = (p) => { const d = p.steps.filter((s) => s.done).length; return `<span class="meter" aria-label="${d} / ${p.steps.length}">[${p.steps.map((s) => `<i class="${s.done ? 'on' : ''}">${s.done ? '#' : '.'}</i>`).join('')}] ${d} / ${p.steps.length}</span>`; };
-/* Every plan, with enough to choose by: how far it is, what comes next, where it came from. Its steps unfold in place. */
 const planSource = (c) => { const x = c.from && typeof R !== 'undefined' && R.preps.find((y) => y.id === c.from.prep); return !c.from ? '' : `${w('fromPrep')}: ${esc(x?.title || c.from.title)}`; };
 const prepNewer = (c) => { const x = c.from && R.preps.find((y) => y.id === c.from.prep), v = x?.log.at(-1)?.v || 0; return x && v > c.from.v && x.plan.parts.length ? v : 0; };
-const stepRows = (steps, row) => { let part = null; return steps.map((s, i) => { const head = s.part && s.part !== part ? `<li class="parthead">${esc(s.part)}</li>` : ''; part = s.part; return head + row(s, i); }).join(''); };
-function planRow(c) {
-  const p = c.plan, n = p ? nextStep(p) : -1, open = T.openPlans.has(c.id), st = planState(c);
-  return `<article class="plrow${c.id === T.chat ? ' cur' : ''}"><div class="plhead"><button class="ptitle" data-openchat="${c.id}">${esc(planName(c))}</button>${isPlan(c) || st === 'working' ? stateTag(c) : ''}<span class="gap"></span><button class="x2" data-dropchat="${c.id}" aria-label="${w('deleteChat')}" title="${w('deleteChat')}">x</button></div>
-    ${p ? `<div class="plfacts">${meter(p)}${n >= 0 ? `<span><span class="dim">${w('next')}</span> ${n + 1}. ${esc(p.steps[n].title)}</span>` : ''}</div>` : ''}
-    <div class="plfoot">${p ? `<button data-unfold="${c.id}" aria-expanded="${open}">${open ? '[-]' : '[+]'} ${num(p.steps.length, 'stepsN')}</button>` : ''}<span>${ago(c.active || c.at)}</span>${c.from ? `<span>${planSource(c)}</span>` : ''}${prepNewer(c) ? `<span class="warn">${w('prepChanged')}</span>` : ''}</div>
-    ${open && p ? `<ol class="plsteps">${stepRows(p.steps, (s, i) => `<li class="${s.done ? 'done' : i === n ? 'now' : ''}"><span class="mark">${s.done ? '[x]' : i === n ? '[&gt;]' : '[ ]'}</span> ${i + 1}. ${esc(s.title)}</li>`)}</ol>` : ''}
-    ${p && n >= 0 ? `<div class="acts"><button class="${c.id === T.chat ? '' : 'main'}" data-workon="${c.id}">${w('workOn')}</button></div>` : ''}</article>`;
-}
-const howTo = () => `<div class="blank">${smallLogo()}<p class="hi">${w(S.mode === 'code' ? 'blank_code' : 'blank_plan')}</p><ol class="how">${[1, 2, 3].map((n) => `<li>${w('how' + n)}</li>`).join('')}</ol>${T.offline ? `<p class="warn">${w('offline')}</p>` : ''}</div>`;
-function chatList() {
-  const q = T.findPlan.toLowerCase(), hit = (c) => !q || [planName(c), c.title, ...(c.plan?.steps.map((x) => x.title) || [])].some((x) => (x || '').toLowerCase().includes(q)), all = [...T.chats].filter(hit).sort((a, b) => (b.active || b.at) - (a.active || a.at));
-  const groups = [['gr_going', (c) => isPlan(c) && ['working', 'paused', 'part'].includes(planState(c))], ['gr_ready', (c) => isPlan(c) && ['ready', 'draft'].includes(planState(c))], ['gr_loose', (c) => !isPlan(c)], ['gr_done', (c) => isPlan(c) && planState(c) === 'done']], preps = R.preps.filter((x) => x.plan.parts.length && (!q || x.title.toLowerCase().includes(q)));
-  return (T.sample ? `<p class="dim">${w('samplePlans')}</p>` : '') + groups.map(([name, is]) => { const l = all.filter(is); return l.length ? `<h2>${w(name)}</h2>${l.map(planRow).join('')}` : ''; }).join('')
-    + (preps.length ? `<h2>${w('gr_prep')}</h2>${preps.map((x) => `<article class="plrow"><div class="plhead"><b class="hi">${esc(prepTitle(x))}</b></div><div class="plfoot"><span>${num(x.plan.parts.length, 'partsN')}, ${num(x.plan.parts.reduce((n, y) => n + y.steps.length, 0), 'stepsN')}</span><span>${w('version')} ${x.log.at(-1)?.v || 0}</span><span>${ago(x.active)}</span></div><div class="acts"><button data-import="${x.id}">${w('import')}</button></div></article>`).join('')}` : '') || `<p class="dim">${w('noHits')}</p>`;
-}
-const buildBtn = (c) => { const p = c.plan, from = nextStep(p), to = untilStep(p), busy = !!running() || T.chats.some((x) => x.building); return `<button class="main" data-run${busy ? ' disabled' : ''}>${lang === 'ko' ? `${from + 1}${from === to ? '' : `~${to + 1}`}단계 ${w('build')}` : `${w('build')} ${from === to ? w('step').toLowerCase() + ' ' + (from + 1) : w('steps') + ' ' + (from + 1) + ' ' + w('to') + ' ' + (to + 1)}`}</button>`; };
-/* Above the prompt: which plan, what is next and how far to build. In Plan it's one line; in Code it's the whole choice. */
+const howTo = () => `<div class="blank">${smallLogo()}<p class="hi">${w(S.mode === 'code' ? 'blank_code' : 'blank_plan')}</p><ol class="how">${[1, 2, 3].map((n) => `<li>${w('how' + n)}</li>`).join('')}</ol>${T.sample ? `<p class="dim">${w('samplePlans')}</p>` : ''}${T.offline ? `<p class="warn">${w('offline')}</p>` : ''}</div>`;
+const buildBtn = (c) => `<button class="main" data-run${running() || T.chats.some((x) => x.building) ? ' disabled' : ''}>${esc(buildText(c.plan))}</button>`;
+/* Above the prompt: one line at most, with what comes next. The plan itself, its steps and where to stop are on the plan line (planline.js). */
 function todo(c) {
-  const p = c?.plan, n = p ? nextStep(p) : -1, more = T.chats.some((x) => x !== c && x.plan) || R.preps.some((x) => x.plan.parts.length);
-  if (S.mode === 'design') { const s = screenNow(), v = verNow(s), any = screens().length; return s ? `<div class="todo slim"><span><span class="dim">${w('ds_changing')}</span> ${designChip({ screen: s.id, version: v?.id, name: screenName(s) }) || esc(screenName(s))}</span><button data-newscreen>+ ${w('ds_new')}</button></div>` : any ? `<div class="todo slim"><span class="dim">${w('ds_newWhy')}</span><button data-screens>${w('ds_choose')}</button></div>` : ''; }
-  if (S.mode !== 'code') { const from = R.preps.some((x) => x.plan.parts.length) ? `<button data-importmenu>${w('importPrep')}</button>` : ''; return p && n >= 0 ? `<div class="todo slim"><span>${meter(p)}</span><span class="r">${from}<button data-mode="code">${w('goBuild')}</button></span></div>` : from && !p ? `<div class="todo slim"><span class="dim">${w('importWhy')}</span>${from}</div>` : ''; }
-  if (!p) return `<div class="todo slim"><span class="dim">${w('noPlanHere')}</span>${more ? `<button data-allchats>${w('choosePlan')}</button>` : ''}</div>`;
-  const to = untilStep(p), left = p.steps.map((s, i) => [s, i]).filter(([s, i]) => !s.done && i >= n), hand = prepNewer(c);
-  return `<div class="todo"><div class="tdrow"><span class="lab">${w('plan1')}</span><button class="pick1" data-allchats title="${w('choosePlan')}"><span>${esc(p.goal)}</span> v</button>${meter(p)}</div>${n < 0 ? `<div class="tdrow"><span class="lab"></span><span class="ok">${w('allDone')}</span></div>`
-    : `<div class="tdrow"><span class="lab">${w(c.building ? 'now1' : 'next')}</span><span class="${c.building ? 'acc' : 'hi'} grow">${n + 1}. ${esc(p.steps[n].title)}</span>${designChip(p.steps[n].design)}</div>
-      <div class="tdrow"><span class="lab">${w('until1')}</span><select data-stopat aria-label="${w('stopsAfter')}"${c.building ? ' disabled' : ''}>${left.map(([s, i]) => `<option value="${i}"${i === to ? ' selected' : ''}>${i + 1}. ${esc(s.title)}</option>`).join('')}</select>${buildBtn(c)}</div>`}
-    ${c.paused && !c.building ? `<div class="warn">! ${w('why_' + c.paused)}</div>` : ''}${hand ? `<div class="warn">! ${w('prepChanged')} <button data-refresh="${c.id}">${w('takeNew')}</button></div>` : ''}</div>`;
+  const p = c?.plan, n = p ? nextStep(p) : -1, slim = (x) => `<div class="todo slim">${x}</div>`;
+  if (S.mode === 'design') { const s = screenNow(), v = verNow(s), any = screens().length; return s ? slim(`<span><span class="dim">${w('ds_changing')}</span> ${designChip({ screen: s.id, version: v?.id, name: screenName(s) }) || esc(screenName(s))}</span><button data-newscreen>+ ${w('ds_new')}</button>`) : any ? slim(`<span class="dim">${w('ds_newWhy')}</span><button data-screens>${w('ds_choose')}</button>`) : ''; }
+  if (!p) return S.mode === 'code' ? slim(`<span class="dim">${w('noPlanHere')}</span>`) : R.preps.some((x) => x.plan.parts.length) ? slim(`<span class="dim">${w('importWhy')}</span><button data-importmenu>${w('importPrep')}</button>`) : '';
+  const warn = (c.paused && !c.building ? slim(`<span class="warn">! ${w('why_' + c.paused)}</span>`) : '') + (prepNewer(c) ? slim(`<span class="warn">! ${w('prepChanged')}</span><button data-refresh="${c.id}">${w('takeNew')}</button>`) : ''); if (S.mode !== 'code') return warn;
+  return warn + slim(n < 0 ? `<span class="ok">${w('allDone')}</span>` : `<span><span class="dim">${w(c.building ? 'now1' : 'next')}</span> <span class="hi">${n + 1}. ${esc(p.steps[n].title)}</span></span>${buildBtn(c)}`);
 }
 /* What happens in a step, in order: each action with its job and the reason for it. What the rules found wrong is said right there. */
 const flagsOf = (flags, ids) => (flags || []).filter((f) => ids.includes(f.id)), stepFlags = (flags, s) => flagsOf(flags, [s.id, ...(s.blocks || []).map((b) => b.id)]);
@@ -98,28 +97,23 @@ function actionList(plan, s, flags) {
 }
 /* A plan that can't be read or saved right now, and lines nobody understands */
 const planWarn = (x) => (x?.trouble ? `<div class="warn">! ${w('pf_' + x.trouble)}</div>` : x?.unsaved ? `<div class="warn">! ${w('pf_unsaved')} (${esc(x.unsaved)})</div>` : '') + ((x?.flags || []).filter((f) => f.code === 'odd').map((f) => `<div class="warn">! ${num(+f.t, 'pf_odd')}</div>`).join(''));
-/* The steps, beside the messages when there's room and above them when there isn't. A step unfolds to its details. */
-function planCard(c) {
-  const p = c?.plan; if (!p) return ''; const busy = !!running() || T.chats.some((x) => x.building), from = nextStep(p), to = untilStep(p);
-  return `<div class="plan">${planWarn({ flags: c.flags })}<label class="goal"><span class="lab">${w('goal')}</span><textarea class="bare hi" rows="1" data-keep="goal:${c.id}" data-goal aria-label="${w('goal')}">${esc(p.goal)}</textarea></label>
-    <ol>${stepRows(p.steps, (s, i) => { const inRange = !s.done && i >= from && i <= to, open = T.openPlans.has(s.id); return `<li class="${s.done ? 'done' : i === from ? 'now' : ''}${inRange ? ' in3' : ''}${i === to ? ' last' : ''}" data-files="${esc(s.files.map((f) => f.replace(/^\+\s*/, '')).join('|'))}"><button class="tick" data-tick="${i}" title="${w(s.done ? 'markTodo' : 'markDone')}" aria-label="${w(s.done ? 'markTodo' : 'markDone')}">${s.done ? '[x]' : i === from ? '[&gt;]' : '[ ]'}</button><div><div class="stepline"><span class="dim">${i + 1}.</span><input class="bare" data-keep="step:${s.id}" data-step="${i}" aria-label="${w('step')} ${i + 1}" value="${esc(s.title)}"><button class="tog" data-stepmore="${s.id}" aria-expanded="${open}" aria-label="${w('y_details')}">${open ? '[-]' : '[+]'}</button>${!open && !s.done && stepFlags(c.flags, s).length ? `<span class="warn" title="${esc(stepFlags(c.flags, s).map(flagText).join('\n'))}">!</span>` : ''}</div>${s.design ? `<div class="chips">${designChip(s.design)}</div>` : ''}
-      ${open ? `<div class="stepmore">${s.detail ? `<div class="md">${md(s.detail)}</div>` : ''}${s.check ? `<p><span class="lab">${w('doneWhen')}</span> ${esc(s.check)}</p>` : ''}${actionList(p, s, s.done ? [] : c.flags)}${(s.blocks?.length ? s.touch || [] : s.files).length ? `<div class="chips">${(s.blocks?.length ? s.touch : s.files).map((f) => fileChip(f)).join('')}</div>` : ''}<div class="acts">${s.done || i === to ? '' : `<button data-until="${i}">${w('stopHere')}</button>`}<button data-cut="${i}"${busy ? ' disabled' : ''}>${w('remove')}</button></div></div>` : ''}</div></li>${i === to && to < p.steps.length - 1 ? `<li class="stopline">${w('stops1')}</li>` : ''}`; })}</ol>
-    <div class="acts"><button data-add${busy ? ' disabled' : ''}>+ ${w('step')}</button><button data-blue="">${w('p_blueprint')}</button>${c.file ? `<span class="dim planfile" title="${w('pf_where')}">.pl0t/plans/${esc(c.file)}</span>` : ''}</div></div>`;
-}
-/* One question: picking an answer sends it. Several: pick or type an answer to each, then send them together. */
+/* One question: picking an answer sends it, together with what you typed under it; or just type your own. Several: pick or type an answer to each, then send them together. */
 const answerTo = (t, i) => [t.report.asks[i].options[T.picks[t.id]?.[i]]?.label, (T.draft[`answer:${t.id}:${i}`] || '').trim()].filter(Boolean).join('\n');
 const answered = (t) => t.report.asks.filter((a, i) => answerTo(t, i)).length;
-function answersText(t) { return answered(t) ? t.report.asks.map((a, i) => `${i + 1}. ${a.question}\n${answerTo(t, i) || 'No answer. Pick what fits best and tell me what you chose.'}`).join('\n\n') : ''; }
+function answersText(t) { return !answered(t) ? '' : t.report.asks.length === 1 ? `${t.report.asks[0].question}\n${answerTo(t, 0)}` : t.report.asks.map((a, i) => `${i + 1}. ${a.question}\n${answerTo(t, i) || 'No answer. Pick what fits best and tell me what you chose.'}`).join('\n\n'); }
 function dropAnswers(t) { delete T.picks[t.id]; for (const k of Object.keys(T.draft)) if (k.startsWith(`answer:${t.id}:`)) delete T.draft[k]; }
 /* What picking it leads to, on a line of its own. In older answers that was mixed in with the files. */
 const optMore = (o) => { const at = o.changes.filter((x) => fileNamed(x) || /^\S+\.\w{1,8}$|\/$/.test(x)), then = o.then || o.changes.filter((x) => !at.includes(x)).join('. '); return (then ? `<span class="dim">${inlineText(then).replace(/<\/?(button|a)\b[^>]*>/g, '')}</span>` : '') + (at.length ? `<span class="dim">${w('changes')} ${esc(at.join(', '))}</span>` : ''); };
 const asksHtml = (t, last) => {
-  const l = t.report.asks, many = l.length > 1, n = many ? answered(t) : 0;
-  return l.map((a, i) => `<div class="ask1"><div class="hi">${many ? `${i + 1}. ` : ''}${inlineText(a.question)}</div>${a.options.map((o, j) => `<button class="opt" data-pick="${t.id}:${i}:${j}"${many ? ` aria-pressed="${T.picks[t.id]?.[i] === j}"` : ''}${last ? '' : ' disabled'}><b>${j + 1}</b> ${esc(o.label)}${optMore(o)}</button>`).join('')}${many && last ? `<input type="text" class="own" data-keep="answer:${t.id}:${i}" placeholder="${w(a.options.length ? 'a_own' : 'a_type')}" aria-label="${esc(a.question)}">` : ''}</div>`).join('')
-    + (many && last ? `<div class="acts"><button data-answers="${t.id}" class="${n === l.length ? 'main' : ''}"${n ? '' : ' disabled'}>${w('a_send')}</button><span class="dim" data-count>${n} / ${l.length}</span></div>` : '');
+  const l = t.report.asks, many = l.length > 1, n = answered(t);
+  return l.map((a, i) => `<div class="ask1"><div class="hi">${many ? `${i + 1}. ` : ''}${inlineText(a.question)}</div>${a.options.map((o, j) => `<button class="opt" data-pick="${t.id}:${i}:${j}"${many ? ` aria-pressed="${T.picks[t.id]?.[i] === j}"` : ''}${last ? '' : ' disabled'}><b>${j + 1}</b> ${esc(o.label)}${optMore(o)}</button>`).join('')}${last ? `<input type="text" class="own" data-keep="answer:${t.id}:${i}" placeholder="${w(a.options.length ? 'a_own' : 'a_type')}" aria-label="${esc(a.question)}">` : ''}</div>`).join('')
+    + (last ? `<div class="acts"><button data-answers="${t.id}" class="${n === l.length ? 'main' : ''}"${n ? '' : ' disabled'}>${w(many ? 'a_send' : 'a_send1')}</button>${many ? `<span class="dim" data-count>${n} / ${l.length}</span>` : ''}</div>` : '');
+};
+/* One question, one pick: what you typed goes along */
+const pickText = (t, i, j) => { T.picks[t.id] = { [i]: +j }; const x = `${t.report.asks[i].question}\n${answerTo(t, i)}`; delete T.picks[t.id]; return x;
 };
 /* While typing only the count changes, so the text box is never redrawn under you */
-function countAnswers(t) { if (!t) return; const b = document.querySelector(`[data-answers="${t.id}"]`), n = answered(t); if (!b) return; b.disabled = !n; b.classList.toggle('main', n === t.report.asks.length); b.nextElementSibling.textContent = `${n} / ${t.report.asks.length}`; }
+function countAnswers(t) { if (!t) return; const b = document.querySelector(`[data-answers="${t.id}"]`), n = answered(t); if (!b) return; b.disabled = !n; b.classList.toggle('main', n === t.report.asks.length); if (b.nextElementSibling) b.nextElementSibling.textContent = `${n} / ${t.report.asks.length}`; }
 /* The questions can be in a chat here or in one of Prep's */
 const turnOf2 = (id) => T.chats.flatMap((c) => c.turns).find((t) => t.id === id) || R.preps.flatMap((p) => p.turns).find((t) => t.id === id);
 async function sendAnswers(t) { const x = answersText(t); if (!x) return; if (t.mode ? await sendChat(x, { refs: [], mode: t.mode, ...(t.design ? { design: { screen: t.design.screen, version: t.design.version || t.design.from } } : {}) }) : await prepReply(t.id, x)) { dropAnswers(t); t.mode ? drawTalk() : drawPrep(); } }
@@ -147,7 +141,7 @@ function turnHtml(c, t, last) {
   let h = `<article class="turn">${youSaid(t, `<span class="tag">${t.step ? `${w('step')} ${t.step.n} / ${t.step.of}` : w('mode_' + t.mode)}</span>`)}${claudeSaid(t)}<div class="ans">`;
   if (t.running) return h + doing(t.doing, t.at, t.id) + '</div></article>';
   if (r) {
-    if (t.mode === 'plan' && r.steps.length && !t.diff) h += sec('planned', last && c.plan ? `<ol class="plsteps">${stepRows(c.plan.steps.slice(0, 12), (s, i) => `<li class="${s.done ? 'done' : ''}">${i + 1}. ${esc(s.title)}${s.blocks?.length ? ` <span class="dim">${num(s.blocks.length, 'k_actions')}</span>` : ''}</li>`)}</ol>${c.plan.steps.length > 12 ? `<p class="dim">+${c.plan.steps.length - 12}</p>` : ''}` : `<p>${num(r.steps.length, 'stepsN')}</p>`);
+    if (t.mode === 'plan' && r.steps.length && !t.diff) h += sec('planned', last && c.plan ? `<ol class="plsteps">${c.plan.steps.slice(0, 12).map((s, i) => `<li class="${s.done ? 'done' : ''}">${i + 1}. ${esc(s.title)}${s.blocks?.length ? ` <span class="dim">${num(s.blocks.length, 'k_actions')}</span>` : ''}</li>`).join('')}</ol>${c.plan.steps.length > 12 ? `<p class="dim">+${c.plan.steps.length - 12}</p>` : ''}` : `<p>${num(r.steps.length, 'stepsN')}</p>`);
     if (t.diff?.length) h += sec('pf_changed', t.diff.slice(0, 24).map((d) => `<div class="gd ${{ '+': 'add', '-': 'del', '~': 'mod' }[d.k]}"><b>${d.k}</b><span>${diffText(d)}</span></div>`).join('') + (t.diff.length > 24 ? `<p class="dim">+${t.diff.length - 24}</p>` : '')); if (t.odd) h += `<p class="warn">! ${num(t.odd, 'pf_odd')}</p>`;
     if (t.plan) h += `<div class="acts"><button data-blue="${t.id}">${w('bp_see')}</button></div>`;
     if (r.did.length) h += sec('did', many(r.did), 'lead'); if (t.design?.version) h += `<div class="chips dsmade">${designChip(t.design)}</div>`; if (told) h += `<div class="md">${md(t.full)}</div>`;
@@ -159,9 +153,9 @@ function turnHtml(c, t, last) {
     if (r.next) h += sec('next', `<p>${inlineText(r.next)}</p>`); h += namedFiles(c, t, told);
   }
   if (t.error) h += trouble(t, `<button data-again="${t.id}">${w('again')}</button>`);
-  if (t.denied?.length) h += `<div class="say warn">${w(t.denied[0].net ? 'blockedNet' : 'blocked', t.engine || 'claude')}${t.denied.map((d) => `<pre>${esc(d.command)}</pre>`).join('')}${last ? `<div class="acts"><button data-allow="${t.id}">${w(t.denied[0].net ? 'allowNet' : 'allowOnce')}</button></div>` : ''}</div>`;
+  if (t.denied?.length) h += `<div class="say warn">${w(t.denied[0].net ? 'blockedNet' : 'blocked', t.engine || 'claude')}${t.denied.map((d) => preBox(d.command)).join('')}${last ? `<div class="acts"><button data-allow="${t.id}">${w(t.denied[0].net ? 'allowNet' : 'allowOnce')}</button></div>` : ''}</div>`;
   if (t.undone) h += `<div class="dim">${w('undone')}: ${t.undone.done.map(base).map(esc).join(', ') || '0'}${t.undone.kept.length ? `<div class="warn">${w('undoKept')}: ${t.undone.kept.map(base).map(esc).join(', ')}</div>` : ''}</div>`;
-  const open = T.full.has(t.id), n = (t.full || '').split('\n').length, foot = `${lv < 2 && (folded || T.more.has(t.id)) ? `<button data-more="${t.id}">${T.more.has(t.id) ? '[-]' : '[+]'} ${w('y_details')}</button>` : ''}${r && t.full && !told && (more || lv === 2) ? `<button data-full2="${t.id}">${open ? '[-]' : '[+]'} ${w('fullAnswer')}, ${num(n, 'lines')}</button>` : ''}${t.undo && !t.undone?.done.length ? `<button data-undo="${t.id}">&lt;- ${w('undoTurn')}</button>` : ''}${G.s?.groups?.some((g) => g.id === t.id) ? `<button data-gcommit="${t.id}">${w('g_commitThis')}</button>` : ''}`;
+  const open = T.full.has(t.id), n = (t.full || '').split('\n').length, foot = `${cpBtn('turn:' + t.id)}${lv < 2 && (folded || T.more.has(t.id)) ? `<button data-more="${t.id}">${T.more.has(t.id) ? '[-]' : '[+]'} ${w('y_details')}</button>` : ''}${r && t.full && !told && (more || lv === 2) ? `<button data-full2="${t.id}">${open ? '[-]' : '[+]'} ${w('fullAnswer')}, ${num(n, 'lines')}</button>` : ''}${t.undo && !t.undone?.done.length ? `<button data-undo="${t.id}">&lt;- ${w('undoTurn')}</button>` : ''}${G.s?.groups?.some((g) => g.id === t.id) ? `<button data-gcommit="${t.id}">${w('g_commitThis')}</button>` : ''}`;
   if (foot) h += `<div class="foot2">${foot}</div>`; if (r && open && !told) h += `<div class="md">${md(t.full)}</div>`;
   if (r?.asks.length) h += asksBox(t, last);
   return h + '</div></article>';
@@ -176,21 +170,17 @@ const modeSwitch = () => `<div class="modes"><div class="seg" role="group" aria-
 function keepDown(sc) {
   let was = { h: 0, c: 0, t: 0 }; const see = () => { was = { h: sc.scrollHeight, c: sc.clientHeight, t: sc.scrollTop }; };
   sc.addEventListener('scroll', () => { const same = sc.scrollHeight === was.h && sc.clientHeight === was.c; if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 30) T.stick = true; else if (same && sc.scrollTop < was.t) T.stick = false; see(); }, { passive: true });
-  const o = new ResizeObserver(() => { if (T.stick && chatNow() && !sc.closest('.choosing')) sc.scrollTop = sc.scrollHeight; see(); }); for (const x of [sc, ...sc.children]) o.observe(x);
+  const o = new ResizeObserver(() => { if (T.stick && chatNow()) sc.scrollTop = sc.scrollHeight; see(); }); for (const x of [sc, ...sc.children]) o.observe(x);
 }
 function drawChat() {
   const el = bodyOf('chat'); if (!el || el.closest('.pane').hidden) return;
-  if (!el.firstChild) { el.innerHTML = '<div class="t1"></div><div class="t2"></div><div class="scroll" tabindex="-1"><div class="t3"></div></div><div class="t4"></div>'; keepDown(el.children[2]); }
-  const [a, b, sc, d] = el.children, [c3] = sc.children, c = chatNow(), choosing = T.list ?? (!c && T.chats.length > 0), wide = el.clientWidth >= 900, p = c?.plan, done = p ? p.steps.filter((x) => x.done).length : 0;
-  const preps = R.preps.some((x) => x.plan.parts.length);
-  put(a, choosing ? `<div class="chead"><h1>${w('plans')}</h1><span class="gap"></span>${T.chats.length > 5 ? `<input type="search" data-keep="findplan" placeholder="${w('findPlan')}" aria-label="${w('findPlan')}">` : ''}<button data-newchat>+ ${w('newChat')}</button>${c ? `<button class="x2" data-closelist aria-label="${w('close')}">x</button>` : ''}</div>`
-    : c ? `<div class="chead"><button class="pick1 big" data-allchats title="${w('choosePlan')}"><span>${esc(planName(c))}</span> v</button><span class="gap"></span>${p && !wide ? `<button data-steps aria-pressed="${T.steps}">${T.steps ? '[-]' : '[+]'} ${w('steps1')} ${done}/${p.steps.length}</button>` : ''}<button data-newchat>+ ${w('newChat')}</button></div>` : T.chats.length || preps ? `<div class="chead"><button class="pick1 big" data-allchats><span>${w('newOne')}</span> v</button></div>` : '');
-  a.hidden = !a.last; const side = !choosing && p && (wide || T.steps); el.classList.toggle('wide', !!side && wide); b.hidden = !side; el.classList.toggle('choosing', !!choosing);
-  if (side && !(b.contains(document.activeElement) && document.activeElement.matches('input,textarea'))) put(b, planCard(c));
-  put(c3, choosing ? chatList() : c ? c.turns.map((t, i) => turnHtml(c, t, i === c.turns.length - 1)).join('') : howTo());
-  const work = running() || T.chats.some((x) => x.building), plan = S.mode === 'plan', ds = S.mode === 'design', scr = ds && screenNow(); if (ds && !D.d) loadDesign(); d.hidden = !!choosing;
+  if (!el.firstChild) { el.innerHTML = '<div class="t1"></div><div class="scroll" tabindex="-1"><div class="t3"></div></div><div class="t4"></div>'; keepDown(el.children[1]); }
+  const [a, sc, d] = el.children, [c3] = sc.children, c = chatNow(), p = c?.plan;
+  put(a, T.chats.length || R.preps.some((x) => x.plan.parts.length) ? `<div class="chead"><button class="pick1 big" data-allchats title="${w('ln_chats')}"><span>${esc(c ? planName(c) : w('newOne'))}</span> v</button><span class="gap"></span>${c ? `<button data-newchat>+ ${w('newChat')}</button>` : ''}</div>` : ''); a.hidden = !a.last;
+  put(c3, c && !c.turns.length && p ? `<div class="blank"><p class="hi">${esc(p.goal)}</p><p class="dim">${w('ln_empty')}</p></div>` : c ? c.turns.map((t, i) => turnHtml(c, t, i === c.turns.length - 1)).join('') : howTo());
+  const work = running() || T.chats.some((x) => x.building), plan = S.mode === 'plan', ds = S.mode === 'design', scr = ds && screenNow(); if (ds && !D.d) loadDesign();
   put(d, (c?.trouble || c?.unsaved ? `<div class="todo slim">${planWarn({ trouble: c.trouble, unsaved: c.unsaved })}</div>` : '') + todo(c) + composer('chat', ds ? (scr ? `${w('ds_hintChange')} ${screenName(scr)}` : w('ds_hint')) : w(plan ? (p ? 'hint_change' : 'hint_plan') : p ? 'hint_code2' : 'hint_code'), work ? w('waiting') : ds ? w(scr ? 'ds_change' : 'ds_draw') : w(plan ? (p ? 'sendChange' : 'sendPlan') : p && nextStep(p) >= 0 ? 'r_send' : 'sendCode'), modeSwitch(), refsBox('chat'))); { const b = d.querySelector('form .r>button'); b.disabled = !!work; b.classList.toggle('main', plan || ds || !p || nextStep(p) < 0); }
-  const now = choosing ? 'list' : c?.id || ''; if (c && !choosing && T.stick) sc.scrollTop = sc.scrollHeight; else if (now !== sc.dataset.of) sc.scrollTop = 0; sc.dataset.of = now;
+  const now = c?.id || ''; if (c && T.stick) sc.scrollTop = sc.scrollHeight; else if (now !== sc.dataset.of) sc.scrollTop = 0; sc.dataset.of = now;
 }
 async function sendChat(text, more = {}) {
   text = text.trim(); if (!text || !mayRun()) return false; if (running()) { say(w('busy')); return false; }
@@ -202,7 +192,7 @@ async function sendChat(text, more = {}) {
   if (r.trouble) { say(w('pf_' + r.trouble), 6000); return false; } if (r.failed || r.busy || r.empty) return false; if (!more.refs) { T.refs.chat = []; T.issue = null; } if (r.chat) pickChat(r.chat); T.stick = true; drawTalk(); return true;
 }
 let talkOf = '';
-const pickChat = (id) => { if (id !== T.chat) toAll({ do: 'chat', id }); T.chat = id; T.list = id ? null : false; store.set('chat:' + talkOf, id); };
+const pickChat = (id) => { if (id !== T.chat) toAll({ do: 'chat', id }); T.chat = id; store.set('chat:' + talkOf, id); };
 function setMode(m, focus = true) { if (elsewhere('chat', { do: 'mode', m })) return; S.mode = m; keepPanes(); if (!Tiles.has(S.tree, 'chat')) showPane('chat'); drawTalk(); if (focus) focusPrompt('chat'); }
 const savePlan = (c) => { if (!T.offline) api('plan', { chat: c.id, plan: c.plan }).catch(() => {}); drawTalk(); };
 async function buildPlan() { const c = chatNow(), to = untilStep(c.plan); if (to < 0 || !mayRun()) return; S.mode = 'code'; keepPanes(); T.stick = true; drawTalk(); const r = await api('build', { chat: c.id, until: c.plan.steps[to].id, options: agentOptions() }).catch((e) => { say(e.message, 5000); return {}; }); if (r.busy) say(w('busy')); if (r.trouble) say(w('pf_' + r.trouble), 6000); }
@@ -224,7 +214,7 @@ function commentHtml(p, c, depth) {
   if (c.running) h += doing(c.doing, c.at, c.id);
   else if (c.error) h += trouble(c, `<button data-retry="${c.id}">${w('again')}</button>`);
   if (c.text && !c.running) h += `<div class="md">${md(c.text)}</div>`;
-  if (!c.running) h += `<div class="cacts">${upBtn(c, p.id + ':' + c.id)}<button data-reply="${c.id}">${w('reply')}</button>${c.text ? `<button data-toprompt="${c.id}">${w('toPrompt')}</button>` : ''}</div>`;
+  if (!c.running) h += `<div class="cacts">${upBtn(c, p.id + ':' + c.id)}<button data-reply="${c.id}">${w('reply')}</button>${c.text ? `${cpBtn(`reply:${p.id}:${c.id}`)}<button data-toprompt="${c.id}">${w('toPrompt')}</button>` : ''}</div>`;
   if (T.replyTo === c.id) h += replyBox(p, c.id);
   return h + (kids.length ? `<div class="kids">${kids.map((k) => commentHtml(p, k, depth + 1)).join('')}</div>` : '') + '</div></div>';
 }
@@ -247,7 +237,7 @@ let titled = '';
 function drawTalk() {
   if (!P) return; drawAsk(); drawChat();
   const now = talkTitle('chat') + '\n' + talkTitle('ask'); if (now !== titled) { titled = now; drawTitles(); }
-  drawState(); drawBlueprint(); if (!document.querySelector('.plan li:hover')) hintFiles([]);
+  drawState(); drawBlueprint(); drawLine(); if (!document.querySelector('#line li:hover')) hintFiles([]);
 }
 /* The first block of the bottom line: what Claude is doing. Click it to go there. */
 function drawState() {
@@ -267,12 +257,12 @@ function addRef(r) {
   if (at === 'ask' && !T.post) T.writing = true; if (!Tiles.has(S.tree, at)) showPane(at); drawTalk(); say(`${w('attachedTo')} ${w('p_' + at)}: ${r.fn ? r.fn + ', ' : ''}${base(r.path)}`);
 }
 function askAbout(r) { if (elsewhere('ask', { do: 'askabout', r })) return; T.post = null; T.writing = true; if (r) T.refs.ask = [tidyRef(r)]; focusPrompt('ask'); }
-function focusPrompt(id = Tiles.has(S.tree, S.into) ? S.into : 'chat') { if (elsewhere(id, { do: 'prompt', pane: id })) return; if (!placed.panes[id]) showPane(id); if (id === 'ask' && !T.post) T.writing = true; if (id === 'chat') T.list = false; drawTalk(); focusPane(id); bodyOf(id).querySelector(id === 'ask' && !T.post ? '[data-keep="title"]' : id === 'ask' ? 'textarea' : '.t4 textarea')?.focus({ preventScroll: true }); }
+function focusPrompt(id = Tiles.has(S.tree, S.into) ? S.into : 'chat') { if (elsewhere(id, { do: 'prompt', pane: id })) return; if (!placed.panes[id]) showPane(id); if (id === 'ask' && !T.post) T.writing = true; drawTalk(); focusPane(id); bodyOf(id).querySelector(id === 'ask' && !T.post ? '[data-keep="title"]' : id === 'ask' ? 'textarea' : '.t4 textarea')?.focus({ preventScroll: true }); }
 function stopRun() { const r = running(); if (r) api('stop', { id: r.turn.id }).catch(() => {}); }
 
 // ---------- what clicks, typing and forms do ----------
-$('main').addEventListener('input', (e) => { const k = e.target.dataset.keep; if (!k) return; T.draft[k] = e.target.value; if (k.startsWith('answer:')) countAnswers(turnOf2(k.split(':')[1])); if (e.target.matches('textarea')) tall(e.target); if (k === 'findpost' && !e.isComposing) { T.find = e.target.value; drawTalk(); } if (k === 'findplan' && !e.isComposing) { T.findPlan = e.target.value; drawTalk(); } });
-$('main').addEventListener('change', (e) => { const t = e.target, c = chatNow(); if (t.matches('[data-stopat]') && c) { c.plan.until = c.plan.steps[+t.value].id; savePlan(c); } else if (t.matches('[data-sort]')) { T.sort = t.value; drawTalk(); } else if (t.matches('[data-goal]') && c) { c.plan.goal = t.value; savePlan(c); } else if (t.matches('[data-step]') && c) { c.plan.steps[t.dataset.step].title = t.value; savePlan(c); } });
+$('main').addEventListener('input', (e) => { const k = e.target.dataset.keep; if (!k) return; T.draft[k] = e.target.value; if (k.startsWith('answer:')) countAnswers(turnOf2(k.split(':')[1])); if (e.target.matches('textarea')) tall(e.target); if (k === 'findpost' && !e.isComposing) { T.find = e.target.value; drawTalk(); } });
+$('main').addEventListener('change', (e) => { const t = e.target; if (t.matches('[data-sort]')) { T.sort = t.value; drawTalk(); } });
 $('main').addEventListener('submit', (e) => { const f = e.target.closest('[data-form]'); if (f) { e.preventDefault(); submitTalk(f.dataset.form); } });
 /* The box is empty the moment you send. Waiting for the answer first isn't safe: the page can be drawn again meanwhile, with a new box in it.
    When it couldn't be sent, your words come back, in front of what you typed since. */
@@ -282,7 +272,7 @@ async function sendBox(key, send) {
 }
 async function submitTalk(form) {
   const v = (k) => (T.draft[k] || '').trim(), clear = (...ks) => { for (const k of ks) { delete T.draft[k]; for (const x of document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`)) x.value = ''; } };
-  if (form === 'chat') { const t = chatNow()?.turns.at(-1), set = t?.report?.asks.length > 1 ? answersText(t) : '', ok = await sendBox('chat', (x) => sendChat([set, x].filter(Boolean).join('\n\n'))); if (ok) { if (set) dropAnswers(t); drawTalk(); } return; }
+  if (form === 'chat') { const t = chatNow()?.turns.at(-1), set = t?.report?.asks.length ? answersText(t) : '', ok = await sendBox('chat', (x) => sendChat([set, x].filter(Boolean).join('\n\n'))); if (ok) { if (set) dropAnswers(t); drawTalk(); } return; }
   if (form === 'post') { if (!v('title') || !mayRun()) return; const r = await api('post', { title: v('title'), text: v('body'), refs: T.refs.ask, options: agentOptions(), chat: T.chat }).catch((x) => say(x.message, 5000)); if (r?.post) { clear('title', 'body'); T.refs.ask = []; T.writing = false; T.post = r.post; drawTalk(); focusPane('ask'); } return; }
   const id = form.slice(6); if (!v(form) || !mayRun()) return; const ok = await sendBox(form, async (x1) => !!(await api('reply', { post: T.post, parent: id === T.post ? null : id, text: x1 + (T.refs.ask.length ? '\n\n' + T.refs.ask.map((x) => (x.el ? `"${x.el.text || x.el.name}" (${x.el.sel})` : '`' + x.path + '`' + (x.fn ? ` (${x.fn})` : ''))).join(' ') : ''), options: agentOptions(), chat: T.chat }).catch((x) => say(x.message, 5000)))?.comment); if (ok) { T.refs.ask = []; T.replyTo = null; drawTalk(); }
 }
@@ -295,14 +285,10 @@ $('main').addEventListener('click', async (e) => {
   const t = e.target.closest('.talk button'); if (!t) return; const d = t.dataset, c = chatNow(), p = T.posts.find((x) => x.id === T.post), has = (k) => k in d, go = (a, b) => { if (!T.offline) api(a, b).catch((x) => say(x.message, 5000)); };
   if (has('unref')) { T.refs[t.closest('.pane').dataset.pane].splice(+d.unref, 1); drawTalk(); } else if (has('mode')) setMode(d.mode); else if (has('stop')) go('stop', { id: d.stop }); else if (has('accounts')) openSettings('accounts'); else if (has('gcommit')) commitTurn(d.gcommit);
   else if (has('newscreen')) { pickScreen(null); focusPrompt('chat'); } else if (has('screens')) { e.stopPropagation(); const b = t.getBoundingClientRect(); openMenu(b.left, b.bottom + 4, screens().map((x) => ['', () => pickScreen(x.id), '', `${esc(screenName(x))} <small>${num(x.versions.length, 'ds_versionsN')}</small>`])); }
-  else if (has('newchat')) { pickChat(null); focusPrompt('chat'); } else if (has('allchats')) { T.list = true; drawTalk(); } else if (has('closelist')) { T.list = null; T.stick = true; drawTalk(); }
-  else if (has('unfold') || has('stepmore')) { const k = d.unfold || d.stepmore; T.openPlans.has(k) ? T.openPlans.delete(k) : T.openPlans.add(k); drawTalk(); } else if (has('steps')) { T.steps = !T.steps; store.set('steps', T.steps); drawTalk(); }
-  else if (has('import')) importPlan(d.import); else if (has('importmenu')) { e.stopPropagation(); const b = t.getBoundingClientRect(), l = R.preps.filter((x) => x.plan.parts.length).sort((x, y) => y.active - x.active).slice(0, 12); openMenu(b.left, b.bottom + 4, l.map((x) => ['', () => importPlan(x.id), '', `${esc(prepTitle(x))} <small>${num(stepCount(x.plan), 'stepsN')}</small>`])); } else if (has('refresh')) takePlan(c.from.prep, c.from.parts, c.id);
-  else if (has('openchat') || has('workon')) { pickChat(d.openchat || d.workon); if (has('workon')) S.mode = 'code'; T.stick = true; keepPanes(); drawTalk(); }
-  else if (has('dropchat')) { if (await sure(w(T.chats.find((x) => x.id === d.dropchat)?.file ? 'pf_dropSure' : 'deleteChatSure'))) go('dropChat', { chat: d.dropchat }); }
-  else if (has('tick')) { const s = c.plan.steps[d.tick]; s.done = !s.done; savePlan(c); } else if (has('cut')) { c.plan.steps.splice(+d.cut, 1); savePlan(c); } else if (has('add')) { c.plan.steps.push({ id: 'n' + Date.now().toString(36), title: '', files: [], done: false }); savePlan(c); T.steps = true; bodyOf('chat').querySelector(`[data-step="${c.plan.steps.length - 1}"]`)?.focus(); }
-  else if (has('run')) buildPlan(); else if (has('until')) { c.plan.until = c.plan.steps[+d.until].id; savePlan(c); }
-  else if (has('pick')) { const [id, i, j] = d.pick.split(':'), x = c.turns.find((y) => y.id === id), a = x.report.asks[i], ds = x.design && { screen: x.design.screen, version: x.design.version || x.design.from }; if (x.report.asks.length > 1) { const k = T.picks[id] ||= {}; if (k[i] === +j) delete k[i]; else k[i] = +j; drawTalk(); } else sendChat(`${a.question}\n${a.options[j].label}`, { refs: [], mode: x.mode, ...(ds ? { design: ds } : {}) }); }
+  else if (has('newchat')) { pickChat(null); focusPrompt('chat'); } else if (has('allchats')) { e.stopPropagation(); const b = t.getBoundingClientRect(); chatMenu(b.left, b.bottom + 4); }
+  else if (has('importmenu')) { e.stopPropagation(); const b = t.getBoundingClientRect(); prepMenu(b.left, b.bottom + 4); } else if (has('refresh')) takePlan(c.from.prep, c.from.parts, c.id);
+  else if (has('run')) buildPlan();
+  else if (has('pick')) { const [id, i, j] = d.pick.split(':'), x = c.turns.find((y) => y.id === id), a = x.report.asks[i], ds = x.design && { screen: x.design.screen, version: x.design.version || x.design.from }; if (x.report.asks.length > 1) { const k = T.picks[id] ||= {}; if (k[i] === +j) delete k[i]; else k[i] = +j; drawTalk(); } else if (await sendChat(pickText(x, i, j), { refs: [], mode: x.mode, ...(ds ? { design: ds } : {}) })) dropAnswers(x); }
   else if (has('answers')) sendAnswers(c.turns.find((y) => y.id === d.answers));
   else if (has('again')) { const x = c.turns.find((y) => y.id === d.again); sendChat(x.text, { refs: x.refs, mode: x.mode, ...(x.design ? { design: { screen: x.design.screen, version: x.design.from, fresh: x.design.fresh } } : {}) }); }
   else if (has('allow')) { const x = c.turns.find((y) => y.id === d.allow); sendChat(`${w('sayAllowed')}\n${x.denied.map((y) => y.command).join('\n')}`, { mode: 'code', refs: [], allow: x.id }); }
@@ -319,9 +305,8 @@ function sure(text, yes = w('yes')) { return new Promise((ok) => { const b = doc
 
 /* Pointing at a step shows its files on the map */
 const hintFiles = (list, n) => { const want = new Set(list.filter((f) => files.has(f)).map(visible)); for (const b of document.querySelectorAll('.blk')) b.classList.toggle('hint', want.has(b.dataset.id)); const on = want.size ? n : 0; if (on !== hinted) { hinted = on; drawLegend(on); } }; let hinted = 0;
-for (const [ev, on] of [['pointerover', 1], ['pointerout', 0], ['focusin', 1], ['focusout', 0]]) $('main').addEventListener(ev, (e) => { const l = e.target.closest('.plan li'); if (l && P) hintFiles(on ? l.dataset.files.split('|') : [], [...l.parentElement.children].indexOf(l) + 1); });
 
-function takeTalk(d, root) { talkOf = root; T.chats = d.chats || []; T.posts = d.posts || []; T.sample = !!d.sample; T.chat = store.get('chat:' + root, null); if (!chatNow()) T.chat = null; }
+function takeTalk(d, root) { talkOf = root; T.chats = d.chats || []; T.posts = d.posts || []; T.sample = !!d.sample; T.chat = store.get('chat:' + root, null); if (!chatNow()) T.chat = [...T.chats].sort((a, b) => (b.active || b.at) - (a.active || a.at))[0]?.id || null; }
 function hear(m) { // news from the app's engine
   const swap = (list, x) => { const i = list.findIndex((y) => y.id === x.id); if (i < 0) list.unshift(x); else list[i] = x; };
   if (m.type === 'chat') { const isNew = !T.chats.some((c) => c.id === m.chat.id); swap(T.chats, m.chat); if (isNew && !m.quiet) { T.chat = m.chat.id; T.stick = true; if (!SOLO) store.set('chat:' + talkOf, T.chat); } const t = m.chat.turns.at(-1); if (t?.design && T.chat === m.chat.id && (t.running || t.design.version) && D.screen !== t.design.screen && T.follow) pickScreen(t.design.screen); if (t && !t.running) T.follow = false; drawTalk(); if (t?.design) drawDesign(); }

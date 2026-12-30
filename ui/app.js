@@ -439,12 +439,13 @@ let mapBox = null;
 /* In a small pane the whole map would be too small to read, so show the part around the open file */
 function frameMap() { fit(); const b = S.open && S.view.z < .55 && boxOf(S.pick), r = placed.panes.map; if (!b || !r) return; const z = .8; S.view = { z, x: r.w / 2 - (b.x + b.w / 2) * z, y: r.h / 2 - 20 - (b.y + b.h / 2) * z }; look(); }
 function mapResized() { const b = placed.panes.map; if (!b || !map) return; const was = mapBox; mapBox = b; if (was && was.w === b.w && was.h === b.h) return; if (S.auto) frameMap(); else if (was) { S.view.x += (b.w - was.w) / 2; S.view.y += (b.h - was.h) / 2; look(); } }
+const TEXTY = /^(f\d|c\d|code|chat|ask|info|diff|blueprint)/; // panels with text to copy
 function drawTitles() {
   const tb = (attr, icon, word, key) => `<button ${attr} tabindex="-1" title="${w(word)}${keyText(key) ? ` (${keyText(key)})` : ''}" aria-label="${w(word)}">${icon}</button>`;
   for (const el of document.querySelectorAll('.pane')) {
     const id = el.dataset.pane, big = S.full === id, d = id === 'code' ? codeDoc() : docOf(id), k = /^f\d/.test(id) ? 'file' : /^c\d|^code/.test(id) ? 'code' : id;
     const [name, sub] = k === 'file' ? [base(d.path), dirOf(d.path)] : k === 'code' ? [w('p_code'), d ? base(d.path) : ''] : [w('p_' + id), id === 'info' ? (S.pick ? base(S.pick) : P.name) : id === 'git' || id === 'diff' ? gitTitle(id) : id === 'preview' || id === 'design' ? frameTitle(id) : id === 'blueprint' ? blueTitle() : talkTitle(id)];
-    el.firstElementChild.innerHTML = `<b>${esc(name)}</b><span>${sub ? `<i>${esc(sub)}</i>` : ''}</span>` + (k === 'code' ? `<button data-pin="${id}" tabindex="-1" title="${w('pinWhy')}">${w(id === 'code' ? 'pin' : 'unpin')}</button>` : '') + (SOLO && id === PANE ? tb(`data-shut="${id}"`, '&lt;-', 'w_back', 'close') : (SOLO || T.offline || !bus ? '' : tb(`data-out="${id}"`, '-&gt;', 'w_out', 'popout')) + tb(`data-full="${id}"`, big ? 'v' : '^', big ? 'unfull' : 'full', 'full') + tb(`data-shut="${id}"`, 'x', k === 'file' ? 'closeFile' : 'closePane', 'close'));
+    el.firstElementChild.innerHTML = `<b>${esc(name)}</b><span>${sub ? `<i>${esc(sub)}</i>` : ''}</span>` + (TEXTY.test(id) && !(id === 'chat' && !chatNow()) ? `<button class="cp" data-cp="pane:${id}" tabindex="-1" title="${w('cp_pane')}">${w('cp')}</button>` : '') + (k === 'code' ? `<button data-pin="${id}" tabindex="-1" title="${w('pinWhy')}">${w(id === 'code' ? 'pin' : 'unpin')}</button>` : '') + (SOLO && id === PANE ? tb(`data-shut="${id}"`, '&lt;-', 'w_back', 'close') : (SOLO || T.offline || !bus ? '' : tb(`data-out="${id}"`, '-&gt;', 'w_out', 'popout')) + tb(`data-full="${id}"`, big ? 'v' : '^', big ? 'unfull' : 'full', 'full') + tb(`data-shut="${id}"`, 'x', k === 'file' ? 'closeFile' : 'closePane', 'close'));
     el.setAttribute('aria-label', name + (sub ? ', ' + sub : ''));
   }
 }

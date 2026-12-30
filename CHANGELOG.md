@@ -2,6 +2,13 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.10.0, 30 December 2026
+- The plan is always in view in Dev: a line down the left edge, with a dot for each step, whichever panels are open. Press a dot to see what is in that step, change it, or ask about it.
+- Choose where building stops on that line: drag the stop mark, or press Stop here on a step. You can move it while it builds.
+- Press Plan at the top of the line to switch plans. The old plan box, step list and list of plans in the chat are gone.
+- Every panel with text has a copy button, and so does every answer, command and code block.
+- Every question from the agent has a box to type your own answer. What you type also goes along when you pick a choice.
+
 ## 1.9.1, 30 December 2026
 - Chat answers explain themselves. When nothing was changed, the agent’s own explanation comes first instead of hiding behind “full answer”.
 - Every file an answer names is a link that opens it, at the right line. Below, “Files it mentions” says what each one is.

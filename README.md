@@ -59,7 +59,7 @@ Only the plan is shared. Chats, mockups and the step to stop after stay on your 
 
 Codex also uses your own Codex settings, such as its extra tools (MCP servers).
 
-**Plans in Dev.** Each chat can hold a plan, and you can keep as many as you like. The plan's name in the chat opens the list of all of them. In Code, the box above the prompt shows which plan you're building and what's next, and lets you choose the step to stop after. Build then runs one step at a time up to that step, so each can be checked and undone. It pauses early if something fails, needs your OK, or Claude has a question.
+**Plans in Dev.** Each chat can hold a plan, and you can keep as many as you like. The plan of the chat you're in is always at the left edge, as a line with a dot for each step: green is done, the ring is next. Press a dot to see what the step does, change it, tick it or ask about it. Drag the **stop** mark to choose how far to build, also while it's building. **Plan** at the top of the line switches plans. Build then runs one step at a time up to that step, so each can be checked and undone. It pauses early if something fails, needs your OK, or Claude has a question.
 
 Claude never pushes or merges. Without Claude Code, the map still works.
 
@@ -102,6 +102,8 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | In Blueprint: move, change, add after, remove, take back | Click, Edit, + Action after this, Remove, Undo | Arrow keys, `Enter`, `N`, `Delete`, `Ctrl Z` or `⌘ Z` |
 | Set the chat to Design | Design, by the prompt | `Alt` `D` |
 | Open a panel in a new window | `[->]` in its title | `Alt` `W` |
+| Plan steps | Press a dot on the left | `Alt` + `S`, then arrows and `Enter` |
+| Where building stops | Drag the stop mark | `S` on a step |
 | Prep: ask something new | Click an empty spot | `N` |
 | Prep: go on from an answer | Click it, or drag from its edge | Arrows to it, then `Enter` |
 | Prep: ask about some words | Select them, then **Ask about this**, or drag them out | |
@@ -208,7 +210,7 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/brief.js` is what an inquiry is told first: the plan step, and the map if it's on
 - `core/codex.js` runs Codex, in the same modes
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
-- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `layout.js` where things go on the map, `blueprint.js` the Blueprint and `blueprint-layout.js` where its blocks and wires go, `prep.js` the Prep page and `plane.js` its open space, which knows nothing about PL0T and can be used elsewhere, `news.js` new versions and what changed, `frame.js` Preview and Design, `windows.js` panels in windows of their own, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
+- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `layout.js` where things go on the map, `planline.js` the plan line on the left, `blueprint.js` the Blueprint and `blueprint-layout.js` where its blocks and wires go, `prep.js` the Prep page and `plane.js` its open space, which knows nothing about PL0T and can be used elsewhere, `news.js` new versions and what changed, `frame.js` Preview and Design, `windows.js` panels in windows of their own, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
 - `core/update.js` updates PL0T itself. The version number is the one in `package.json`. To release one, raise that number, add its notes to the top of `CHANGELOG.md` in the same shape as the others, and push. Everyone's PL0T then offers it
 - `desktop/open.js` is what the icon runs, `browser.js` its window, `shortcut.js` makes the icon
 - `test/run.js` checks the readers, `test/plan.js` checks plan files, `test/blueprint.js` checks that blocks and wires never cross, `test/agent.js` checks plans and undo with a stand-in for Claude, `test/git.js` checks Git on real repositories, `test/github.js` checks GitHub with a stand-in, `test/prep.js` checks Prep, `test/plane.js` checks that boxes on its open space never cover each other, `test/preview.js` checks Preview and Design, `test/codex.js` checks Codex and switching with a stand-in, `test/window.js` checks the icon's program: `npm test`

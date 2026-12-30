@@ -15,6 +15,7 @@ const COMMANDS = [
   { id: 'prompt', group: 'modes', keys: ['Slash'], run: () => focusPrompt() },
   { id: 'attach', group: 'modes', keys: ['Space'], run: () => act('attach') },
   { id: 'askAbout', group: 'modes', keys: ['Shift+Slash'], run: () => { const p = S.focus === 'map' || S.focus === 'info' ? S.pick : S.open; askAbout(p ? (S.focus === 'map' || S.focus === 'info' ? { path: p } : refFor(p, S.fn)) : null); } },
+  { id: 'steps', group: 'modes', keys: ['Alt+KeyS'], run: () => (SOLO ? 0 : toLine()) },
   { id: 'stop', group: 'modes', keys: ['Mod+Period'], run: () => stopRun() },
   { id: 'open', group: 'map', keys: ['Enter'], run: () => { if (/^f\d/.test(S.focus)) { if (S.fn != null) bodyOf(S.act).querySelector(`.fn[data-id="${S.fn}"]>.top`)?.click(); } else act('open'); } },
   { id: 'back', group: 'map', keys: ['Backspace'], run: () => act('back') },

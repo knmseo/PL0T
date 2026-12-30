@@ -23,6 +23,7 @@
   <button id="bPanes" data-w="y_layout"></button>
   <button id="bSet" data-w="settings"></button>
 </header>
+<nav id="line" hidden></nav>
 <main id="main">
   <section class="pane" data-pane="map" hidden><div class="tbar"></div>
     <div class="body" id="mapPane" tabindex="0">
@@ -50,6 +51,7 @@
 <div id="prep" hidden></div>
 <div id="home" hidden></div>
 <footer id="foot"></footer>
+<div id="stepbox" role="dialog" hidden></div><div id="lineTip" hidden></div>
 <div id="menu" role="menu" hidden></div>
 <div id="finder" hidden><div role="dialog" aria-modal="true"><input id="q" autocomplete="off" spellcheck="false"><ol id="hits"></ol></div></div>
 <div id="settings" hidden></div>
@@ -64,6 +66,7 @@
 <script src="app.js"></script>
 <script src="commands.js"></script>
 <script src="talk.js"></script>
+<script src="planline.js"></script>
 <script src="blueprint.js"></script>
 <script src="plane.js"></script>
 <script src="prep.js"></script>
