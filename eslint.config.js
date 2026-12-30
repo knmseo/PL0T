@@ -1,10 +1,8 @@
-'use strict';
-
 /* The rules for all code in PL0T. How it looks is up to Prettier (.prettierrc.json); this is about mistakes and habits.
    `npm run style` checks both, `npm run style:fix` puts right what a program can. */
 const globals = {
-  node: 'require module exports process __dirname __filename Buffer console fetch URL URLSearchParams AbortController structuredClone setTimeout clearTimeout setInterval clearInterval setImmediate performance TextDecoder AbortSignal',
-  page: 'window document location history addEventListener removeEventListener EventSource CSS getComputedStyle innerWidth innerHeight scrollX scrollY parent top MutationObserver Element Node Event',
+  node: 'process Buffer console fetch URL URLSearchParams AbortController structuredClone setTimeout clearTimeout setInterval clearInterval setImmediate performance TextDecoder AbortSignal',
+  page: 'window document location history navigator screen addEventListener removeEventListener EventSource getComputedStyle innerWidth innerHeight scrollX scrollY parent top MutationObserver ResizeObserver IntersectionObserver BroadcastChannel sessionStorage localStorage matchMedia requestAnimationFrame cancelAnimationFrame fetch URL URLSearchParams structuredClone setTimeout clearTimeout setInterval clearInterval performance console CSS Range Highlight FormData Image KeyboardEvent confirm open close focus getSelection opener screenX screenY NodeFilter Blob',
 };
 const known = (names) => Object.fromEntries(names.split(' ').map((name) => [name, 'readonly']));
 
@@ -31,11 +29,11 @@ const habits = {
   ],
 };
 
-module.exports = [
+export default [
   { ignores: ['vendor/**', 'node_modules/**', 'test/sample/**', 'test/fixtures/**'] },
   {
     files: ['**/*.js'],
-    languageOptions: { sourceType: 'commonjs', ecmaVersion: 2024 },
+    languageOptions: { sourceType: 'module', ecmaVersion: 2024 },
     rules: habits,
   },
   {
@@ -44,13 +42,25 @@ module.exports = [
     rules: { 'no-undef': 'error' },
   },
   {
-    files: ['core/inside.js'], // sent along with previewed pages, so it runs in the page
+    files: ['ui/**/*.js'],
     languageOptions: { globals: known(globals.page) },
+    rules: { 'no-undef': 'error' },
   },
   {
-    // The page's scripts still share one set of names, so ESLint can't tell what is used or changed by another file. test/names.js looks for clashes.
-    files: ['ui/**/*.js'],
-    languageOptions: { sourceType: 'script' },
-    rules: { 'no-unused-vars': 'off', 'prefer-const': 'off' },
+    // the app and the page both use this, so it can count on neither of them
+    files: ['shared/**/*.js'],
+    languageOptions: { globals: known('structuredClone') },
+    rules: { 'no-undef': 'error' },
+  },
+  {
+    // sent along with previewed pages, so it runs in the page, as an ordinary script
+    files: ['core/preview/inside.js'],
+    languageOptions: { sourceType: 'script', globals: known(globals.page) },
+  },
+  {
+    // stand-ins for other programs: copied to a folder of their own, where only the older style works without more files
+    files: ['**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs', ecmaVersion: 2024 },
+    rules: habits,
   },
 ];

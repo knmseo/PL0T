@@ -1,0 +1,183 @@
+/* ---------- map ---------- */
+#mapPane {
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#mapPane.drag {
+  cursor: grabbing;
+}
+#legend {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: 0 12px;
+  line-height: 24px;
+  background: var(--bg);
+  color: var(--dim);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+#legend::before {
+  content: '# ';
+  color: var(--line2);
+}
+#legend b {
+  color: var(--hi);
+}
+#legend button {
+  color: var(--ink);
+  padding: 0 1px;
+  margin-left: 6px;
+}
+#world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+#lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+#lines path {
+  fill: none;
+}
+#blocks {
+  position: relative;
+}
+.frame {
+  position: absolute;
+  border: 1px dashed var(--line);
+}
+.frame.root {
+  border: 0;
+}
+.frame.pick {
+  border-color: var(--acc);
+  border-style: solid;
+}
+.fname {
+  position: absolute;
+  transform-origin: 0 0;
+  left: 8px;
+  top: 3px;
+  padding: 2px 5px;
+  color: var(--dim);
+  z-index: 1;
+}
+.fname:hover {
+  color: var(--hi);
+  background: none;
+}
+.fname span,
+.blk.dir u {
+  text-decoration: none;
+  color: var(--line2);
+  padding: 2px 5px 2px 2px;
+}
+.fname span:hover,
+.blk.dir u:hover {
+  color: var(--acc);
+}
+.blk {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--line2);
+  background: var(--bg);
+  color: var(--ink);
+  text-align: left;
+}
+.blk span:first-child {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.blk:hover {
+  border-color: var(--hi);
+  color: var(--hi);
+  background: var(--bg);
+}
+.blk.dir {
+  border-style: dashed;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  line-height: 1.35;
+  color: var(--dim);
+}
+.blk.dir span:first-child {
+  flex: none;
+  color: var(--ink);
+}
+.blk.opn {
+  border-left: 3px solid var(--hi);
+  padding-left: 6px;
+  color: var(--hi);
+}
+.blk.mod {
+  color: var(--acc);
+  border-color: var(--acc);
+}
+.dimmed .blk:not(.near, .pick, .lit, .mod),
+.dimmed .blk.dir:not(.near, .pick, .lit) span {
+  color: color-mix(in srgb, var(--dim) 72%, var(--bg));
+  border-color: var(--line);
+}
+.blk.uses {
+  border-color: var(--acc);
+  color: var(--hi);
+}
+.blk.used {
+  border-color: var(--in);
+  color: var(--hi);
+}
+.blk.pick {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--onacc);
+  font-weight: 700;
+}
+.blk.pick span,
+.blk.pick u,
+.blk.pick:hover {
+  color: var(--onacc);
+}
+.blk.lit {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+.blk.hint {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+#tools {
+  position: absolute;
+  left: 10px;
+  bottom: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+#tools button {
+  background: var(--bg);
+  color: var(--dim);
+  padding: 1px;
+}
+#tools button:hover {
+  background: var(--pick);
+  color: var(--hi);
+}

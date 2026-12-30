@@ -1,8 +1,6 @@
-'use strict';
-
-const fs = require('fs');
-const path = require('path');
-const {
+import fs from 'fs';
+import path from 'path';
+import {
   check,
   chromium,
   noErrors,
@@ -14,7 +12,7 @@ const {
   sleep,
   startServer,
   tempDir,
-} = require('./lib.js');
+} from './lib.js';
 
 const dir = tempDir('pop-out');
 const B = path.join(dir, 'bin');
@@ -29,7 +27,7 @@ async function main() {
   let q;
   let f;
   fs.mkdirSync(B, { recursive: true });
-  fs.copyFileSync(path.join(root, 'test', 'fake-claude.js'), path.join(B, 'claude'));
+  fs.copyFileSync(path.join(root, 'test', 'fakes', 'claude.cjs'), path.join(B, 'claude'));
   fs.chmodSync(path.join(B, 'claude'), 0o755);
   fs.cpSync(path.join(root, 'test', 'sample'), path.join(dir, 'shop'), { recursive: true });
   for (const a of [

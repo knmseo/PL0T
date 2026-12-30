@@ -1,0 +1,291 @@
+/* ---------- blueprint ---------- */
+.bp {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+  flex: 1;
+  min-height: 0;
+}
+.bpbox {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.bptop {
+  flex: none;
+  padding: calc(6px * var(--sp)) var(--in-x);
+  border-bottom: 1px dashed var(--line);
+}
+.bpfoot {
+  flex: none;
+  max-height: 46%;
+  overflow: auto;
+  padding: calc(8px * var(--sp)) var(--in-x) calc(10px * var(--sp));
+  border-top: 1px solid var(--line2);
+}
+.bpview {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.bpview:focus-visible {
+  outline: none;
+}
+.bpview:is(.drag, .moving) {
+  cursor: grabbing;
+}
+.bpworld {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.bpnone {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 0 var(--in-x);
+  cursor: default;
+  touch-action: auto;
+}
+.bplines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
+.bplines path {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+}
+.bplines marker path {
+  fill: var(--dim);
+  stroke: none;
+}
+.bplines .pass path {
+  stroke: var(--acc);
+}
+.bplines circle {
+  fill: var(--acc);
+  stroke: var(--bg);
+}
+.bplines .grab {
+  stroke: transparent !important;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.bplines .wire:hover path:not(.grab),
+.bplines .wire.on path:not(.grab) {
+  stroke-width: 2.5;
+}
+.bplines .order:is(:hover, .on) path:not(.grab) {
+  stroke: var(--hi);
+}
+.bplines.dimmed .wire:not(.on, :hover) {
+  opacity: 0.35;
+}
+.bplines .pull {
+  stroke: var(--hi);
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+.bplines .pull.pass {
+  stroke: var(--acc);
+}
+.bpall {
+  position: relative;
+}
+.bpart {
+  position: absolute;
+  margin: 0;
+  padding-left: 44px;
+  white-space: nowrap;
+}
+.bpart::before,
+.bpart::after {
+  content: none;
+}
+.bframe {
+  pointer-events: none;
+  position: absolute;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+}
+.bfh {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  margin-left: 36px;
+  gap: 8px;
+  background: var(--bg);
+  max-width: calc(100% - 44px);
+}
+.bframe.shut {
+  border-style: dashed;
+}
+.bfh > .dim {
+  flex: none;
+}
+.bframe button {
+  pointer-events: auto;
+}
+.bframe .bname {
+  color: var(--hi);
+  font-weight: 700;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bframe .bname::before,
+.bframe .bname::after {
+  content: none;
+}
+.bframe .bname:hover {
+  background: none;
+  text-decoration: underline;
+}
+.bframe.done .bname {
+  color: var(--dim);
+  font-weight: 400;
+}
+.bframe.done .mark {
+  color: var(--ok);
+}
+.bframe.now {
+  border-color: var(--line2);
+}
+.bframe.now .mark {
+  color: var(--acc);
+}
+.bframe.pick {
+  border-color: var(--hi);
+}
+.bframe.over {
+  border-color: var(--acc);
+  border-style: dashed;
+}
+.bnone {
+  padding: 38px 14px 0 44px;
+  display: flex;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+}
+.bn {
+  --k: var(--dim);
+  position: absolute;
+  width: 236px;
+  border: 1px solid var(--line2);
+  border-radius: var(--round);
+  background: var(--bg);
+  cursor: pointer;
+  line-height: 1.4;
+  padding-bottom: 9px;
+}
+.bn > *:not(.bpin) {
+  padding: 0 12px;
+  overflow-wrap: anywhere;
+}
+.bn:is(.k-new, .k-fn) {
+  --k: var(--ok);
+}
+.bn.k-edit {
+  --k: var(--in);
+}
+.bn.k-del {
+  --k: var(--bad);
+}
+.bn.k-ask {
+  --k: var(--warn);
+}
+.bh {
+  display: flex;
+  gap: 10px;
+  height: 26px;
+  align-items: center;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--k) 10%, var(--bg));
+  color: var(--k);
+  border-radius: var(--round) var(--round) 0 0;
+}
+.bh > span {
+  flex: none;
+}
+.bh i {
+  flex: 1;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+}
+.bt {
+  color: var(--hi);
+  font-weight: 700;
+  padding-top: 8px !important;
+}
+.br {
+  margin-top: 3px;
+}
+.bw {
+  color: var(--dim);
+  margin-top: 5px;
+}
+.bpins {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--acc);
+}
+.bpins > div {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+}
+.bpins > :last-child {
+  text-align: right;
+}
+.bn:hover {
+  border-color: var(--dim);
+}
+.bn.near {
+  border-color: var(--hi);
+}
+.bn.pick {
+  border-color: var(--hi);
+  box-shadow: 0 0 0 1px var(--hi);
+}
+.bn.aim {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 1px var(--acc);
+}
+.bn.lifted {
+  z-index: 5;
+  opacity: 0.85;
+}
+.bn:is(.m-new, .m-changed) .bh b:first-child {
+  color: var(--hi);
+}
+.bpin {
+  position: absolute;
+  right: -10px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  cursor: crosshair;
+  text-decoration: none;
+  opacity: 0;
+  touch-action: none;
+}

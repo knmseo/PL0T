@@ -1,8 +1,6 @@
-'use strict';
-
-const fs = require('fs');
-const path = require('path');
-const {
+import fs from 'fs';
+import path from 'path';
+import {
   bigProject,
   check,
   chromium,
@@ -15,7 +13,7 @@ const {
   shotPath,
   startServer,
   tempDir,
-} = require('./lib.js');
+} from './lib.js';
 
 const dir = tempDir('home');
 const env = {
@@ -350,6 +348,7 @@ async function main() {
       (await page.locator('#empty .main').count()) === 1,
   );
   await page.waitForTimeout(400);
+  await context.close();
   server.kill();
   await exited(server);
   ({ server, url } = await startServer([], env));

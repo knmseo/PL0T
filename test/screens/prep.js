@@ -1,8 +1,6 @@
-'use strict';
-
-const fs = require('fs');
-const path = require('path');
-const {
+import fs from 'fs';
+import path from 'path';
+import {
   bigProject,
   check,
   chromium,
@@ -15,7 +13,7 @@ const {
   startServer,
   tempDir,
   times,
-} = require('./lib.js');
+} from './lib.js';
 
 const dir = tempDir('prep');
 const env = {

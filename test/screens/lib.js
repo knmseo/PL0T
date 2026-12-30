@@ -1,15 +1,69 @@
-'use strict';
-
 /* What every screen test needs: a server with a stand-in for Claude or Codex, a real browser, and a way to count what passed. */
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { spawn, spawnSync } = require('child_process');
-const { isDeepStrictEqual } = require('util');
-const { chromium } = require('playwright');
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { spawn, spawnSync } from 'child_process';
+import { isDeepStrictEqual } from 'util';
+import * as playwright from 'playwright';
+import { fileURLToPath } from 'url';
 
-const root = path.join(__dirname, '..', '..');
+const here = fileURLToPath(new URL('.', import.meta.url));
+
+const root = path.join(here, '..', '..');
 const results = [];
+
+const pageFiles = () =>
+  walk(path.join(root, 'ui'))
+    .filter(
+      (file) =>
+        file.endsWith('.js') && !file.endsWith('main.js') && !file.includes(`${path.sep}words${path.sep}`),
+    )
+    .concat(path.join(root, 'ui', 'words', 'words.js'), path.join(root, 'shared', 'plan.js'))
+    .map((file) => `/${path.relative(root, file).split(path.sep).join('/')}`);
+
+/** Lets the tests use what the page's files share by name, such as S or gitDo(). It is added to the end of ui/main.js on its way to the browser; the page itself never has this. */
+function openUp() {
+  const files = pageFiles();
+  return `
+${files.map((file, i) => `import * as file${i} from '${file}';`).join('\n')}
+for (const file of [${files.map((_, i) => `file${i}`)}])
+  for (const name of Object.keys(file).filter((name) => !(name in window)))
+    Object.defineProperty(window, name, { get: () => file[name], configurable: true });
+`;
+}
+
+const openPages = (context) =>
+  context.route('**/ui/main.js', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()) + openUp() });
+  });
+
+/** The same for a page that was open before the test found it. */
+const openNow = (page) =>
+  page.evaluate(async (files) => {
+    for (const file of await Promise.all(files.map((name) => import(name))))
+      for (const name of Object.keys(file).filter((name) => !(name in window)))
+        Object.defineProperty(window, name, { get: () => file[name], configurable: true });
+  }, pageFiles());
+
+/** The browser. Every page in it is opened up for the tests. */
+const chromium = {
+  async launch(options) {
+    const browser = await playwright.chromium.launch(options);
+    const { newContext } = browser;
+    browser.newContext = async (...args) => {
+      const context = await newContext.apply(browser, args);
+      await openPages(context);
+      return context;
+    };
+    return browser;
+  },
+  async connectOverCDP(...args) {
+    const browser = await playwright.chromium.connectOverCDP(...args);
+    await openPages(browser.contexts()[0]);
+    return browser;
+  },
+};
 
 /** Prints one line per check. An empty list counts as a failure. */
 function check(name, passed) {
@@ -38,9 +92,9 @@ function shotPath(test, name) {
   return path.join(dir, `${test}-${name}.png`);
 }
 
-/** Puts test/fake-<name>.js where the server will look for the real program. */
+/** Puts test/fakes/<name>.cjs where the server will look for the real program. */
 function fake(name, bin) {
-  fs.copyFileSync(path.join(root, 'test', `fake-${name}.js`), path.join(bin, name));
+  fs.copyFileSync(path.join(root, 'test', 'fakes', `${name}.cjs`), path.join(bin, name));
   fs.chmodSync(path.join(bin, name), 0o755);
 }
 
@@ -142,13 +196,14 @@ async function screenTest(main) {
   process.exit(failed || passed < results.length ? 1 : 0);
 }
 
-module.exports = {
+export {
   bigProject,
   check,
   chromium,
   exited,
   fake,
   noErrors,
+  openNow,
   root,
   run,
   same,

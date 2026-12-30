@@ -1,0 +1,353 @@
+/* A terminal: one font, one background, square corners. Lines and symbols do the work that shapes and icons usually do.
+   The colours come from shell/themes.js. */
+:root {
+  --bg: #16140f;
+  --up: #211e18;
+  --pick: #3a362f;
+  --line: #45413a;
+  --line2: #5b574e;
+  --dim: #9a9488;
+  --ink: #cfc9bd;
+  --hi: #fff;
+  --acc: #f2765e;
+  --onacc: #16140f;
+  --in: #83bccd;
+  --warn: #f0b93a;
+  --ok: #9dbf7a;
+  --str: #c9b38a;
+  --kw: #83bccd;
+  --com: #948f85;
+  --bad: #f0806a;
+  --size: 14px;
+  --sp: 1;
+  --lh: 1.5;
+  --round: 0px;
+  --font:
+    'D2Coding', 'Cascadia Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,
+    'Noto Sans Mono CJK KR', 'Apple SD Gothic Neo', 'Malgun Gothic', monospace;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--size)/var(--lh) var(--font);
+  font-variant-ligatures: none;
+  overflow: hidden;
+  word-break: keep-all;
+  caret-color: var(--acc);
+}
+::selection {
+  background: var(--acc);
+  color: var(--onacc);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 1px solid var(--acc);
+  outline-offset: 1px;
+}
+h1,
+h2,
+h3 {
+  font-size: 1em;
+  font-weight: 700;
+  margin: 0;
+  color: var(--hi);
+}
+h1 {
+  font-size: 1.25em;
+  overflow-wrap: anywhere;
+}
+b {
+  font-weight: 700;
+}
+i {
+  font-style: normal;
+  color: var(--dim);
+}
+code {
+  font: inherit;
+}
+a {
+  color: var(--acc);
+}
+.dim {
+  color: var(--dim);
+}
+.acc {
+  color: var(--acc);
+}
+.in {
+  color: var(--in);
+}
+.hi {
+  color: var(--hi);
+}
+.warn {
+  color: var(--warn);
+}
+.ok {
+  color: var(--ok);
+}
+.gap {
+  flex: 1;
+}
+kbd {
+  font: inherit;
+  color: var(--acc);
+}
+kbd:not(:empty)::before {
+  content: '<';
+}
+kbd:not(:empty)::after {
+  content: '>';
+}
+
+/* ---------- [ Button ] ---------- */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  font-variant-ligatures: none;
+}
+button,
+.btn {
+  background: none;
+  border: 0;
+  padding: 2px 1px;
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: var(--round);
+}
+button::before,
+.btn::before {
+  content: '[ ';
+}
+button::after,
+.btn::after {
+  content: ' ]';
+}
+button::before,
+button::after,
+.btn::before,
+.btn::after {
+  color: var(--acc);
+  white-space: pre;
+}
+button:hover,
+.btn:hover {
+  background: var(--pick);
+  color: var(--hi);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.on {
+  color: var(--acc);
+}
+button.main {
+  background: var(--acc);
+  color: var(--onacc);
+  font-weight: 700;
+  padding: 2px 5px;
+}
+button.main::before,
+button.main::after {
+  color: inherit;
+}
+button.main:hover {
+  background: var(--hi);
+  color: var(--bg);
+}
+/* these say what they are by themselves, so they get no brackets */
+:where(#menu, #finder, .rows, .box nav, .foot2, .cacts, .who, .themes, .chips, #blocks, .flow, .md, footer)
+  button::before,
+:where(#menu, #finder, .rows, .box nav, .foot2, .cacts, .who, .themes, .chips, #blocks, .flow, .md, footer)
+  button::after,
+:where(.top, .go, .chip, .ptitle, .tick, .rail, .opt, .tog, [data-showplan], .pick1, .gline, .bare)::before,
+:where(.top, .go, .chip, .ptitle, .tick, .rail, .opt, .tog, [data-showplan], .pick1, .gline, .bare)::after {
+  content: none;
+}
+button:where(
+    .top,
+    .go,
+    .chip,
+    .ptitle,
+    .tick,
+    .rail,
+    .opt,
+    .tog,
+    [data-showplan],
+    .pick1,
+    .gline,
+    .bare
+  )::before,
+button:where(
+    .top,
+    .go,
+    .chip,
+    .ptitle,
+    .tick,
+    .rail,
+    .opt,
+    .tog,
+    [data-showplan],
+    .pick1,
+    .gline,
+    .bare
+  )::after {
+  content: none;
+}
+/* one choice out of a few */
+.seg,
+#panes {
+  display: flex;
+  gap: 0 5px;
+}
+:is(.seg, #panes) button {
+  color: var(--dim);
+  padding: 2px 0;
+  white-space: pre;
+}
+:is(.seg, #panes) button::before,
+:is(.seg, #panes) button::after {
+  content: ' ';
+}
+:is(.seg, #panes) button:hover {
+  color: var(--hi);
+}
+:is(.seg, #panes) :is([aria-pressed='true'], .on) {
+  color: var(--hi);
+  font-weight: 700;
+}
+:is(.seg, #panes) :is([aria-pressed='true'], .on)::before {
+  content: '[';
+}
+:is(.seg, #panes) :is([aria-pressed='true'], .on)::after {
+  content: ']';
+}
+.stop {
+  color: var(--dim);
+}
+.stop::before {
+  content: '( ) ';
+}
+.stop::after {
+  content: none;
+}
+.stop.on {
+  opacity: 1;
+  color: var(--acc);
+}
+.stop.on::before {
+  content: '(o) ';
+}
+.tog,
+.tick {
+  color: var(--dim);
+  white-space: pre;
+}
+.tog.on {
+  color: var(--acc);
+  font-weight: 700;
+}
+/* small ones, for icons */
+.tbar button::before,
+.row2 [data-cut]::before,
+.row2 [data-dropchat]::before,
+.x::before,
+.chip button::before,
+.up::before,
+.ctl [data-rec]::before,
+.ctl [data-rekey]::before,
+.bar2 [data-droppost]::before,
+#tools button::before {
+  content: '[';
+}
+.tbar button::after,
+.row2 [data-cut]::after,
+.row2 [data-dropchat]::after,
+.x::after,
+.chip button::after,
+.up::after,
+.ctl [data-rec]::after,
+.ctl [data-rekey]::after,
+.bar2 [data-droppost]::after,
+#tools button::after {
+  content: ']';
+}
+:is(.tbar, .row2, .chip, .cacts) button:not(.main)::before,
+:is(.tbar, .row2, .chip, .cacts) button:not(.main)::after {
+  color: var(--line2);
+}
+select,
+.fq,
+input[type='text'],
+input[type='search'],
+input[type='number'],
+textarea {
+  color: var(--hi);
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  border-radius: var(--round);
+  padding: 3px 8px;
+}
+:is(select, input, textarea):focus {
+  border-color: var(--acc);
+  outline: 0;
+}
+::placeholder {
+  color: var(--dim);
+  opacity: 1;
+}
+select {
+  max-width: 100%;
+}
+option {
+  background: var(--up);
+  color: var(--hi);
+}
+.spin {
+  color: var(--acc);
+  font-weight: 700;
+}
+.spin::before {
+  content: '|';
+  animation: spin 0.6s steps(1) infinite;
+}
+@keyframes spin {
+  0% {
+    content: '|';
+  }
+  25% {
+    content: '/';
+  }
+  50% {
+    content: '-';
+  }
+  75% {
+    content: '\\';
+  }
+}

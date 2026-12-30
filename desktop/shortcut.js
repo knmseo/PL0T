@@ -1,16 +1,16 @@
-'use strict';
-
 /* Puts PL0T on the desktop. Run through "Add to desktop". Running it again replaces the old icon, for example after moving this folder. */
-const fs = require('fs');
-const path = require('path');
-const { MAC, WINDOWS } = require('../core/config.js');
-const os = require('os');
-const { execFileSync, spawn } = require('child_process');
-const open = path.join(__dirname, 'open.js');
+import { execFileSync, spawn } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { MAC, ROOT, WINDOWS } from '../core/config.js';
+import { startedAs } from '../core/shared/disk.js';
+
+const open = path.join(ROOT, 'desktop', 'open.js');
 const node = steady(fs.realpathSync(process.execPath));
 
 /* Homebrew keeps each version in its own folder and deletes it on the next update. Its opt folder always points to the installed one. */
-function steady(file, there = fs.existsSync) {
+export function steady(file, there = fs.existsSync) {
   const m = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(file);
   const s = m && `${m[1]}/opt/${m[2]}/bin/node`;
   return s && there(s) ? s : file;
@@ -33,19 +33,22 @@ function windows() {
       ...process.env,
       PL_NODE: node,
       PL_OPEN: open,
-      PL_DIR: path.join(__dirname, '..'),
-      PL_ICON: path.join(__dirname, 'icon.ico'),
+      PL_DIR: ROOT,
+      PL_ICON: path.join(ROOT, 'desktop', 'icon.ico'),
     },
   });
 }
 
-function mac(desk = path.join(os.homedir(), 'Desktop')) {
+export function mac(desk = path.join(os.homedir(), 'Desktop')) {
   // a small app that only runs open.js. It keeps today's PATH, because apps opened from Finder don't get yours.
   const app = path.join(desk, 'PL0T.app');
   const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
   fs.rmSync(app, { recursive: true, force: true });
   for (const d of ['MacOS', 'Resources']) fs.mkdirSync(path.join(app, 'Contents', d), { recursive: true });
-  fs.copyFileSync(path.join(__dirname, 'icon.icns'), path.join(app, 'Contents', 'Resources', 'icon.icns'));
+  fs.copyFileSync(
+    path.join(ROOT, 'desktop', 'icon.icns'),
+    path.join(app, 'Contents', 'Resources', 'icon.icns'),
+  );
   fs.writeFileSync(
     path.join(app, 'Contents', 'Info.plist'),
     `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>CFBundleName</key><string>PL0T</string><key>CFBundleIdentifier</key><string>app.pl0t.open</string><key>CFBundleExecutable</key><string>PL0T</string><key>CFBundleIconFile</key><string>icon</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>LSUIElement</key><true/></dict></plist>\n`,
@@ -57,8 +60,7 @@ function mac(desk = path.join(os.homedir(), 'Desktop')) {
   );
 }
 
-module.exports = { mac, steady };
-if (require.main === module) {
+if (startedAs(import.meta.url)) {
   if (WINDOWS) windows();
   else if (MAC) mac();
   else {

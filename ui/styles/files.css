@@ -1,0 +1,276 @@
+/* ---------- details, files and code ---------- */
+#info,
+.codeBody {
+  padding: calc(6px * var(--sp)) var(--in-x) 24px;
+}
+h2 {
+  margin: calc(18px * var(--sp)) 0 calc(5px * var(--sp));
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+h2::before {
+  content: '--';
+  color: var(--line2);
+  font-weight: 400;
+}
+h2::after {
+  content: '';
+  flex: 1;
+  order: 1;
+  border-top: 1px dashed var(--line);
+  align-self: center;
+}
+h2 > .dim {
+  order: 2;
+  font-weight: 400;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+}
+.say {
+  margin: 10px 0 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--line2);
+}
+.say small {
+  display: block;
+  font-size: 0.93em;
+  color: var(--dim);
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rows button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px dashed var(--line);
+  padding: calc(4px * var(--sp)) 4px;
+  white-space: normal;
+}
+.rows button:hover {
+  background: var(--up);
+}
+.rows .r {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+.rows .r > :first-child {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.rows small {
+  display: block;
+  font-size: 0.93em;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.inside {
+  padding: calc(8px * var(--sp)) var(--in-x) 60px;
+  user-select: text;
+  container-type: inline-size;
+}
+.crumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.crumb input {
+  width: 200px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(5px * var(--sp));
+}
+.chip {
+  background: var(--pick);
+  padding: 1px 7px;
+  color: var(--hi);
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-radius: var(--round);
+}
+button.chip:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+button.chip:hover small {
+  color: inherit;
+}
+.chip.on {
+  background: var(--acc);
+  color: var(--onacc);
+}
+.chip small {
+  font-size: 0.93em;
+  color: var(--dim);
+}
+.chip.on small {
+  color: var(--onacc);
+}
+.chip button {
+  padding: 0 0 0 6px;
+  color: inherit;
+}
+.chip button:hover {
+  background: none;
+  color: var(--acc);
+}
+.chip:disabled {
+  opacity: 1;
+  color: var(--dim);
+}
+.chip.off {
+  outline: 1px solid var(--warn);
+  color: var(--warn);
+}
+.fn {
+  border: 1px solid var(--line);
+  margin: calc(7px * var(--sp)) 0;
+  border-radius: var(--round);
+}
+.fn > .top {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: calc(5px * var(--sp)) 12px;
+  white-space: normal;
+}
+.fn > .top b {
+  font-weight: 400;
+  color: var(--hi);
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.fn > .top .sign {
+  color: var(--dim);
+}
+.fn > .top:hover {
+  background: var(--up);
+}
+.fn.open {
+  border-color: var(--line2);
+}
+.fn.open > .top b {
+  font-weight: 700;
+}
+.fn.cur {
+  border-color: var(--acc);
+}
+.fn.cur > .top .sign {
+  color: var(--acc);
+}
+.fn > .in2 {
+  padding: 2px 12px 10px;
+}
+.fn dl {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 7px 10px;
+  margin: 6px 0 0;
+}
+.fn dt {
+  color: var(--dim);
+}
+.fn dd {
+  margin: 0;
+}
+.flow {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.flow li {
+  padding: 1px 4px 1px calc(4px + var(--d) * 16px);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 11px,
+    var(--line) 11px 12px,
+    transparent 12px 16px
+  );
+  background-size: calc(var(--d) * 16px) 100%;
+  background-repeat: no-repeat;
+}
+.flow li:hover {
+  background-color: var(--up);
+}
+.flow .k {
+  color: var(--dim);
+}
+.flow .k.b {
+  color: var(--warn);
+}
+.flow .k.l {
+  color: var(--in);
+}
+.go {
+  padding: 0;
+  color: var(--acc);
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.go:hover {
+  text-decoration: underline;
+  color: var(--acc);
+  background: none;
+}
+.code {
+  margin: 10px calc(var(--in-x) * -1) 0;
+  font-size: 0.96em;
+  line-height: 1.55;
+  tab-size: 2;
+}
+.code div {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 19px;
+}
+.code div::before {
+  content: attr(data-n);
+  color: var(--com);
+  text-align: right;
+  padding-right: 12px;
+  user-select: none;
+}
+.code .fnr {
+  background: color-mix(in srgb, var(--up) 70%, var(--bg));
+}
+.code .at {
+  background: var(--pick);
+}
+.code .wr::before {
+  color: var(--acc);
+  content: attr(data-n) '=';
+}
+.code .c {
+  color: var(--com);
+}
+.code .s {
+  color: var(--str);
+}
+.code .w {
+  color: var(--kw);
+}
+.code mark {
+  background: var(--acc);
+  color: var(--onacc);
+}

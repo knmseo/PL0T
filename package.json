@@ -1,17 +1,18 @@
 {
   "name": "pl0t",
-  "version": "1.11.4",
+  "version": "1.11.5",
   "license": "MIT",
   "description": "See a code project as a live map while Claude Code or Codex plans and codes in the background",
+  "type": "module",
   "bin": {
     "pl0t": "core/server.js"
   },
   "scripts": {
     "map": "node core/server.js",
     "desktop": "node desktop/open.js",
-    "test": "node test/all.js",
+    "test": "node test/unit/run.js",
     "test:screens": "node test/screens/run.js",
-    "test:prompts": "node test/prompts.js",
+    "test:prompts": "node test/unit/prompts.js",
     "style": "prettier --check . && eslint .",
     "style:fix": "eslint --fix . && prettier --write ."
   },

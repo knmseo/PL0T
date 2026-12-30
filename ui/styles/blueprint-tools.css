@@ -1,0 +1,222 @@
+.bpin::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  background: var(--hi);
+  border: 1px solid var(--bg);
+  border-radius: var(--round);
+}
+.bpin.d::before {
+  background: var(--acc);
+  border-radius: 50%;
+}
+:is(.bn:hover, .bn.pick) .bpin {
+  opacity: 1;
+}
+.bpin:hover::before {
+  width: 13px;
+  height: 13px;
+}
+@media (hover: none) {
+  .bpin {
+    opacity: 1;
+  }
+}
+.moving .bpin {
+  opacity: 0 !important;
+}
+.bpview.far :is(.br, .bw, .bh i, .bpins) {
+  visibility: hidden;
+}
+.bpview.far .bt {
+  font-size: 1.35em;
+}
+.bptools {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 4px 14px 6px var(--in-x);
+  background: var(--bg);
+  cursor: default;
+}
+.bptools button {
+  color: var(--dim);
+  padding: 1px;
+}
+.bptools button.warn {
+  color: var(--warn);
+}
+.bptools button:hover {
+  background: var(--pick);
+  color: var(--hi);
+}
+.bpfoot .chead {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.bpfoot dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 14px;
+  margin: 6px 0 0;
+}
+.bpfoot dl:empty {
+  display: none;
+}
+.bpfoot dt {
+  color: var(--dim);
+}
+.bpfoot dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.bpfoot p {
+  margin: 6px 0 0;
+}
+.bpform {
+  display: grid;
+  gap: 6px;
+}
+.bpform label {
+  display: grid;
+  grid-template-columns: 9ch minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+}
+.bpform .acts {
+  margin-top: 4px;
+}
+#prep.blue {
+  grid-template-columns: min(var(--side, 58vw), calc(100vw - 420px)) 9px minmax(0, 1fr);
+}
+#prep.blue.nospace {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 820px) {
+  #prep.blue {
+    grid-template: minmax(0, 60vh) minmax(0, 1fr) / minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  #panes {
+    flex-wrap: wrap;
+  }
+}
+#panes button {
+  flex: none;
+}
+.bpins em {
+  font-style: normal;
+  color: var(--dim);
+}
+.bpin.idle::before {
+  background: var(--bg);
+  border: 2px solid var(--acc);
+}
+.bpin:hover::after {
+  content: attr(data-say);
+  position: absolute;
+  left: 20px;
+  top: -3px;
+  z-index: 6;
+  white-space: nowrap;
+  background: var(--bg);
+  color: var(--hi);
+  border: 1px solid var(--line2);
+  border-radius: var(--round);
+  padding: 1px 8px;
+  pointer-events: none;
+}
+.bn:hover {
+  z-index: 4;
+}
+.bpfoot h3 {
+  margin: 12px 0 2px;
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--dim);
+}
+.bpfoot h3::before,
+.bpfoot h3::after {
+  content: none;
+}
+.bplist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bplist li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+}
+.bplist li + li {
+  border-top: 1px dashed var(--line);
+}
+.bplist li.on {
+  background: var(--pick);
+}
+.bprow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  text-align: left;
+  white-space: normal;
+  padding: 5px 6px;
+  color: var(--ink);
+}
+.bprow::before,
+.bprow::after {
+  content: none;
+}
+.bprow b {
+  color: var(--hi);
+  overflow-wrap: anywhere;
+}
+.bplist li > button:last-child:not(.bprow) {
+  flex: none;
+}
+.bpkey {
+  align-items: center;
+  gap: 6px 14px !important;
+}
+.bpkey svg {
+  display: block;
+}
+.bpkey :is(.ko, .kp) {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+}
+.bpkey .kp {
+  stroke: var(--acc);
+  stroke-width: 2;
+}
+.bpkey .kf {
+  fill: var(--dim);
+}
+.bpkey .kf2 {
+  fill: var(--hi);
+}
+.bpkey .kd {
+  fill: var(--acc);
+}
+.bpkey .acc {
+  color: var(--acc);
+}
+.bpkey .ok {
+  color: var(--ok);
+}
+.bptools [aria-expanded='true'] {
+  color: var(--hi);
+  background: var(--pick);
+}

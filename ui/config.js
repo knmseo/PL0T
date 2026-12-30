@@ -1,14 +1,11 @@
-'use strict';
-
 /* What you may want to change about the page, in one file: what it remembers, and the models it offers.
-   The app's own numbers and names are in core/config.js. The colours are in themes.js, the keys in commands.js. */
-
+   The app's own numbers and names are in core/config.js. The colours are in shell/themes.js, the keys in shell/commands.js. */
 /* Everything the page remembers, with what it is before you choose. It is kept in settings.json.
    A name that ends in ':' is kept for each project apart: 'chat:/code/shop'. */
-const REMEMBERED = {
+export const REMEMBERED = {
   // Settings
   lang: 'en',
-  look: {}, // theme, text size, how much to show: see lookPref in themes.js
+  look: {}, // theme, text size, how much to show: see lookPref in shell/themes.js
   keys: {}, // only the shortcuts you changed
   agent: {}, // engine, model, effort and budget
   openWith: 'choose', // 'last': open a project the way you left it
@@ -46,12 +43,12 @@ const REMEMBERED = {
 
 /* The exact Claude models you can pick. "Newest" follows Claude Code, so it moves on by itself, and any other name can be typed.
    Codex keeps its own list. */
-const CLAUDE_MODELS = [
+export const CLAUDE_MODELS = [
   ['Fable', ['5.2', '5.1', '5']],
   ['Opus', ['5.6', '5.5', '5', '4.8', '4.7', '4.6']],
   ['Sonnet', ['5.6', '5.5', '5', '4.6']],
   ['Haiku', ['5.5', '4.5']],
 ];
 /* Names that aren't simply claude-<name>-<version> */
-const MODEL_IDS = { 'Haiku 4.5': 'claude-haiku-4-5-20251001' };
-const MODEL_EXAMPLE = { claude: 'claude-opus-5-6', codex: 'gpt-…' };
+export const MODEL_IDS = { 'Haiku 4.5': 'claude-haiku-4-5-20251001' };
+export const MODEL_EXAMPLE = { claude: 'claude-opus-5-6', codex: 'gpt-…' };

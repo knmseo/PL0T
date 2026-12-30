@@ -1,0 +1,84 @@
+/* ---------- github ---------- */
+.gitp a,
+.md a {
+  color: var(--in);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+:is(.gitp, .md) a:hover {
+  text-decoration: underline;
+}
+.gitp a.btn {
+  color: var(--ink);
+}
+.hubwho {
+  margin-bottom: 6px;
+}
+.hubwho + .gtop {
+  margin-bottom: 10px;
+}
+.htitle {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+.hbody {
+  padding: 2px 0 6px;
+}
+.hsay {
+  margin-top: calc(14px * var(--sp));
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+}
+.gitp .cm {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+.write textarea[data-keep^='hub:'],
+.nt textarea,
+.hnew :is(input, textarea) {
+  width: 100%;
+}
+.hnew label {
+  display: block;
+}
+.dl i[data-hline] {
+  cursor: pointer;
+}
+.dl i[data-hline]:hover {
+  color: var(--onacc);
+  background: var(--acc);
+}
+.nt {
+  border-left: 2px solid var(--acc);
+  margin: 6px 14px 8px 94px;
+  padding: 2px 12px 8px;
+  line-height: var(--lh);
+  background: var(--bg);
+}
+.nt .cm {
+  margin-top: 6px;
+}
+.sure textarea {
+  width: 100%;
+  resize: vertical;
+}
+.sure .ckl {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.sure fieldset {
+  border: 0;
+  padding: 0;
+  margin: 8px 0;
+}
+.sure .ckl input {
+  width: auto;
+  accent-color: var(--acc);
+}
+#home label {
+  display: block;
+  margin-bottom: 8px;
+}
+#home label input {
+  width: 100%;
+}

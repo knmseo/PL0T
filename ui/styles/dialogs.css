@@ -1,0 +1,323 @@
+/* ---------- menu, finder, settings: hard shadows, no blur ---------- */
+#menu {
+  position: fixed;
+  z-index: 20;
+  background: var(--bg);
+  border: 1px solid var(--acc);
+  border-radius: var(--round);
+  min-width: 210px;
+  padding: 4px;
+  box-shadow: 7px 7px 0 #000a;
+}
+#menu kbd {
+  float: right;
+  margin-left: 24px;
+}
+#menu small {
+  color: var(--dim);
+}
+#menu hr {
+  border: 0;
+  border-top: 1px dashed var(--line2);
+  margin: 4px 0;
+}
+#menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: calc(4px * var(--sp)) 10px;
+}
+#menu button:disabled {
+  color: color-mix(in srgb, var(--dim) 72%, var(--bg));
+}
+#menu button:is(:hover, :focus):not(:disabled) {
+  background: var(--acc);
+  color: var(--onacc);
+  outline: none;
+}
+#menu button:is(:hover, :focus):not(:disabled) * {
+  color: inherit;
+}
+#finder {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #000a;
+  padding: 9vh 16px 0;
+}
+#finder > div {
+  max-width: 680px;
+  margin: auto;
+  background: var(--bg);
+  border: 3px double var(--acc);
+  border-radius: var(--round);
+  box-shadow: 10px 10px 0 #000a;
+  position: relative;
+}
+#finder > div::before {
+  content: '>';
+  position: absolute;
+  left: 14px;
+  top: 10px;
+  color: var(--acc);
+  font-weight: 700;
+  font-size: 16px;
+}
+#q {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px dashed var(--line2);
+  background: none;
+  padding: 10px 14px 10px 34px;
+  font-size: 16px;
+  color: var(--hi);
+}
+#hits {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 60vh;
+  overflow: auto;
+}
+#hits:empty {
+  display: none;
+}
+#hits li {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+#hits li > * {
+  overflow-wrap: anywhere;
+}
+#hits li.on {
+  background: var(--acc);
+  color: var(--onacc);
+}
+#hits li.on * {
+  color: inherit;
+}
+#settings,
+.sure {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.sure {
+  z-index: 60;
+}
+.box {
+  position: relative;
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  width: min(980px, 100%);
+  height: min(680px, 100%);
+  background: var(--bg);
+  border: 3px double var(--acc);
+  border-radius: var(--round);
+  overflow: hidden;
+  box-shadow: 10px 10px 0 #000a;
+}
+.box nav {
+  border-right: 1px dashed var(--line2);
+  padding: 16px 10px;
+  overflow: auto;
+}
+.box nav .dim {
+  padding: 0 9px;
+  margin: 0 0 5px;
+}
+.box nav .dim::before {
+  content: '-- ';
+}
+.box nav button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 5px 9px;
+}
+.box nav button + .dim {
+  margin-top: 18px;
+}
+.box nav .on {
+  background: var(--acc);
+  color: var(--onacc);
+  font-weight: 700;
+}
+.page {
+  overflow: auto;
+  padding: 18px 46px 30px 26px;
+}
+.page h1 {
+  margin: 0 30px 8px 0;
+}
+.page h2 {
+  margin: 22px 0 0;
+}
+.x {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  color: var(--dim);
+}
+.x:hover {
+  background: var(--acc);
+  color: var(--onacc);
+}
+.set {
+  display: flex;
+  gap: 18px;
+  justify-content: space-between;
+  align-items: center;
+  padding: calc(10px * var(--sp)) 0;
+  border-bottom: 1px dashed var(--line);
+}
+.set > div:first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.set .ctl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  max-width: 60%;
+}
+.set.tall {
+  display: block;
+}
+.set input[type='number'] {
+  width: 96px;
+}
+.set input[type='search'] {
+  flex: 1;
+}
+.set input[type='color'] {
+  width: 44px;
+  height: 28px;
+  padding: 2px;
+  background: none;
+  border: 1px solid var(--line2);
+  cursor: pointer;
+}
+.set input[type='range'] {
+  accent-color: var(--acc);
+  width: 150px;
+}
+.themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.themes button {
+  padding: 8px;
+  text-align: left;
+  white-space: normal;
+  border: 1px solid var(--line);
+}
+.themes button:hover {
+  border-color: var(--hi);
+}
+.themes b {
+  display: block;
+  margin-top: 7px;
+}
+.themes small {
+  color: var(--dim);
+}
+.themes .on {
+  border-color: var(--acc);
+}
+.themes .on b {
+  color: var(--acc);
+}
+.themes .on b::before {
+  content: '* ';
+}
+.mini {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  height: 42px;
+  border: 1px solid;
+  padding: 0 9px;
+}
+.mini i {
+  width: 12px;
+  height: 12px;
+}
+.mini u {
+  text-decoration: none;
+  margin-left: auto;
+}
+.mini u + u {
+  margin-left: 0;
+}
+.btn {
+  display: inline-block;
+  text-decoration: none;
+  color: var(--ink);
+}
+.code2 {
+  font-size: 1.5em;
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+.sure > div {
+  background: var(--bg);
+  border: 3px double var(--acc);
+  border-radius: var(--round);
+  padding: 18px 20px;
+  max-width: 420px;
+  box-shadow: 10px 10px 0 #000a;
+}
+.sure p {
+  margin: 0 0 8px;
+  color: var(--hi);
+}
+.sure .acts {
+  justify-content: flex-end;
+}
+#note {
+  position: fixed;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  background: var(--hi);
+  color: var(--bg);
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: var(--round);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 70;
+  max-width: 90vw;
+  overflow-wrap: anywhere;
+}
+#note::before {
+  content: '>> ';
+}
+#note.on {
+  opacity: 1;
+}
+.glass {
+  background:
+    radial-gradient(90% 80% at 12% 8%, color-mix(in srgb, var(--in) 38%, var(--bg)), transparent),
+    radial-gradient(80% 90% at 92% 92%, color-mix(in srgb, var(--acc) 26%, var(--bg)), transparent), var(--bg);
+}
+.glass .body {
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+}
+.glass :is(.tbar b, .tbar span i, .tbar button) {
+  border-radius: 4px;
+}

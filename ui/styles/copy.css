@@ -1,0 +1,37 @@
+/* copying */
+.cp {
+  color: var(--dim);
+  font-weight: 400;
+}
+.cp:hover {
+  color: var(--hi);
+}
+.cp.ok {
+  color: var(--ok);
+}
+.prebox {
+  position: relative;
+}
+.prebox > .cp {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+  padding: 0 4px;
+  background: var(--bg);
+  opacity: 0;
+}
+.prebox:is(:hover, :focus-within) > .cp {
+  opacity: 1;
+}
+@media (hover: none) {
+  .prebox > .cp {
+    opacity: 1;
+  }
+}
+.prebox > pre {
+  min-height: 2.2em;
+}
+.row2 {
+  display: flex;
+  gap: 8px;
+}

@@ -1,8 +1,6 @@
-'use strict';
-
-const fs = require('fs');
-const path = require('path');
-const {
+import fs from 'fs';
+import path from 'path';
+import {
   check,
   chromium,
   noErrors,
@@ -13,7 +11,7 @@ const {
   sleep,
   startServer,
   tempDir,
-} = require('./lib.js');
+} from './lib.js';
 
 const dir = tempDir('codex');
 const B = path.join(dir, 'bin');
@@ -26,7 +24,7 @@ const env = {
 };
 
 function fake(n) {
-  fs.copyFileSync(path.join(root, 'test', `fake-${n}.js`), `${B}/${n}`);
+  fs.copyFileSync(path.join(root, 'test', 'fakes', `${n}.cjs`), `${B}/${n}`);
   fs.chmodSync(`${B}/${n}`, 0o755);
 }
 
@@ -254,13 +252,13 @@ async function main() {
     await until(() => context.pages().length === 1);
     check('leaving Prep closes its windows', true);
     await evaluate(() => {
-      HAS = { claude: false, codex: true };
+      setInstalled({ claude: false, codex: true });
       window.PREFS.agent = null;
       return findEngine();
     });
     check('only Codex installed: Codex, without choosing', (await evaluate(() => ENGINE)) === 'codex');
     await evaluate(() => {
-      HAS = { claude: true, codex: false };
+      setInstalled({ claude: true, codex: false });
       return findEngine();
     });
     check(

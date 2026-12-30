@@ -1,20 +1,22 @@
-'use strict';
-
 /* Every number, name and place you may want to change, in one file. What belongs to the screen is in ui/config.js.
-   The limits of a plan are in plan.js, because the page uses that file too. */
-const os = require('os');
-const path = require('path');
+   The limits of a plan are in shared/plan/format.js, because the page uses that file too. */
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-const SECOND = 1000;
-const MINUTE = 60 * SECOND;
-const WINDOWS = process.platform === 'win32';
-const MAC = process.platform === 'darwin';
+/* The folder PL0T itself is in */
+export const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+export const SECOND = 1000;
+export const MINUTE = 60 * SECOND;
+export const WINDOWS = process.platform === 'win32';
+export const MAC = process.platform === 'darwin';
 
 /* Only this computer can reach PL0T. Changing this would open your projects to your whole network. */
-const HOST = '127.0.0.1';
+export const HOST = '127.0.0.1';
 
 /* Environment variables. The first two are for you; the others are how the desktop icon talks to the program it starts. */
-const ENV = {
+export const ENV = {
   home: 'PL0T_HOME', // a different folder for PL0T's own files
   browser: 'PL0T_BROWSER', // the browser to show the window with
   run: 'PL0T_RUN', // this is the program in the background, not the icon
@@ -24,11 +26,11 @@ const ENV = {
 };
 
 /* Places. These are functions because the environment can be set after this file was read. */
-const home = () => process.env[ENV.home] || path.join(os.homedir(), '.pl0t');
-const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+export const home = () => process.env[ENV.home] || path.join(os.homedir(), '.pl0t');
+export const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 
 /* How long to wait for something, in milliseconds */
-const WAIT = {
+export const WAIT = {
   // after the last change, before acting on it
   save: 200,
   settings: 250,
@@ -65,7 +67,7 @@ const WAIT = {
 };
 
 /* How much of something is kept or sent. Texts are in characters, files in bytes. */
-const MOST = {
+export const MOST = {
   message: 20_000, // what you type
   quoted: 4_000, // the words of an answer you reply to
   plan: 400_000,
@@ -90,10 +92,10 @@ const MOST = {
 };
 
 /* An agent hears its rules, and the whole plan, again after this many messages: a long conversation gets shortened, and they may be lost */
-const REMIND_EVERY = 12;
+export const REMIND_EVERY = 12;
 
 /* What Claude Code may use. Codex works in a sandbox instead (codex.js). */
-const TOOLS = {
+export const TOOLS = {
   read: 'Read,Grep,Glob',
   write: 'Read,Grep,Glob,Edit,Write,NotebookEdit,Bash,PowerShell,Task,TodoWrite,WebSearch,WebFetch',
   web: 'WebSearch,WebFetch',
@@ -102,10 +104,10 @@ const TOOLS = {
 };
 
 /* Commands that never run, whatever you allowed: whoever owns the repository pushes and merges */
-const NEVER = ['git push', 'git merge', 'gh pr merge'];
+export const NEVER = ['git push', 'git merge', 'gh pr merge'];
 
 /* Commands that run without asking: they check or look, and change nothing */
-const FREE = [
+export const FREE = [
   'npm test',
   'npm run test',
   'npm run build',
@@ -126,20 +128,3 @@ const FREE = [
   'git diff',
   'git log',
 ];
-
-module.exports = {
-  SECOND,
-  MINUTE,
-  WINDOWS,
-  MAC,
-  HOST,
-  ENV,
-  WAIT,
-  MOST,
-  REMIND_EVERY,
-  TOOLS,
-  NEVER,
-  FREE,
-  home,
-  codexHome,
-};

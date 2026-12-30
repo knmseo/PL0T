@@ -1,14 +1,15 @@
-'use strict';
-
 /* What the desktop icon runs. It starts PL0T in the background and shows its window; if PL0T is already running, it only shows the window.
    PL0T ends by itself once its window is closed, but first lets Claude finish what it is doing. */
-const fs = require('fs');
-const path = require('path');
-const { spawn, spawnSync } = require('child_process');
-const desk = require('../core/desk.js');
-const { ENV, MAC, WAIT, WINDOWS, home } = require('../core/config.js');
-const { makeDir, readJson, writeJson } = require('../core/shared/disk.js');
-const { showWindow, windowGone, endWindow } = require('./browser.js');
+import { spawn, spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { ENV, MAC, ROOT, WAIT, WINDOWS, home } from '../core/config.js';
+import * as desk from '../core/server/desk.js';
+import { makeDir, readJson, writeJson } from '../core/shared/disk.js';
+import { endWindow, showWindow, windowGone } from './browser.js';
+
+const OPEN = path.join(ROOT, 'desktop', 'open.js');
 const file = (n) => path.join(home(), n);
 const note = () => readJson(file('running.json'));
 const alive = async (url) => {
@@ -29,11 +30,11 @@ function background(env = {}) {
     /* the first time, or still in use */
   }
   const log = fs.openSync(file('log.txt'), 'w', 0o600);
-  spawn(process.execPath, [__filename], {
+  spawn(process.execPath, [OPEN], {
     detached: true,
     windowsHide: true,
     stdio: ['ignore', log, log],
-    cwd: require('os').homedir(),
+    cwd: os.homedir(),
     env: { ...process.env, [ENV.run]: '1', ...env },
   }).unref();
 }
@@ -71,7 +72,7 @@ function handed(name) {
 }
 
 async function serve() {
-  const { start } = require('../core/server.js');
+  const { start } = await import('../core/server.js'); // not needed when PL0T is already running
   const again = handed(ENV.again);
   const reuse = handed(ENV.reuse);
   delete process.env[ENV.run];
@@ -107,7 +108,7 @@ async function serve() {
     }
   writeJson(file('running.json'), { url: on.url, me: process.pid });
   fs.rmSync(file('starting'), { force: true });
-  tell(`Started ${require('../package.json').version}`);
+  tell(`Started ${readJson(path.join(ROOT, 'package.json')).version}`);
   /* A mistake in one action shouldn't take the whole app down: it goes in the log */
   for (const s of ['uncaughtException', 'unhandledRejection'])
     process.on(s, (e) => tell('Problem: ' + (e?.stack || e)));

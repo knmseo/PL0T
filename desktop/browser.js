@@ -1,13 +1,11 @@
-'use strict';
-
 /* The window: Chrome, Edge or Brave showing only PL0T, without tabs or an address bar. It gets a profile of its own, apart from your normal browsing. */
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
-const { spawn, execFileSync } = require('child_process');
-const { ENV, MAC, WINDOWS, home } = require('../core/config.js');
-const { makeDir } = require('../core/shared/disk.js');
-const { openOut } = require('../core/programs.js');
+import { execFileSync, spawn } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { ENV, MAC, WINDOWS, home } from '../core/config.js';
+import { makeDir } from '../core/shared/disk.js';
+import { openOut } from '../core/shared/programs.js';
 
 function candidates() {
   const e = process.env;
@@ -50,7 +48,7 @@ const isFile = (p) => {
 
 /* -> the window's process number, or 0 when it opened as a normal browser tab.
    When that browser was already running, the new process hands over to it and ends at once: then handed() is called, because its number says nothing. */
-function showWindow(url, handed = () => {}) {
+export function showWindow(url, handed = () => {}) {
   const file = candidates().find(isFile);
   const dir = path.join(home(), 'window');
   if (!file) {
@@ -92,7 +90,7 @@ const lockPid = () => {
 };
 
 /* true only when it's certain the window's browser is no longer running */
-function windowGone(pid) {
+export function windowGone(pid) {
   const p = (process.platform !== 'win32' && lockPid()) || pid;
   if (!p) return false;
   try {
@@ -104,7 +102,7 @@ function windowGone(pid) {
 }
 
 /* On a Mac, a browser stays in the Dock after its last window closes. This ends PL0T's own one, and only that: it goes by the profile folder. */
-function endWindow() {
+export function endWindow() {
   if (WINDOWS) return;
   const dir = path.join(home(), 'window');
   try {
@@ -120,5 +118,3 @@ function endWindow() {
     /* it already ended */
   }
 }
-
-module.exports = { showWindow, windowGone, endWindow };

@@ -1,8 +1,6 @@
-'use strict';
-
-const fs = require('fs');
-const path = require('path');
-const {
+import fs from 'fs';
+import path from 'path';
+import {
   check,
   chromium,
   noErrors,
@@ -13,7 +11,7 @@ const {
   shotPath,
   startServer,
   tempDir,
-} = require('./lib.js');
+} from './lib.js';
 
 const dir = tempDir('github');
 const HUB = path.join(dir, 'hub');
@@ -45,10 +43,10 @@ async function main() {
     fs.mkdirSync(dir + d, { recursive: true });
   }
   for (const [a, b] of [
-    ['fake-gh.js', 'gh'],
-    ['fake-claude.js', 'claude'],
+    ['gh.cjs', 'gh'],
+    ['claude.cjs', 'claude'],
   ]) {
-    fs.copyFileSync(path.join(root, 'test', a), path.join(dir, 'bin', b));
+    fs.copyFileSync(path.join(root, 'test', 'fakes', a), path.join(dir, 'bin', b));
     fs.chmodSync(path.join(dir, 'bin', b), 0o755);
   }
   fs.writeFileSync(
@@ -332,7 +330,7 @@ insteadOf=https://github.com/
   check('a wrong address is explained', (await txt('#home .warn')).includes('project address'));
   await page.fill('#hfrom', 'https://github.com/boss/toys');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => P && P.name == 'toys', undefined, { timeout: 15000 });
+  await page.waitForFunction(() => window.P?.name == 'toys', undefined, { timeout: 15000 });
   check('downloaded and opened', fs.existsSync(path.join(dir, 'code', 'toys', '.git')));
   await page.waitForSelector('#empty [data-add]');
   await page.evaluate(() => useLayout({ dir: 'row', r: 0.4, a: 'git', b: 'diff' }));

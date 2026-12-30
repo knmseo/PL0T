@@ -1,8 +1,6 @@
-'use strict';
-
-const fs = require('fs');
-const path = require('path');
-const {
+import fs from 'fs';
+import path from 'path';
+import {
   check,
   chromium,
   fake,
@@ -13,7 +11,7 @@ const {
   shotPath,
   startServer,
   tempDir,
-} = require('./lib.js');
+} from './lib.js';
 
 const dir = tempDir('answers');
 const env = {
@@ -39,10 +37,10 @@ select 1;
     path.join(project, 'backend', '008_rename_sync.sql'),
     'alter table a rename to b;\n'.repeat(12),
   );
-  const seed = `const {Agent}=require('${root}/core/agent.js'),A=new Agent(${JSON.stringify(project)},()=>{});const T=(id,text,x)=>({id,text,mode:'code',refs:[],at:Date.now()-60000,took:10000,running:false,engine:'claude',files:[],denied:[],tokens:{fresh:74000,again:9000,out:1100},...x}),r=(x)=>({goal:'',did:[],found:[],next:'',finished:[],decided:[],asks:[],steps:[],...x});
+  const seed = `const {Agent}=await import('${root}/core/agent/agent.js'),A=new Agent(${JSON.stringify(project)},()=>{});const T=(id,text,x)=>({id,text,mode:'code',refs:[],at:Date.now()-60000,took:10000,running:false,engine:'claude',files:[],denied:[],tokens:{fresh:74000,again:9000,out:1100},...x}),r=(x)=>({goal:'',did:[],found:[],next:'',finished:[],decided:[],asks:[],steps:[],...x});
     const old=r({found:['The command was blocked again because this session cannot receive approvals, so backend/check.sql is still untested.','Running backend/check.sql in Supabase is safe as a first test because it only reads.'],next:'Run backend/check.sql in Supabase and send me the eight rows or the error.',asks:[{question:'What did backend/check.sql show in Supabase?',options:[{label:'001 to 007 present, 008 missing',changes:['Step 2 can start','backend/008_rename_sync.sql']},{label:'Something else is incomplete or missing',changes:['Send the not_found text','Fix that before step 2']},{label:'It gave an error',changes:['Send the error message','check.sql']}]}]});
     A.data.chats=[{id:'c1',title:'Rename sync',at:1,active:2,session:null,plan:null,turns:[T('t1','write a check',{report:r({did:['Wrote backend/check.sql, which lists which migrations are in the database'],next:'Run it once'}),full:'Wrote the check.',files:[{path:'backend/check.sql',how:'new'}]}),T('t2','why can’t you run it?',{report:old,full:'I could not run the check, because PL0T only lets me run commands you allow and nobody can answer that question while I work.\\n\\n\`backend/check.sql\` is the small script I made in the last message. It only reads your database and lists which of the eight migrations are in it.\\n\\nTo run it: open your project on supabase.com, then **SQL Editor**, paste the file in and press Run. You should see eight rows.',denied:[{tool:'Bash',command:"which psql postgres initdb docker node npm; ls /opt/homebrew/opt 2>/dev/null | grep -i postgres; docker info --format '{{.ServerVersion}}' 2>&1 | tail -1"}]})]}];A.flush();process.exit()`;
-  run(['node', '-e', seed], { env: env, check: true });
+  run(['node', '--input-type=module', '-e', seed], { env: env, check: true });
   const { server, url } = await startServer([project], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1200, height: 1250 } });

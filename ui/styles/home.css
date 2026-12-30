@@ -1,0 +1,81 @@
+/* ---------- start page: the big logo, then Dev and Prep side by side ---------- */
+.hin.first {
+  width: min(1160px, 100%);
+}
+.mast {
+  display: flex;
+  align-items: flex-end;
+  gap: 2ch;
+  margin: 0 0 calc(34px * var(--sp));
+}
+.mast .ver {
+  line-height: 1.2;
+  white-space: nowrap;
+}
+/* its rows are two letters high, whatever the font, so the slashes line up */
+.logo.big {
+  font-size: clamp(9px, 1.75vw, 21px);
+  line-height: 2ch;
+  margin: 0;
+  flex: none;
+}
+.box nav .logo {
+  font-size: 11px;
+  margin: 0 9px 18px;
+}
+.two1 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(24px * var(--sp)) calc(40px * var(--sp));
+}
+.two1 section {
+  display: flex;
+  flex-direction: column;
+}
+.two1 section > .dim {
+  margin: 0 0 6px;
+}
+.two1 section + section {
+  border-left: 1px dashed var(--line2);
+  padding-left: calc(40px * var(--sp));
+  margin-left: calc(-40px * var(--sp) + 0px);
+}
+.two1 {
+  column-gap: calc(80px * var(--sp));
+}
+.two1 .hlist {
+  max-height: 40vh;
+  margin-bottom: 6px;
+}
+.two1 .hline > .dim {
+  white-space: nowrap;
+}
+.hin label {
+  display: block;
+  margin: 0 0 10px;
+}
+.hin label input {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+}
+@media (max-width: 820px) {
+  .two1 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .two1 section + section {
+    border-left: 0;
+    border-top: 1px dashed var(--line2);
+    padding: 18px 0 0;
+    margin: 0;
+  }
+  .logo.big {
+    font-size: min(2vw, 14px);
+  }
+  .box nav .logo {
+    display: none;
+  }
+  .mast {
+    flex-wrap: wrap;
+  }
+}

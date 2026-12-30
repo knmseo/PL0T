@@ -1,0 +1,334 @@
+/* ---------- the open space: boxes and lines you can walk around in (ui/space) ---------- */
+#prepSpace {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.pbox {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.pnone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 44px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 20px;
+}
+.pnone:empty {
+  display: none;
+}
+.pnone > .blank {
+  background: var(--bg);
+  padding: 14px 22px 8px;
+}
+.ptools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 4px 14px 6px 12px;
+  border-top: 1px dashed var(--line);
+  background: var(--bg);
+  z-index: 3;
+}
+.plane {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.pview {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  cursor: default;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background-image: radial-gradient(circle at 1px 1px, var(--line2) 1px, transparent 1.2px);
+}
+.pview:focus-visible {
+  outline: none;
+}
+.pview:is(.drag, .moving) {
+  cursor: grabbing;
+}
+.pview.pulling,
+.pview.pulling * {
+  cursor: crosshair !important;
+}
+.pworld {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.pworld.glide {
+  transition: transform 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pworld.glide {
+    transition: none;
+  }
+}
+.plines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.plines path {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+}
+.plines .on {
+  stroke: var(--hi);
+}
+.plines :is(.new, .pull) {
+  stroke: var(--acc);
+  stroke-dasharray: 5 5;
+}
+.pghost {
+  position: absolute;
+  border: 1px dashed var(--acc);
+  border-radius: var(--round);
+  pointer-events: none;
+}
+.pghost[hidden] {
+  display: none;
+}
+.pb {
+  position: absolute;
+  border: 1px solid var(--line2);
+  border-radius: var(--round);
+  background: var(--bg);
+  line-height: 1.5;
+}
+.pb:hover {
+  border-color: var(--dim);
+}
+.pb.pick {
+  border-color: var(--hi);
+  box-shadow: 0 0 0 1px var(--hi);
+}
+.pb.lifted {
+  opacity: 0.85;
+  z-index: 5;
+}
+.pb.q {
+  background: var(--up);
+}
+.pb.busy {
+  border-style: dashed;
+}
+.pb.pnew {
+  border: 1px dashed var(--acc);
+  z-index: 2;
+}
+.pbh {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 5px 6px 3px 14px;
+  cursor: grab;
+  touch-action: none;
+}
+.pbh:empty,
+.pbf:empty,
+.pbm:empty {
+  display: none;
+}
+.pbh > b {
+  color: var(--acc);
+}
+.q > .pbh > b {
+  color: var(--ok);
+}
+.pbh > :is(b, span) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pbh > .dim {
+  flex: none;
+}
+.pbh .x2 {
+  color: var(--dim);
+}
+.pbh .tok {
+  white-space: normal;
+}
+.pbb {
+  padding: 0 14px 10px;
+  max-height: 520px;
+  overflow: hidden;
+  user-select: text;
+  -webkit-user-select: text;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.pb.open > .pbb,
+.pnew > .pbb {
+  max-height: none;
+}
+.pb.pick.cut > .pbb {
+  overflow-y: auto;
+}
+.grab > .pbb {
+  cursor: pointer;
+}
+.pbb .md > :first-child {
+  margin-top: 0;
+}
+.pbb .md > :last-child {
+  margin-bottom: 0;
+}
+.asked {
+  color: var(--hi);
+}
+.pbb .doing {
+  padding: 2px 0;
+}
+.pb.cut:not(.pick) > .pbb {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 46px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 46px), transparent);
+}
+.pbm {
+  display: block;
+  margin: 2px 8px 8px;
+}
+.pbf {
+  padding: 0 14px 12px;
+}
+.pbf .kept {
+  margin-top: 0;
+}
+.pbf .askbox {
+  margin-top: 10px;
+}
+.pnew > .pbb {
+  padding: 10px 12px;
+}
+.quoted {
+  margin: 0 0 8px;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--acc);
+  color: var(--dim);
+  max-height: 7.5em;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.pbe {
+  position: absolute;
+  touch-action: none;
+}
+.pbe:is(.l, .r) {
+  top: 0;
+  bottom: 0;
+  width: 14px;
+}
+.pbe.r {
+  right: -9px;
+}
+.pbe.l {
+  left: -9px;
+}
+.pbe.b {
+  left: 0;
+  right: 0;
+  bottom: -9px;
+  height: 14px;
+}
+.pb:not(.grab) > .pbe {
+  display: none;
+}
+.pbe {
+  cursor: crosshair;
+}
+.pbe::before {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: var(--acc);
+  border: 1px solid var(--bg);
+  opacity: 0;
+}
+.pbe.r::before {
+  right: 4px;
+  top: 16px;
+}
+.pbe.l::before {
+  left: 4px;
+  top: 16px;
+}
+.pbe.b::before {
+  left: calc(50% - 5px);
+  bottom: 4px;
+}
+.grab:is(:hover, .pick) > .pbe.r::before,
+.pbe:hover::before {
+  opacity: 1;
+}
+.pview.pulling .pbe {
+  pointer-events: none;
+}
+.pask {
+  position: absolute;
+  z-index: 4;
+  background: var(--bg);
+  border: 1px solid var(--acc);
+  color: var(--hi);
+  padding: 2px 8px;
+}
+.pask[hidden] {
+  display: none;
+}
+.pfar {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 10px 16px;
+  font-size: 2em;
+  line-height: 1.35;
+  color: var(--ink);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.pfar b {
+  display: block;
+  color: var(--acc);
+}
+.q > .pfar {
+  color: var(--hi);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pview.far .pb:not(.pnew) > .pfar {
+  display: block;
+}
+.pview.far .pb.q > .pfar {
+  line-height: 40px;
+}
+.pview.far .pb:not(.pnew) > :is(.pbh, .pbb, .pbf, .pbm) {
+  visibility: hidden;
+}
+.pview.far .pb {
+  border-width: 2px;
+}
+@media (hover: none) {
+  .grab > .pbe.r::before {
+    opacity: 1;
+  }
+}

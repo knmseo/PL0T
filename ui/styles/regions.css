@@ -1,0 +1,150 @@
+/* regions: areas of the open space whose lines share what they know */
+.parea {
+  position: absolute;
+  border: 1px dashed var(--in);
+  border-radius: var(--round);
+  background: color-mix(in srgb, var(--in) 5%, var(--bg));
+}
+.parea:hover {
+  border-style: solid;
+}
+.parea.pick {
+  border: 1px solid var(--in);
+  box-shadow: 0 0 0 1px var(--in);
+}
+.parea.over {
+  background: color-mix(in srgb, var(--in) 16%, var(--bg));
+  border-style: solid;
+}
+.parea.lifted {
+  opacity: 0.85;
+}
+.pah {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 10px 6px 16px;
+  cursor: grab;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pah input {
+  width: auto !important;
+  color: var(--in) !important;
+  font-weight: 700;
+}
+.pah .x2 {
+  margin-left: auto;
+  color: var(--dim);
+}
+.pas {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  border-right: 3px solid var(--in);
+  border-bottom: 3px solid var(--in);
+  opacity: 0.55;
+}
+.parea:is(:hover, .pick) > .pas {
+  opacity: 1;
+}
+.pview.far .pah {
+  padding: 3px 20px;
+}
+.pview.far .pah input {
+  font-size: 2em;
+  line-height: 1.3;
+  padding: 0 !important;
+  pointer-events: none;
+}
+.pview.far .pah > :not(input) {
+  display: none;
+}
+.pview.sketch,
+.pview.sketch * {
+  cursor: crosshair !important;
+}
+.plines .also {
+  stroke: var(--in);
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+.plines .also.on {
+  stroke: var(--in);
+  stroke-dasharray: none;
+  stroke-width: 1.5;
+}
+.pb.aim {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 1px var(--acc);
+}
+.notes .nk {
+  flex: none;
+  min-width: 9ch;
+  padding: 0;
+  text-align: left;
+  color: var(--dim);
+}
+.notes .nk::before,
+.notes .nk::after {
+  content: none;
+}
+.notes .k-decision .nk {
+  color: var(--ok);
+}
+.notes .k-rejected .nk {
+  color: var(--bad);
+}
+.notes .k-open .nk {
+  color: var(--warn);
+}
+.notes textarea {
+  resize: none;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+.rgsec {
+  border-left: 2px solid var(--in);
+  padding-left: 12px;
+  margin: 14px 0;
+}
+.rgsec.cur {
+  background: color-mix(in srgb, var(--in) 7%, transparent);
+}
+.rgsec h3 {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+.rgsec h3::before,
+.rgsec h3::after {
+  content: none;
+}
+.rgsec h3 .dim {
+  font-weight: 400;
+  font-size: 0.92em;
+}
+.rgsec h3 button {
+  color: var(--in);
+  font-weight: 700;
+  padding: 0;
+  white-space: normal;
+  text-align: left;
+}
+.rgl {
+  margin: 8px 0 0;
+}
+.rgl button {
+  padding: 0;
+  color: var(--hi);
+  white-space: normal;
+  text-align: left;
+}
+:is(.rgsec h3, .rgl) button::before,
+:is(.rgsec h3, .rgl) button::after {
+  content: none;
+}

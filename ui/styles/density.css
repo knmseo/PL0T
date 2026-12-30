@@ -1,0 +1,149 @@
+/* ---------- how much is on screen: 0 minimal, 1 relaxed (the default), 2 dense ---------- */
+:root {
+  --in-x: 14px;
+}
+:root[data-dense='1'] {
+  --sp: 1.5;
+  --lh: 1.6;
+  --in-x: 20px;
+}
+:root[data-dense='0'] {
+  --sp: 2;
+  --lh: 1.7;
+  --in-x: 26px;
+}
+:is(.talk, .gitp) :is(.t1, .t4) > *,
+.talk .scroll > *,
+.gitp[data-list] .scroll > * {
+  max-width: 960px;
+  margin-inline: auto;
+}
+:root:not([data-dense='2'])
+  :is(footer > button:not(#state), footer .keys, #live, #bLines, #bOpenAll, #bTidy, .meta .chip) {
+  display: none;
+}
+@media (hover: hover) {
+  :root:not([data-dense='2']) .pane:not(:hover, :focus-within) :is(.tbar button, #tools) {
+    opacity: 0;
+  }
+}
+:root[data-dense='0'] :is(.two, #bChanged, .turn .tag, #legend) {
+  display: none;
+}
+
+@media (max-width: 1240px) {
+  .keys {
+    display: none;
+  }
+}
+@media (max-width: 1120px) {
+  #live {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  .tbar {
+    cursor: default;
+  }
+  footer kbd {
+    display: none;
+  }
+  .fn dl {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .fn dd {
+    margin-bottom: 6px;
+  }
+  :is(#tools, header, .bar2, .t4 .r) button {
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+  footer {
+    line-height: 36px;
+  }
+  #settings {
+    padding: 0;
+  }
+  .box {
+    height: 100%;
+    border: 0;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .box nav {
+    display: flex;
+    gap: 4px;
+    padding: 8px 46px 8px 8px;
+    border-right: 0;
+    border-bottom: 1px dashed var(--line2);
+    overflow-x: auto;
+  }
+  .box nav .dim {
+    display: none;
+  }
+  .box nav button {
+    width: auto;
+    flex: none;
+  }
+  .page {
+    padding: 14px 16px 30px;
+  }
+  .set {
+    flex-wrap: wrap;
+  }
+  .set .ctl {
+    max-width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@container (max-width:560px) {
+  .fn dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px 0;
+  }
+  .fn dd {
+    margin-bottom: 7px;
+  }
+  .crumb input {
+    width: 130px;
+  }
+}
+.news {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  max-height: 30vh;
+  overflow: auto;
+}
+.gone {
+  margin: auto;
+  padding: 20px;
+}
+.ask1 + .ask1 {
+  margin-top: calc(16px * var(--sp));
+}
+.opt[aria-pressed='true'] {
+  border-color: var(--acc);
+  background: var(--pick);
+  color: var(--hi);
+}
+.own {
+  width: 100%;
+  margin-top: 5px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  background: none;
+}
+.own:focus {
+  outline: none;
+  border-color: var(--acc);
+}
+.ask1 ~ .acts {
+  align-items: center;
+  margin-top: 12px;
+}

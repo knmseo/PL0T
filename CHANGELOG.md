@@ -2,6 +2,10 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.11.5, 31 December 2026
+- Try again works in Prep. Once a plan or a note had been saved, pressing it did nothing until PL0T was opened again.
+- For whoever changes PL0T: the code is in folders by what it does, no file is longer than 400 lines except one, and every file says at the top what it uses from the others. The README has the map.
+
 ## 1.11.4, 30 December 2026
 - PL0T now has a license, MIT: use it, change it and share it.
 - An answer in Prep says how many notes it left again. It had stopped since 1.11.0.

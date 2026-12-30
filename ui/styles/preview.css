@@ -1,0 +1,147 @@
+/* ---------- preview and design: a page in a frame ---------- */
+.body.framep {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.framep .t1 {
+  display: grid;
+  gap: calc(5px * var(--sp));
+  padding-bottom: calc(7px * var(--sp));
+}
+.framep .t4 {
+  padding-top: calc(6px * var(--sp));
+  padding-bottom: calc(7px * var(--sp));
+  max-height: 45%;
+  overflow: auto;
+}
+.framep .t4 .doing {
+  padding: 0;
+}
+.fbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  align-items: center;
+}
+.fbar form {
+  flex: 1 1 120px;
+  display: flex;
+}
+.fbar input {
+  width: 100%;
+  padding: 1px 8px;
+}
+.fbar .pick1 {
+  max-width: 100%;
+}
+.fbar .big {
+  flex: 0 1 auto;
+}
+.fbox {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  margin: 0 3px 5px;
+}
+.fbox iframe {
+  position: absolute;
+  top: 0;
+  border: 0;
+  background: #fff;
+  color-scheme: light;
+  transform-origin: 0 0;
+}
+.fbox.sized {
+  background: var(--up);
+}
+.fnote {
+  flex: 1;
+  overflow: auto;
+  padding: 8px var(--in-x) 16px;
+}
+.pvlog {
+  max-height: 220px;
+  overflow: auto;
+  color: var(--dim);
+  white-space: pre-wrap;
+}
+.pverrs {
+  margin-top: 6px;
+}
+.pverrs p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.pvset {
+  max-width: 560px;
+}
+.pvkind {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--line);
+  cursor: pointer;
+}
+.pvkind [type='radio'] {
+  accent-color: var(--acc);
+  margin: 4px 0 0;
+}
+.pvkind b {
+  color: var(--hi);
+}
+.pvkind.dim b {
+  color: var(--dim);
+}
+.pvrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+.pvrow input {
+  flex: 1 1 170px;
+}
+.pvset .acts {
+  margin-top: 12px;
+}
+:is(body.dragging, body:has(.split.on)) iframe {
+  pointer-events: none;
+}
+.chip.el small {
+  max-width: 16ch;
+  display: inline-block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+.dsmade {
+  margin: 8px 0;
+}
+/* a window with one panel: nothing but the panel */
+.solo :is(#bar, #foot) {
+  display: none;
+}
+.solo .tbar {
+  cursor: default;
+}
+.solo .tbar button {
+  opacity: 1 !important;
+}
+.eng {
+  color: var(--acc);
+  padding: 0 6px;
+}
+#prep.noplan {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+#prep.noplan :is(#prepPlan, #prepBar),
+#prep.nospace :is(#prepSpace, #prepBar) {
+  display: none;
+}
+#prep.nospace {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}

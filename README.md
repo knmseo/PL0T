@@ -197,29 +197,27 @@ Links it can't see: names built while the program runs, and code loaded from oth
 
 ## Files
 
-- `core/js-reader.js` reads one JavaScript or TypeScript file
-- `core/other-readers.js` reads HTML, CSS, SQL and Python
-- `core/project.js` reads the folder and connects the files
-- `core/server.js` serves the map on this computer and watches for saves
-- `core/desk.js` keeps settings and the project list, and browses folders
-- `core/watch.js` notices saves
-- `core/git.js` is everything the Git panel can do
-- `core/github.js` is pull requests, issues, forks and downloads, through gh
-- `core/plan.js` is the plan format: reading, writing, changing, checking and merging. `core/plan-files.js` keeps plans as files
-- `core/allow.js` lets Claude Code run exactly the commands you allowed
-- `core/regions.js` writes and reads the file of each region in Prep
-- `core/prep.js` keeps Prep: its questions and answers with what each one knows, the plan with every version, and the notes
-- `core/preview.js` shows the project's page; `core/inside.js` is the script added to it; `core/design.js` keeps the mockups
-- `core/brief.js` is what an inquiry is told first: where the plan stands
-- `core/codex.js` runs Codex, in the same modes
-- `core/config.js` holds every limit, waiting time, place and allowed command; `ui/config.js` what the page remembers and the models it offers. Change things there first
-- `core/agent.js` is what Claude and Codex are asked to do in each mode, and what comes of it. `core/claude.js` runs Claude Code; `core/run-agent.js` is what running either has in common
-- `core/shared/` has small helpers: `values.js` for ids and texts, `disk.js` for PL0T's own files
-- `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
-- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `space.js` moving and zooming in the map, blueprint and Prep, `parts.js` what several panels share, `layout.js` where things go on the map, `planline.js` the plan line on the left, `blueprint.js` the Blueprint and `blueprint-layout.js` where its blocks and wires go, `prep.js` the Prep page and `plane.js` its open space, which knows nothing about PL0T and can be used elsewhere, `news.js` new versions and what changed, `frame.js` Preview and Design, `windows.js` panels in windows of their own, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
-- `core/update.js` updates PL0T itself. The version number is the one in `package.json`. To release one, raise that number, add its notes to the top of `CHANGELOG.md` in the same shape as the others, and push. Everyone's PL0T then offers it
-- `desktop/open.js` is what the icon runs, `browser.js` its window, `shortcut.js` makes the icon
-- `test/` holds the tests. `npm test` needs nothing installed. `npm run test:screens` presses every button in a real browser and needs `npm install` once. `npm run style` checks how the code is laid out, and `npm run style:fix` puts it right. `test/prompts/` holds every text PL0T sends to Claude or Codex, so a change there never happens by accident.
+- `core/` is the app itself. `core/server.js` starts it and answers the page; `core/config.js` holds every limit, waiting time, place and allowed command
+  - `server/` an open project, the files of the page, your settings and project list, noticing saves, and updating PL0T
+  - `agent/` asking Claude or Codex: the rules for each mode (`rules.js`), one message in Chat (`chat.js`), building a plan (`building.js`), inquiries, plan files, and accounts
+  - `prep/` the projects in Prep: answers and what each one knows (`answers.js`), the plan, the notes and the regions
+  - `project/` reading your code: which files there are, and what uses what
+  - `git/` the Git panel, GitHub through gh, downloads and undo
+  - `preview/` the project's page, and the mockups of Design
+  - `shared/` small helpers: PL0T's own files, ids and texts, and running other programs
+- `shared/plan/` is the plan format: reading, writing, changing, checking and merging. The app and the page both use it
+- `ui/` is everything on screen. `ui/main.js` starts it; `ui/config.js` holds what the page remembers and the models it offers
+  - `shell/` the panes, shortcuts, finder, settings, themes, the first page and separate windows
+  - `panels/` one folder or file for each panel: map, file, chat, inquiries, plan-line, blueprint, preview, git, github
+  - `prep/` the page of Prep
+  - `space/` the open space Prep is drawn on. It uses nothing else of PL0T, so it can become an app of its own
+  - `shared/` what several panels use: text, markdown, copying, menus, small windows
+  - `words/` menu text by topic, English and Korean side by side
+  - `styles/` one stylesheet for each part
+- `desktop/` is the icon, and the window it opens
+- `test/unit/` needs nothing installed: `npm test`. `test/screens/` presses the buttons in a real browser: `npm install` once, then `npm run test:screens`. `test/fakes/` stands in for claude, codex and gh. `npm run style` checks how the code is laid out, `npm run style:fix` puts it right. `test/prompts/` holds every text PL0T sends to Claude or Codex, so a change there never happens by accident
+
+To release a version: raise the number in `package.json`, add its notes to the top of `CHANGELOG.md` in the same shape as the others, and push. Everyone's PL0T then offers it.
 
 ## License
 

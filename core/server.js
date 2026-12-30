@@ -1,87 +1,26 @@
-#!/usr/bin/env node
-'use strict';
-
 /* Serves the map to a window on this computer only, and watches the folder for saves.
    Usage: node core/server.js [project folder]. Without one it opens on the list of your projects. */
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const { HOST, MOST, WAIT } = require('./config.js');
-const { whenQuiet } = require('./shared/values.js');
-const { readProject, SKIP } = require('./project.js');
-const { Git } = require('./git.js');
-const { Hub, repos, download, stopDownload, downloading } = require('./github.js');
-const { watch } = require('./watch.js');
-const desk = require('./desk.js');
-const { Agent, accounts, installed, signIn, stopSignIn } = require('./agent.js');
-const { openPrep } = require('./prep.js');
-const { Preview } = require('./preview.js');
-const { Design } = require('./design.js');
-const { openOut } = require('./programs.js');
-const news = require('./update.js');
-const VERSION = require('../package.json').version;
-const UI = path.join(__dirname, '..', 'ui');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+import crypto from 'crypto';
+import fs from 'fs';
+import http from 'http';
+import path from 'path';
+import { accounts, installed, signIn, stopSignIn } from './agent/accounts.js';
+import { HOST, MOST, ROOT, WAIT } from './config.js';
+import { download, downloading, repos, stopDownload } from './git/download.js';
+import { openPrep } from './prep/prep.js';
+import { readProject } from './project/project.js';
+import * as desk from './server/desk.js';
+import { openProject } from './server/open-project.js';
+import { pageFile, startPage } from './server/page.js';
+import * as news from './server/update.js';
+import { readJson, startedAs } from './shared/disk.js';
+import { openOut } from './shared/programs.js';
 
-/* The page reads and checks plans with the same code as the app */
-const PLAN = `const PLAN = (() => { const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'plan.js'), 'utf8')}\nreturn module.exports; })();`;
-
-/* One open project: its agent, its git and its folder watcher */
-function openProject(dir, send) {
-  const agent = new Agent(dir, send);
-  const git = new Git(dir, agent, send);
-  const hub = new Hub(git, send);
-  agent.hold = () => git.touching;
-  agent.keepPlans();
-  const preview = new Preview(dir, agent.dir, send);
-  const design = (agent.design = new Design(dir, agent.dir, send, () => preview.html().web));
-  let unwatch = () => {};
-  const poke = whenQuiet(WAIT.files, () => {
-    send({ type: 'files' });
-    agent.recheck();
-  });
-  const pokePlans = whenQuiet(WAIT.plans, () => agent.readPlans());
-  const pokeGit = whenQuiet(WAIT.git, () => send({ type: 'git' }));
-  try {
-    unwatch = watch(dir, new Set([...SKIP].filter((x) => x !== '.pl0t')), (name) => {
-      const p = name.split(path.sep);
-      if (!name || p[0] === '.pl0t') pokePlans();
-      if (p[0] === '.pl0t') return pokeGit();
-      preview.touched(name);
-      if (
-        p[0] === '.git' &&
-        /^(refs|packed-refs|FETCH_HEAD|MERGE_HEAD|CHERRY_PICK_HEAD|REVERT_HEAD|rebase-merge|rebase-apply)$/.test(
-          p[1] || '',
-        )
-      )
-        pokeGit();
-      if (p[0] === '.git' ? /^(HEAD|index)$/.test(p[1] || '') : !p.some((s) => SKIP.has(s))) poke();
-    });
-  } catch {
-    /* the map still works, without live updates */
-  }
-  return {
-    dir,
-    agent,
-    git,
-    hub,
-    preview,
-    design,
-    close: () => {
-      for (const timer of [poke, pokePlans, pokeGit]) timer.stop();
-      unwatch();
-      agent.stopAll();
-      agent.flush();
-      preview.close();
-      design.close();
-    },
-  };
-}
+const VERSION = readJson(path.join(ROOT, 'package.json')).version;
 
 /* Starts with a project, or without one: then the window opens on the list of projects.
    window: it runs behind its own window instead of a terminal (desktop/open.js); restart: starts it again after an update. */
-function start(
+export function start(
   root,
   { port = 0, key = crypto.randomBytes(16).toString('hex'), window = false, restart = null } = {},
 ) {
@@ -341,26 +280,16 @@ function start(
       }
       return reply(404, 'text/plain', 'Not found');
     }
-    if (url.pathname === '/plan.js') return reply(200, 'text/javascript', PLAN);
-    const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-    const type = TYPES[path.extname(name)];
-    if (!type || !/^[\w.-]+$/.test(name) || !fs.existsSync(path.join(UI, name)))
-      return reply(404, 'text/plain', 'Not found');
-    if (name !== 'index.html' || url.searchParams.get('key') !== key)
-      return reply(200, type, fs.readFileSync(path.join(UI, name)));
-    if (name === 'index.html') coming = Date.now() + WAIT.nextPage;
+    if (url.pathname !== '/') {
+      const file = pageFile(url.pathname);
+      return file ? reply(200, file.type, file.text) : reply(404, 'text/plain', 'Not found');
+    }
+    const mine = url.searchParams.get('key') === key;
+    if (mine) coming = Date.now() + WAIT.nextPage;
     reply(
       200,
-      type,
-      fs.readFileSync(path.join(UI, name), 'utf8').replace(
-        '<!-- settings -->',
-        () =>
-          `<script>window.WINDOW = ${window}; window.VERSION = ${JSON.stringify(VERSION)}; window.PREFS = ${JSON.stringify(
-            Object.fromEntries(desk.allPrefs()),
-          )
-            .replace(/</g, '\\u003c')
-            .replace(/[\u2028\u2029]/g, ' ')}</script>`,
-      ),
+      'text/html',
+      startPage(mine && { WINDOW: window, VERSION, PREFS: Object.fromEntries(desk.allPrefs()) }),
     );
   });
   return new Promise((ok, no) => {
@@ -392,9 +321,7 @@ function start(
   });
 }
 
-module.exports = { start };
-
-if (require.main === module) {
+if (startedAs(import.meta.url)) {
   const args = process.argv.slice(2);
   const quiet = args.includes('--no-open');
   const given = args.find((a) => !a.startsWith('--'));

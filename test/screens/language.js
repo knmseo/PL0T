@@ -1,18 +1,6 @@
-'use strict';
-
-const fs = require('fs');
-const path = require('path');
-const {
-  check,
-  chromium,
-  fake,
-  noErrors,
-  root,
-  screenTest,
-  shotPath,
-  startServer,
-  tempDir,
-} = require('./lib.js');
+import fs from 'fs';
+import path from 'path';
+import { check, chromium, fake, noErrors, root, screenTest, shotPath, startServer, tempDir } from './lib.js';
 
 const dir = tempDir('language');
 const env = {

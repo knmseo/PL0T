@@ -1,0 +1,284 @@
+/* ---------- the plan line, down the left edge of Dev (panels/plan-line) ---------- */
+body {
+  --lw: 58px;
+}
+body.lwide {
+  --lw: 236px;
+}
+.lined main {
+  margin-left: calc(var(--lw) + 2px);
+}
+.prepping :is(#line, #stepbox),
+.nohome ~ #line {
+  display: none;
+}
+#line {
+  position: absolute;
+  left: 4px;
+  width: calc(var(--lw) - 4px);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line2);
+  background: var(--bg);
+}
+#line[hidden] {
+  display: none;
+}
+#line button::before,
+#line button::after {
+  content: none;
+}
+.lplan {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  padding: 7px 2px 6px !important;
+  line-height: 1.35;
+  border-bottom: 1px dashed var(--line);
+}
+.lplan b {
+  color: var(--hi);
+}
+.lwide .lplan {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 12px 7px 10px !important;
+}
+#line ol {
+  list-style: none;
+  margin: 0;
+  padding: 10px 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+#line li {
+  position: relative;
+}
+#line li > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 4px 7px 14px;
+  color: var(--dim);
+  line-height: 1.3;
+  white-space: normal;
+  text-align: left;
+  border-radius: 0;
+}
+#line li > button:hover {
+  background: var(--up);
+  color: var(--hi);
+}
+#line li > button[aria-expanded='true'],
+.lplan[aria-expanded='true'] {
+  background: var(--pick);
+  color: var(--hi);
+}
+/* the line itself, and the part that would be built now */
+#line li:not(.lpart, .lstop)::before {
+  content: '';
+  position: absolute;
+  left: 18px;
+  top: 0;
+  bottom: 0;
+  border-left: 2px solid var(--line2);
+}
+#line li.done::before {
+  border-color: var(--ok);
+}
+#line li.go::before {
+  border-color: var(--acc);
+}
+#line ol > li:nth-child(1 of :not(.lpart, .lstop))::before {
+  top: 50%;
+}
+#line ol > li:nth-last-child(1 of :not(.lpart, .lstop))::before {
+  bottom: 50%;
+}
+#line li i {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--dim);
+  background: var(--bg);
+}
+#line .done i {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+#line .go i {
+  border-color: var(--acc);
+}
+#line .now i {
+  width: 15px;
+  height: 15px;
+  margin: 0 -2px;
+  border-color: var(--acc);
+  background: radial-gradient(circle, var(--acc) 38%, var(--bg) 42%);
+}
+#line .now > button {
+  color: var(--hi);
+  font-weight: 700;
+}
+#line .busy i {
+  animation: lnbeat 1.1s ease-in-out infinite;
+}
+@keyframes lnbeat {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #line .busy i {
+    animation: none;
+  }
+}
+#line li button .warn {
+  margin-left: auto;
+  padding-right: 4px;
+}
+.lwide #line li > button span {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.lpart {
+  height: 12px;
+}
+.lwide .lpart {
+  height: auto;
+  color: var(--dim);
+  padding: 9px 10px 2px 12px;
+}
+.lwide .lpart:first-child {
+  padding-top: 0;
+}
+#line .lstop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  margin: 1px 0 4px;
+  color: var(--acc);
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#line .lstop::before,
+#line .lstop::after {
+  content: '';
+  flex: 1;
+  border-top: 2px solid var(--acc);
+}
+.lstop span {
+  padding: 0 5px;
+  font-weight: 700;
+}
+#line .lstop:is(:hover, :focus-visible, .held) {
+  background: var(--pick);
+  outline: none;
+}
+.lfoot {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 3px;
+  border-top: 1px dashed var(--line);
+  text-align: center;
+}
+.lfoot .main {
+  width: 100%;
+  white-space: normal;
+  line-height: 1.3;
+  padding: 4px 2px !important;
+}
+.lfoot .x2 {
+  color: var(--dim);
+}
+#lineTip {
+  position: fixed;
+  z-index: 15;
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  color: var(--hi);
+  padding: 2px 9px;
+  max-width: 46ch;
+  pointer-events: none;
+}
+#lineTip[hidden],
+#stepbox[hidden] {
+  display: none;
+}
+#stepbox {
+  position: fixed;
+  z-index: 12;
+  width: min(520px, calc(100vw - var(--lw) - 20px));
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--acc);
+  border-radius: var(--round);
+  padding: 10px 16px 14px;
+  box-shadow: 7px 7px 0 #000a;
+}
+#stepbox textarea {
+  resize: none;
+  width: 100%;
+  font-weight: 700;
+  line-height: 1.45;
+  margin: 4px 0;
+}
+#stepbox p {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+#stepbox .md > :first-child {
+  margin-top: 0;
+}
+#stepbox .chead {
+  gap: 4px 10px;
+}
+#stepbox .acts {
+  margin-top: 12px;
+  align-items: center;
+  gap: 6px 12px;
+}
+#stepbox h3 {
+  margin: 14px 0 4px;
+}
+.lnrows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lnrows button {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 4px 6px;
+  text-align: left;
+  white-space: normal;
+}
+.lnrows button::before,
+.lnrows button::after {
+  content: none;
+}
+.lnrows .dim {
+  flex: none;
+}
+#menu {
+  max-height: min(560px, calc(100vh - 20px));
+  overflow: auto;
+}

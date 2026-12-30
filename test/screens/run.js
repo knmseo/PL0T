@@ -1,15 +1,16 @@
-'use strict';
-
 /* Runs the screen tests: all of them, or only the ones you name. `npm run test:screens -- git prep` */
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { spawn } = require('child_process');
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { spawn } from 'child_process';
+import { fileURLToPath } from 'url';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
 
 const HELPERS = new Set(['lib.js', 'run.js']);
 const LONGEST = 240_000;
 const all = fs
-  .readdirSync(__dirname)
+  .readdirSync(here)
   .filter((file) => file.endsWith('.js') && !HELPERS.has(file))
   .map((file) => file.slice(0, -3));
 const asked = process.argv.slice(2);
@@ -23,7 +24,7 @@ if (unknown.length) {
 function runTest(name) {
   return new Promise((resolve) => {
     let output = '';
-    const child = spawn(process.execPath, [path.join(__dirname, `${name}.js`)], {
+    const child = spawn(process.execPath, [path.join(here, `${name}.js`)], {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const timer = setTimeout(() => {

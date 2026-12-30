@@ -1,13 +1,13 @@
-'use strict';
-
-const fs = require('fs');
-const path = require('path');
-const { spawn } = require('child_process');
-const {
+/* This one starts the app the way the desktop icon does, in a real Chrome on a pretend screen. */
+import fs from 'fs';
+import path from 'path';
+import { spawn } from 'child_process';
+import {
   bigProject,
   check,
   chromium,
   noErrors,
+  openNow,
   root,
   run,
   same,
@@ -15,9 +15,7 @@ const {
   shotPath,
   sleep,
   tempDir,
-} = require('./lib.js');
-
-/* This one starts the app the way the desktop icon does, in a real Chrome on a pretend screen. */
+} from './lib.js';
 for (const program of ['Xvfb', 'google-chrome']) {
   if (run(['which', program]).status !== 0) {
     console.log(`skipped: it needs ${program}`);
@@ -38,7 +36,7 @@ fs.cpSync(root, path.join(dir, 'src'), {
   recursive: true,
   filter: (p) => !p.split(path.sep).includes('.git'),
 });
-const current = require(path.join(root, 'package.json')).version;
+const current = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const G = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t'];
 sh('git', 'init', '-q', '-b', 'main', { cwd: path.join(dir, 'src') });
 sh('git', 'add', '-A', { cwd: path.join(dir, 'src') });
@@ -137,6 +135,7 @@ async function main() {
   const context = browser.contexts()[0];
   let page = await until(() => context.pages().filter((q) => q.url().includes('127.0.0.1'))[0]);
   await page.waitForSelector('#home .hin');
+  await openNow(page);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   check('window mode', (await page.evaluate(() => window.WINDOW)) === true);
@@ -160,6 +159,8 @@ async function main() {
   let me = note().me;
   icon();
   let h = await until(() => context.pages().filter((q) => q != page && q.url().includes('127.0.0.1'))[0]);
+  await h.waitForLoadState();
+  await openNow(h);
   await h.waitForSelector('.blk');
   await until(
     () => page.isClosed() || context.pages().filter((q) => q.url().includes('127.0.0.1')).length === 1,
@@ -189,7 +190,7 @@ async function main() {
       context.pages().length === 1,
   );
   await page.evaluate(() => document.getElementById('zz').remove());
-  fs.appendFileSync(path.join(dir, 'src', 'ui', 'app.css'), '/* newer */\n');
+  fs.appendFileSync(path.join(dir, 'src', 'ui', 'styles', 'base.css'), '/* newer */\n');
   sh(...G, 'commit', '-qam', 'Newer look for the map', { cwd: path.join(dir, 'src') });
   sh('git', 'push', '-q', 'origin', 'main', { cwd: path.join(dir, 'src') });
   await page.keyboard.press('Control+,');
@@ -209,7 +210,7 @@ async function main() {
   await sleep(1000);
   check(
     'same window, new version, same place, text kept',
-    (await page.evaluate(() => fetch('app.css').then((r) => r.text()))).includes('newer') &&
+    (await page.evaluate(() => fetch('ui/styles/base.css').then((r) => r.text()))).includes('newer') &&
       (await page.evaluate(() => Object.keys(placed.panes).join())) === 'map,chat' &&
       (await page.inputValue('[data-keep=chat]')) === 'half a thought',
   );
@@ -259,6 +260,7 @@ async function main() {
   sh('git', 'push', '-q', 'origin', 'main', { cwd: path.join(dir, 'src') });
   await page.reload();
   await page.waitForSelector('#bNew:not([hidden])', { timeout: 9000 });
+  await until(async () => (await page.innerText('#bNew')).includes('9.0.0'));
   check('PL0T says so by itself', (await page.innerText('#bNew')).includes('9.0.0'));
   await page.screenshot({ path: shotPath('window', 'last') });
   await page.click('#bNew');
@@ -347,6 +349,8 @@ async function main() {
   icon();
   await until(() => note() && !same(note().me, me));
   h = await until(() => context.pages().filter((q) => q != page && q.url().includes('127.0.0.1'))[0]);
+  await h.waitForLoadState();
+  await openNow(h);
   await until(() => page.isClosed(), 12);
   check('icon after a crash: the old window goes, a new one works', await h.evaluate(() => !!window.WINDOW));
   page = h;
@@ -362,6 +366,8 @@ async function main() {
   await page.hover('.pane[data-pane=chat] .tbar');
   await page.click('.pane[data-pane=chat] [data-out]');
   h = await until(() => context.pages().filter((q) => q.url().includes('panel=chat'))[0]);
+  await h.waitForLoadState();
+  await openNow(h);
   await h.waitForSelector('.pane[data-pane=chat]:not([hidden])');
   await sleep(1000);
   check(
@@ -375,6 +381,8 @@ async function main() {
   await page.hover('.pane[data-pane=preview] .tbar');
   await page.click('.pane[data-pane=preview] [data-out]');
   h = await until(() => context.pages().filter((q) => q.url().includes('panel=preview'))[0]);
+  await h.waitForLoadState();
+  await openNow(h);
   await sleep(1500);
   me = note().me;
   await sleep(2000);

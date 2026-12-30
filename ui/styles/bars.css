@@ -1,0 +1,104 @@
+/* ---------- top line and bottom line ---------- */
+header {
+  display: flex;
+  align-items: center;
+  gap: 4px calc(14px * var(--sp));
+  padding: calc(7px * var(--sp)) 14px 3px;
+  flex: none;
+}
+#name {
+  color: var(--hi);
+  font-weight: 700;
+  padding: 2px 0;
+}
+#name::before {
+  content: '~/';
+  color: var(--ok);
+}
+#name::after {
+  content: ' v';
+  color: var(--dim);
+  font-weight: 400;
+}
+#branch {
+  color: var(--ok);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: -6px;
+}
+#branch::before,
+#branch::after {
+  content: none;
+}
+header.shorter {
+  column-gap: 10px;
+}
+header.shorter :is(#kFind, #live) {
+  display: none;
+}
+header.shorter #branch {
+  max-width: 9ch;
+  white-space: nowrap;
+}
+header.barfold {
+  flex-wrap: wrap;
+}
+header.barfold #panes {
+  order: 9;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+}
+footer {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  background: var(--pick);
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 25px;
+}
+footer > * {
+  padding: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+footer > button {
+  border-radius: 0;
+  color: var(--ink);
+  flex: none;
+}
+footer > button + button:not(:nth-child(2)) {
+  box-shadow: -1px 0 0 var(--line2);
+}
+footer .keys {
+  white-space: pre;
+  color: var(--ink);
+  flex: none;
+}
+footer .gap {
+  padding: 0;
+}
+footer kbd {
+  margin-left: 3px;
+}
+footer button:hover {
+  background: var(--line);
+  color: var(--hi);
+}
+#state {
+  background: var(--ok);
+  color: var(--bg);
+  font-weight: 700;
+  flex: none;
+}
+#state:hover {
+  background: var(--hi);
+  color: var(--bg);
+}
+#state.busy {
+  background: var(--acc);
+  color: var(--onacc);
+}
+#state.held {
+  background: var(--warn);
+}

@@ -1,0 +1,222 @@
+/* ---------- chat: which plan, the messages, what's next, the prompt ---------- */
+.x2 {
+  color: var(--dim);
+  padding: 0 1px;
+}
+.x2::before {
+  content: '[' !important;
+  color: var(--line2) !important;
+}
+.x2::after {
+  content: ']' !important;
+  color: var(--line2) !important;
+}
+.x2:hover {
+  color: var(--hi);
+}
+.lab {
+  color: var(--dim);
+}
+.chead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.chead input[type='search'] {
+  flex: 0 1 200px;
+}
+.chead h1 {
+  font-size: 1.1em;
+}
+.chead .seg {
+  flex-wrap: wrap;
+}
+.pick1 {
+  padding: 2px 6px;
+  border: 1px solid var(--line2);
+  text-align: left;
+  color: var(--hi);
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+  max-width: 100%;
+}
+.pick1 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pick1:hover {
+  border-color: var(--acc);
+}
+.pick1.big {
+  border-color: transparent;
+  padding-left: 0;
+  font-weight: 700;
+  flex: 0 1 auto;
+}
+.body.talk {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto/minmax(0, 1fr);
+}
+.body.talk > .t1 {
+  grid-row: 1;
+  grid-column: 1/-1;
+}
+.body.talk > .scroll {
+  grid-row: 3;
+}
+.body.talk > .t4 {
+  grid-row: 4;
+}
+.who1 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 4px;
+}
+.who1 b {
+  color: var(--ok);
+}
+.who1.cl {
+  margin-top: calc(12px * var(--sp));
+}
+.who1.cl > b {
+  color: var(--acc);
+}
+.mdl {
+  width: 24ch;
+  max-width: 100%;
+}
+.who .tok {
+  margin-left: 8px;
+}
+.tok {
+  color: var(--dim);
+  padding: 0;
+  font-weight: 400;
+  text-align: left;
+}
+.tok::before,
+.tok::after {
+  content: none !important;
+}
+.tok b {
+  color: var(--ink) !important;
+  font-weight: 400;
+}
+.tok:hover {
+  color: var(--hi);
+}
+.turn {
+  padding: calc(14px * var(--sp)) 0;
+}
+.ans {
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+}
+.ans > .md:first-child > :first-child {
+  margin-top: 0;
+}
+.sec {
+  margin: 0 0 calc(10px * var(--sp));
+}
+.sec h3 {
+  color: var(--dim);
+  font-weight: 400;
+  margin: 0 0 2px;
+}
+.sec p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sec p + p {
+  margin-top: 5px;
+}
+.sec ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 2ch;
+}
+.sec li {
+  overflow-wrap: anywhere;
+}
+.sec ul li {
+  position: relative;
+}
+.sec ul li::before {
+  content: '*';
+  position: absolute;
+  left: -2ch;
+  color: var(--acc);
+}
+.sec.lead {
+  color: var(--hi);
+}
+.sec .warn {
+  margin-top: 4px;
+}
+.askbox {
+  border: 1px solid var(--acc);
+  padding: calc(7px * var(--sp)) 14px calc(9px * var(--sp));
+  margin: calc(8px * var(--sp)) 0 0;
+}
+.askbox h3 {
+  color: var(--acc);
+  margin: 0 0 6px;
+}
+.askbox.past {
+  border-color: var(--line);
+}
+.askbox.past h3 {
+  color: var(--dim);
+}
+.plsteps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plsteps li {
+  overflow-wrap: anywhere;
+  padding: 1px 0;
+}
+.plsteps .done {
+  color: var(--dim);
+}
+.plsteps .done .mark {
+  color: var(--ok);
+}
+.plsteps .now {
+  color: var(--acc);
+}
+.parthead {
+  color: var(--dim);
+  display: block !important;
+  border: 0 !important;
+  padding: calc(6px * var(--sp)) 0 2px !important;
+}
+.parthead::before {
+  content: '-- ';
+  color: var(--line2);
+}
+.todo {
+  display: grid;
+  gap: 5px;
+  padding-bottom: calc(7px * var(--sp));
+  margin-bottom: calc(7px * var(--sp)) !important;
+  border-bottom: 1px dashed var(--line);
+}
+.todo.slim {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  align-items: center;
+}
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  align-items: baseline;
+  flex: 1;
+}
