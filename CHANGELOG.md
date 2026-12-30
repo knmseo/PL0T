@@ -2,6 +2,10 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.6.2, 30 December 2026
+- What you send no longer stays behind in the message box. The box is empty the moment you press Enter, so you can type the next message right away.
+- If a message can't be sent, your text comes back.
+
 ## 1.6.1, 30 December 2026
 - Closing Settings in Prep no longer brings up the main page underneath, for example after changing the language.
 - A chat named after a message with several lines stays on one line.

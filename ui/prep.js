@@ -116,7 +116,7 @@ $('prep').addEventListener('submit', async (e) => {
   e.preventDefault(); const f = e.target, p = prepNow(), what = f.dataset.rform, key = f.dataset.form;
   if (what === 'step') { const v = Object.fromEntries(new FormData(f)), id = R.edit.id; R.edit = null; document.activeElement.blur(); prepEdit((x) => { const [a, i] = findStep(x, id); if (a) Object.assign(a.steps[i], { title: v.title.trim() || a.steps[i].title, detail: v.detail.trim(), check: v.check.trim(), ...(v.files == null ? {} : { touch: v.files.split(',').map((y) => y.trim()).filter(Boolean), files: v.files.split(',').map((y) => y.trim()).filter(Boolean) }) }); }); }
   else if (what === 'note') { const k = 'note:' + p.id, x = f.elements.text.value; f.elements.text.value = ''; delete T.draft[k]; if (x.trim()) prepDo('note', { prep: p.id, text: x, kind: 'decision' }); }
-  else if (key) { const at = chatOfTurnOr(key.slice(5)), t = at.chat.turns.at(-1), set = t?.report?.asks.length > 1 ? answersText(t) : '', text = [set, (T.draft[key] || '').trim()].filter(Boolean).join('\n\n'); if (await prepSay(at, text)) { delete T.draft[key]; const x = f.querySelector('textarea'); if (x) { x.value = ''; tall(x); } if (set) dropAnswers(t); drawPrep(); } }
+  else if (key) { const at = chatOfTurnOr(key.slice(5)), t = at.chat.turns.at(-1), set = t?.report?.asks.length > 1 ? answersText(t) : '', ok = await sendBox(key, (x) => prepSay(at, [set, x].filter(Boolean).join('\n\n'))); if (ok) { if (set) dropAnswers(t); drawPrep(); } }
 });
 function hearPrep(m) {
   if (m.type === 'prep') { const i = R.preps.findIndex((p) => p.id === m.prep.id); if (i < 0) R.preps.unshift(m.prep); else R.preps[i] = m.prep; }
