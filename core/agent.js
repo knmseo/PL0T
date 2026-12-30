@@ -95,7 +95,8 @@ const refsText = (refs) => list(refs).length ? 'The user is pointing at:\n' + re
 
 /* Claude and Codex each remember only their own part of a conversation. When you switch, the other one is told what it missed. */
 /* What one answer used: read for the first time, read again from the provider's memory (much cheaper), and written */
-const count = (u) => (u ? { fresh: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), again: u.cache_read_input_tokens || 0, out: u.output_tokens || 0 } : null), plus = (a, b) => (a && b ? { fresh: a.fresh + b.fresh, again: a.again + b.again, out: a.out + b.out } : a || b || undefined);
+const count = (u) => (u ? { fresh: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), again: u.cache_read_input_tokens || 0, out: u.output_tokens || 0 } : null), plus = (a, b) => (a && b ? { fresh: a.fresh + b.fresh, again: a.again + b.again, out: a.out + b.out, ...(b.model || a.model ? { model: b.model || a.model } : {}) } : a || b || undefined);
+const MODEL = /^[a-z0-9][\w.:/@[\]-]{0,120}$/i; // a name, never something that could be read as another option
 const engineOf = (o) => (o?.engine === 'codex' ? 'codex' : 'claude'), by = (t) => t.engine || 'claude', SLOT = { claude: 'session', codex: 'codex' };
 function missed(c, me, now) {
   const all = c.turns.filter((t) => t !== now && t.mode !== 'design'), knows = c[SLOT[me]], from = knows ? all.findLastIndex((t) => by(t) === me && !['signin', 'missing', 'lost'].includes(t.error)) + 1 : 0, l = all.slice(from).filter((t) => t.full || t.report).slice(-8);
@@ -160,7 +161,7 @@ class Agent {
     args.push('--append-system-prompt-file', sys);
     if (mode === 'code') args.push('--permission-mode', 'acceptEdits', '--tools', WRITE, '--allowedTools', ...FREE.flatMap((c) => [`Bash(${c} *)`, `PowerShell(${c} *)`]), ...allow, '--disallowedTools', ...NEVER);
     else args.push('--permission-mode', 'plan', '--tools', mode === 'prep' ? 'WebSearch,WebFetch' : READ, ...(mode === 'prep' ? ['--allowedTools', 'WebSearch', 'WebFetch'] : []), '--strict-mcp-config', '--disallowedTools', ...NEVER.slice(-3));
-    if (extra.model) args.push('--model', extra.model); if (extra.effort) args.push('--effort', extra.effort); if (extra.budget > 0) args.push('--max-budget-usd', String(extra.budget));
+    if (MODEL.test(extra.model || '')) args.push('--model', extra.model); if (extra.effort) args.push('--effort', extra.effort); if (extra.budget > 0) args.push('--max-budget-usd', String(extra.budget));
     if (session) { args.push('--resume', session); if (fork) args.push('--fork-session'); }
     return new Promise((done) => {
       const out = { session: null, text: '', all: '', error: null, denied: [], touched: [] }, child = programs.start('claude', args, { cwd: this.root, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -170,14 +171,14 @@ class Agent {
       const read = (line) => {
         let e; try { e = JSON.parse(line); } catch { return; } if (e.session_id) out.session = e.session_id;
         if (e.type === 'assistant' && !e.parent_tool_use_id) {
-          if (e.error === 'authentication_failed') out.error = 'signin';
+          if (e.error === 'authentication_failed') out.error = 'signin'; if (/^[a-z]/i.test(e.message?.model || '')) out.model = str(e.message.model, 80); // the one that really answered, which can differ from the one asked for
           for (const b of list(e.message?.content)) {
             if (b.type === 'text' && b.text?.trim() && !e.error) { said = b.text; out.all += b.text + '\n'; on({ k: 'said', t: split(b.text).text.slice(0, 200) }); }
             if (b.type === 'tool_use') { const i = b.input || {}, f = i.file_path || i.notebook_path || i.path, rel = f && path.relative(this.root, path.resolve(this.root, f)).split(path.sep).join('/'), edit = /^(Edit|Write|NotebookEdit)$/.test(b.name); if (edit && rel && !rel.startsWith('..')) out.touched.push(rel); on({ k: edit ? 'edit' : b.name === 'Read' ? 'read' : /^(Bash|PowerShell)$/.test(b.name) ? 'run' : /^(Grep|Glob)$/.test(b.name) ? 'search' : /^Web/.test(b.name) ? 'web' : 'work', t: str(rel && !rel.startsWith('..') ? rel : i.command || i.pattern || i.query || i.url || i.description || b.name, 160) }); }
           }
         }
         if (mode === 'design' && e.type === 'user') on({ k: 'draw', t: '' }); // it has read something and goes on
-        if (e.type === 'result') { if (e.is_error) { if (!out.error) { out.error = e.subtype === 'error_max_budget_usd' ? 'budget' : 'failed'; out.detail = str(e.result || list(e.errors).join('\n') || e.subtype); } } else out.text = [...list(e.earlier_results), e.result || said].filter(Boolean).pop() || ''; out.cost = e.total_cost_usd; out.tokens = plus(out.tokens, count(e.usage)); out.denied = list(e.permission_denials).filter((d) => /^(Bash|PowerShell)$/.test(d.tool_name)).map((d) => ({ tool: d.tool_name, command: str(d.tool_input?.command, 500) })).filter((d, i, all) => d.command && i === all.findIndex((x) => x.command === d.command)); }
+        if (e.type === 'result') { if (e.is_error) { if (!out.error) { out.error = e.subtype === 'error_max_budget_usd' ? 'budget' : 'failed'; out.detail = str(e.result || list(e.errors).join('\n') || e.subtype); } } else out.text = [...list(e.earlier_results), e.result || said].filter(Boolean).pop() || ''; out.cost = e.total_cost_usd; out.tokens = plus(out.tokens, count(e.usage)); if (out.tokens && out.model) out.tokens.model = out.model; out.denied = list(e.permission_denials).filter((d) => /^(Bash|PowerShell)$/.test(d.tool_name)).map((d) => ({ tool: d.tool_name, command: str(d.tool_input?.command, 500) })).filter((d, i, all) => d.command && i === all.findIndex((x) => x.command === d.command)); }
       };
       child.stdout.setEncoding('utf8'); child.stdout.on('data', (d) => { rest += d; let n; while ((n = rest.indexOf('\n')) >= 0) { read(rest.slice(0, n)); rest = rest.slice(n + 1); } });
       child.stderr.setEncoding('utf8'); child.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
@@ -304,7 +305,7 @@ const OURS = { claude: { args: ['auth', 'login'], hosts: /^https:\/\/([\w-]+\.)*
 async function accounts(root) {
   const [cx, cv, cs, gv, gn, ge, hv, hs] = await Promise.all([codex.account(), programs.run('claude', ['--version']), programs.run('claude', ['auth', 'status']), programs.run('git', ['--version']), programs.run('git', ['-C', root, 'config', 'user.name']), programs.run('git', ['-C', root, 'config', 'user.email']), programs.run('gh', ['--version']), programs.run('gh', ['auth', 'status', '--hostname', 'github.com'])]);
   let c = {}; try { c = JSON.parse(cs.out); } catch { /* an older version */ }
-  return { claude: { installed: cv.code === 0, version: cv.out.split(' ')[0].trim(), signedIn: !!c.loggedIn, who: str(c.email, 200), plan: str(c.subscriptionType || c.authMethod, 60) }, codex: cx, git: { installed: gv.code === 0, version: (/\d[\d.]*/.exec(gv.out) || [''])[0], name: gn.out.trim(), email: ge.out.trim() }, github: { installed: hv.code === 0, version: (/\d[\d.]*/.exec(hv.out) || [''])[0], signedIn: hs.code === 0, who: (/account (\S+)/.exec(hs.out + hs.err) || [])[1] || '' } };
+  return { claude: { installed: cv.code === 0, version: cv.out.split(' ')[0].trim(), signedIn: !!c.loggedIn, who: str(c.email, 200), plan: str(c.subscriptionType || c.authMethod, 60) }, codex: { ...cx, models: codex.models() }, git: { installed: gv.code === 0, version: (/\d[\d.]*/.exec(gv.out) || [''])[0], name: gn.out.trim(), email: ge.out.trim() }, github: { installed: hv.code === 0, version: (/\d[\d.]*/.exec(hv.out) || [''])[0], signedIn: hs.code === 0, who: (/account (\S+)/.exec(hs.out + hs.err) || [])[1] || '' } };
 }
 const signing = new Map();
 function signIn(who, send) {

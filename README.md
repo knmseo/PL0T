@@ -44,6 +44,8 @@ Only the plan is shared. Chats, mockups and the step to stop after stay on your 
 
 **What an inquiry knows.** It has a conversation of its own and never sees the Chat, or the other inquiries. It starts with a short map of the project (the file names, a line about the files closest to the question, and where the plan stands) and reads the files it needs from there. PL0T makes the map without asking Claude, and it is about 1,000 tokens at most. Settings, Coding agent can turn it off.
 
+**Model.** Settings, Coding agent has the exact versions as well as *newest*, which follows Claude Code. Any other name can be typed. For Codex the list is the one Codex itself keeps for your account. Which model really answered is shown with the tokens, since a plan or a team can have its own limits.
+
 **Tokens.** Beside each answer is how many tokens it used: what was read for the first time plus what was written. Click it for all three numbers. *Read again* comes from the provider's memory and counts for much less.
 
 **Claude or Codex.** Either can do the work. When Codex is installed, the prompt has a button that switches between them, and you can do that in the middle of a chat: the one that joins is told what was said and which files changed. This file says Claude for whichever you chose. They keep to the same limits in different ways:

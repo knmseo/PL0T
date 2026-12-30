@@ -120,9 +120,10 @@ const youSaid = (t, tag = '') => `<div class="who1"><b>${w('you')}</b>${tag}<spa
 const claudeSaid = (t) => `<div class="who1 cl"><b>${AI[t.engine] || 'Claude'}</b>${t.took ? `<span class="dim">${Math.max(1, Math.round(t.took / 1000))}s</span>` : ''}${tokensHtml(t.tokens)}</div>`;
 /* What an answer used. The number is what was new; a click shows all of it, on every answer at once, so two can be compared. */
 const kilo = (n) => (n < 1000 ? String(n) : n < 99950 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : n < 999500 ? Math.round(n / 1000) + 'k' : (n / 1e6).toFixed(1) + 'M');
+const modelName = (m) => { const x = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[.*)?$/.exec(m); return x ? `${x[1][0].toUpperCase()}${x[1].slice(1)} ${x[2]}${x[3] ? '.' + x[3] : ''}` : m; };
 function tokensHtml(u) {
-  if (!u || !(u.fresh + u.again + u.out)) return ''; const all = store.get('tokens', false), n = (x) => `<b>${kilo(x)}</b>`;
-  return `<button class="tok" data-tokens aria-expanded="${all}" title="${w('tk_why')}">${all ? `${w('tk_fresh')} ${n(u.fresh)}, ${w('tk_again')} ${n(u.again)}, ${w('tk_out')} ${n(u.out)}` : lang === 'ko' ? `${w('tk')} ${kilo(u.fresh + u.out)}` : `${kilo(u.fresh + u.out)} ${w('tk')}`}</button>`;
+  if (!u || !(u.fresh + u.again + u.out)) return ''; const all = store.get('tokens', false), n = (x) => `<b>${kilo(x)}</b>`, n2 = (x) => `<b>${esc(x)}</b>`;
+  return `<button class="tok" data-tokens aria-expanded="${all}" title="${w('tk_why')}">${all ? `${u.model ? n2(modelName(u.model)) + ', ' : ''}${w('tk_fresh')} ${n(u.fresh)}, ${w('tk_again')} ${n(u.again)}, ${w('tk_out')} ${n(u.out)}` : lang === 'ko' ? `${w('tk')} ${kilo(u.fresh + u.out)}` : `${kilo(u.fresh + u.out)} ${w('tk')}`}</button>`;
 }
 document.addEventListener('click', (e) => { if (!e.target.closest('[data-tokens]')) return; e.preventDefault(); store.set('tokens', !store.get('tokens', false)); R.on ? drawPrep() : drawTalk(); });
 const diffText = (d) => (d.order ? w('r_order') : (d.part ? `${w('r_part')}: ` : d.goal ? `${w('goal')}: ` : d.act ? `<span class="dim">${w('k_' + d.act)}</span> ` : '') + esc(d.t)) + (d.was ? `<br><span class="dim">${w('r_was')} ${esc(d.was)}</span>` : '');

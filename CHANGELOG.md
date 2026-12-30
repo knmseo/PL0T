@@ -2,6 +2,11 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.8.1, 30 December 2026
+- **Pick the exact model**, such as Opus 5.5 or Opus 5.6, in Settings, Coding agent. "Newest" still moves on by itself, and you can type the name of a model that isn't in the list.
+- With Codex, the list shows the models your own account has.
+- Click the tokens on an answer to see which model really answered.
+
 ## 1.8.0, 30 December 2026
 - A new inquiry starts with a short map of the project and the current plan step, so it can go straight to the right files. PL0T makes the map itself, about 1,000 tokens at most. Replies only hear when the plan has moved on.
 - **Every answer shows its tokens**, in Chat, Inquiries and Prep. Click the number to see what was new, what was read again and what was written.

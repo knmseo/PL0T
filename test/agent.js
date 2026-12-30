@@ -30,6 +30,10 @@ const tests = {
     await A.reply({ post, parent: a1.id, text: 'And why?', chat: c.id }); await idle(); assert.doesNotMatch(said(), /THE PROJECT|THE PLAN/); c.plan.steps[1].done = true; await A.reply({ post, parent: a1.id, text: 'And now?', chat: c.id }); await idle(); assert.match(said(), /WORKING ON NOW[\s\S]*All 2 steps are built/); assert.doesNotMatch(said(), /THE PROJECT/);
     await A.post({ title: 'Plain', options: { map: false }, chat: c.id }); await idle(); assert.equal(said().trim(), 'Plain'); assert.deepEqual(a1.tokens, { fresh: 1200, again: 8000, out: 300 }); assert.deepEqual(A.data.chats[0].turns[0].tokens, a1.tokens);
   },
+  async 'the exact model is asked for, and the one that answered is remembered'() {
+    const ask = async (model) => { const { post } = await A.post({ title: 'Which', options: { model } }); await idle(); return [runs().filter((r) => r.args).at(-1).args, A.data.posts.find((x) => x.id === post).comments[0].tokens.model]; };
+    let [a, m] = await ask('claude-opus-5-5'); assert.equal(a[a.indexOf('--model') + 1], 'claude-opus-5-5'); assert.equal(m, 'claude-opus-5-5'); [a, m] = await ask('opus'); assert.equal(m, 'claude-opus-5-6'); [a, m] = await ask('--dangerously-skip-permissions'); assert(!a.includes('--model') && !a.includes('--dangerously-skip-permissions')); assert.equal(m, undefined); [a] = await ask('opus[1m]'); assert(a.includes('opus[1m]'));
+  },
   async 'the map stays short, and finds files by what the question says'() {
     const { mapText } = require('../core/brief.js'), files = [...Array(900)].map((_, i) => ({ path: `src/part${i % 30}/thing${i}.js`, lang: 'JavaScript', note: i === 777 ? '환불 규칙을 정하는 곳' : '', funcs: i === 5 ? [{ name: 'refundOrder', parent: null }] : [] })), m = (t) => mapText({ files, links: [] }, [], t);
     assert(m('x').length < 4200); assert.match(m('x'), /\(and \d+ more\)/); assert.match(m('환불은 어디서 정해?').split('closest')[1], /^[^\n]*\n- src\/part27\/thing777\.js/); assert.match(m('where is refundOrder?').split('closest')[1], /^[^\n]*\n- src\/part5\/thing5\.js/); assert.equal(mapText({ files: [], links: [] }), '');

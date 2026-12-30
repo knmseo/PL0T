@@ -36,7 +36,7 @@ function heard(agent, out, was, mode, net, full, r) {
 }
 /* Codex counts a whole conversation, also what was used before it was picked up again. What was counted already is taken off. */
 function spent(agent, out, was, u) {
-  if (!u || !out.session) return; const all = (agent.data.spent ||= {}), now = [u.input_tokens || 0, u.cached_input_tokens || 0, u.output_tokens || 0], old = was && all[was], d = old && now.every((x, i) => x >= old[i]) ? now.map((x, i) => x - old[i]) : now; out.tokens = { fresh: Math.max(0, d[0] - d[1]), again: d[1], out: d[2] };
+  if (!u || !out.session) return; const all = (agent.data.spent ||= {}), now = [u.input_tokens || 0, u.cached_input_tokens || 0, u.output_tokens || 0], old = was && all[was], d = old && now.every((x, i) => x >= old[i]) ? now.map((x, i) => x - old[i]) : now; out.tokens = { fresh: Math.max(0, d[0] - d[1]), again: d[1], out: d[2], ...(out.model ? { model: out.model } : {}) };
   delete all[out.session]; all[out.session] = now; const k = Object.keys(all); for (const x of k.slice(0, Math.max(0, k.length - 300))) delete all[x];
 }
 const why = (m) => (/not logged in|log ?in|sign in|401|unauthorized|refresh token|missing bearer/i.test(m) ? 'signin' : /unrecognized subcommand|unexpected argument|no rollout found|session not found|thread.{0,40}not found/i.test(m) ? 'lost' : 'failed');
@@ -47,7 +47,7 @@ function run(agent, key, mode, prompt, { session, fork, allow = [], options = {}
   const net = allow.length > 0, more = mode !== 'code' ? '' : net ? `\nThis time you have internet access, only to run what the user allowed:\n${allow.map((x) => '- ' + x.replace(/^\w+\(|\)$/g, '')).join('\n')}\n` : '\nYou have no internet access here, so installing packages can\'t work. When the work needs it, try the exact command once, then stop and say so in "found". Don\'t delete files unless the user asked for it.\n';
   const was = session && agent.data.told?.[session], r = edition(system), full = !knows(was, mode, net, r), rules = full ? `${system}${more}` : AGAIN[mode] + '\n';
   return new Promise((done) => {
-    const out = { session: null, text: '', all: '', error: null, denied: [], touched: [] }, child = programs.start('codex', argsFor(agent.root, mode, { session, fork, net, model: options.cxModel, effort: options.cxEffort }), { cwd: agent.root, stdio: ['pipe', 'pipe', 'pipe'] });
+    const out = { session: null, text: '', all: '', error: null, denied: [], touched: [], model: options.cxModel || '' }, child = programs.start('codex', argsFor(agent.root, mode, { session, fork, net, model: options.cxModel, effort: options.cxEffort }), { cwd: agent.root, stdio: ['pipe', 'pipe', 'pipe'] });
     if (!child) return done({ ...out, error: 'missing' }); agent.live.set(key, child); let rest = '', err = '', bad = '', final = '', said = '', over = false, used = null;
     const finish = (code) => {
       if (over) return; over = true; agent.live.delete(key); out.text = final || said; if (child.stoppedByUser) out.error = 'stopped';
@@ -73,4 +73,8 @@ async function account() {
   const v = await programs.run('codex', ['--version']); if (v.code !== 0) return { installed: false }; const s = await programs.run('codex', ['login', 'status']), t = s.out + s.err;
   return { installed: true, version: (/\d[\w.-]*/.exec(v.out) || [''])[0], signedIn: s.code === 0, who: '', plan: s.code !== 0 ? '' : /chatgpt/i.test(t) ? 'ChatGPT' : /api key/i.test(t) ? 'API key' : '' }; // never passes on the key itself
 }
-module.exports = { run, argsFor, bare, account };
+/* Codex keeps the list of models your account may use in a file of its own. Without it you can still type a name. */
+function models() {
+  try { const l = JSON.parse(fs.readFileSync(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'models_cache.json'), 'utf8')).models; return l.filter((m) => m?.visibility === 'list' && /^[\w.:/-]{1,80}$/.test(m.slug || '')).slice(0, 40).map((m) => [m.slug, String(m.display_name || m.slug).slice(0, 60)]); } catch { return []; }
+}
+module.exports = { run, argsFor, bare, account, models };
