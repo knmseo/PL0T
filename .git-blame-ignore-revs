@@ -1,0 +1,5 @@
+# Commits that only changed how the code is laid out.
+# To skip them in git blame: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# 1.11.3: one way of writing code
+794fffb474e4b7ca8dad137e041d94a95b5d7cf6
