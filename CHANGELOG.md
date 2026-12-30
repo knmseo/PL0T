@@ -2,6 +2,10 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.6.1, 30 December 2026
+- Closing Settings in Prep no longer brings up the main page underneath, for example after changing the language.
+- A chat named after a message with several lines stays on one line.
+
 ## 1.6.0, 29 December 2026
 - **Blueprint** is a new panel (Alt B, and a tab in Prep). It draws a plan as blocks and wires: every file, function, check and decision, with its role and why, in the order it happens. Coloured wires show what one hands to another.
 - Click a block for its details. Edit, add, remove and rewire blocks with the mouse or the keyboard, and undo it. This changes the plan itself and uses no tokens.
