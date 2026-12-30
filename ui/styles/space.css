@@ -164,8 +164,18 @@
 .pbh .x2 {
   color: var(--dim);
 }
-.pbh .tok {
+.pbh .tok[aria-expanded='true'] {
   white-space: normal;
+}
+.pbh > b {
+  flex: 0 1 auto;
+  min-width: 6ch;
+}
+.pbh > :is(button, .gap) {
+  flex: none;
+}
+.pbh > .gap {
+  flex: 1;
 }
 .pbb {
   padding: 0 14px 10px;

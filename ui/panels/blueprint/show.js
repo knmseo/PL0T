@@ -1,16 +1,6 @@
 /* The two places with a blueprint: the panel in Dev, and the tab in Prep. */
 import * as PLAN from '../../../shared/plan.js';
-import { prepAsk, prepSay } from '../../prep/clicks.js';
-import { R, prepNow } from '../../prep/state.js';
-import { api } from '../../shared/api.js';
-import { $, esc } from '../../shared/dom.js';
-import { openMenu, say } from '../../shared/menu.js';
-import { ago, w } from '../../shared/text.js';
-import { here } from '../../shell/home.js';
-import { drawTitles, placed, showPane } from '../../shell/pane-view.js';
-import { P, S, bodyOf, files } from '../../shell/state.js';
-import { Tiles } from '../../shell/tiles.js';
-import { elsewhere, quiet } from '../../shell/windows.js';
+import { Blueprint } from './blueprint.js';
 import { pickChat, sendChat, setMode } from '../chat/chat.js';
 import { nextStep, planName, planWarn } from '../chat/plan.js';
 import { focusPrompt } from '../chat/refs.js';
@@ -18,7 +8,18 @@ import { T, chatNow } from '../chat/state.js';
 import { drawTalk } from '../chat/talk.js';
 import { select } from '../map/hand.js';
 import { sayInChat } from '../preview/frame.js';
-import { Blueprint } from './blueprint.js';
+import { prepAsk, prepSay } from '../../prep/ask.js';
+import { R, planNow, prepNow } from '../../prep/state.js';
+import { api } from '../../shared/api.js';
+import { $, esc } from '../../shared/dom.js';
+import { openMenu, say } from '../../shared/menu.js';
+import { store } from '../../shared/store.js';
+import { ago, w } from '../../shared/text.js';
+import { here } from '../../shell/home.js';
+import { drawTitles, placed, showPane } from '../../shell/pane-view.js';
+import { P, S, bodyOf, files } from '../../shell/state.js';
+import { Tiles } from '../../shell/tiles.js';
+import { elsewhere, quiet } from '../../shell/windows.js';
 
 // ---------- in Dev: the plan of the chat you're in ----------
 export const BP = { one: null, turn: null, seen: '' };
@@ -100,6 +101,12 @@ export function seeBlueprint(turn) {
 
 export const blueTitle = () => ''; // its name is on the button inside
 
+/* Where you put the blocks is kept for each plan. Before 1.12 a project had only one. */
+const prepKey = (x) => {
+  const old = `prep:${R.id}`;
+  return x === prepNow().plans[0] && Object.keys(store.get('bp:' + old)).length ? old : `${old}:${x.id}`;
+};
+
 /* In Prep: a tab beside the plan's own list */
 export function drawPrepBlue(el, p) {
   if (!el.bp) {
@@ -110,18 +117,18 @@ export function drawPrepBlue(el, p) {
     el.bp = new Blueprint(
       box,
       () => {
-        const x = prepNow();
-        return x.plan.parts.length
-          ? { key: 'prep:' + x.id, doc: x.plan, flags: x.flags, top: planWarn(x) }
+        const x = planNow();
+        return x?.plan.parts.length
+          ? { key: prepKey(x), doc: x.plan, flags: x.flags, top: planWarn(x) }
           : { key: 'none', empty: `<div class="blank"><p class="dim">${w('r_noplan')}</p></div>` };
       },
       {
-        send: (text, was) => api('prep', { do: 'lines', prep: R.id, text, was }),
-        ask: (text) => prepAsk(text),
+        send: (text, was) => api('prep', { do: 'lines', prep: R.id, of: planNow()?.id, text, was }),
+        ask: (text) => prepAsk(text, planNow()?.id),
         mend: async (text) => {
           const x = prepNow();
           const at = R.plane?.pane.clientWidth && R.plane.view ? { pos: R.plane.freeSpot() } : {};
-          if (await prepSay(x, text, at)) say(w('bp_asked'));
+          if (await prepSay(x, text, { ...at, plan: planNow()?.id })) say(w('bp_asked'));
         },
       },
     );

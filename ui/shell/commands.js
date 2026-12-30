@@ -1,34 +1,27 @@
 /* Every command, its shortcut and what it does. Shortcuts go by key position, so they work while Hangul typing is on. */
-import { BP } from '../panels/blueprint/show.js';
 import { setMode } from '../panels/chat/chat.js';
 import { askAbout, focusPrompt, refFor } from '../panels/chat/refs.js';
-import { stopRun, talkKey } from '../panels/chat/talk.js';
-import { goBack, goFile } from '../panels/file/files.js';
-import { drawInside } from '../panels/file/inside.js';
+import { stopRun } from '../panels/chat/talk.js';
+import { goFile } from '../panels/file/files.js';
 import { GIT, newBranch, showGit } from '../panels/git/actions.js';
 import { level, setLevel } from '../panels/map/links.js';
 import { fit, zoom } from '../panels/map/map.js';
 import { toPlanLine } from '../panels/plan-line/line.js';
-import { prepKey } from '../prep/clicks.js';
-import { R } from '../prep/state.js';
 import { $, isMac } from '../shared/dom.js';
-import { hideMenu } from '../shared/menu.js';
 import { SOLO, store } from '../shared/store.js';
 import { w } from '../shared/text.js';
-import { ARROWS } from '../space/zoom.js';
-import { sketchCommand, startKey } from './arrange.js';
 import { drawBars } from './bars.js';
-import { act, step } from './clicks.js';
-import { hideFinder, hitAt, hits, setHitAt, showFinder, useHit } from './finder.js';
-import { allProjects, homeKey } from './home.js';
+import { act } from './clicks.js';
+import { hideFinder, showFinder } from './finder.js';
+import { allProjects } from './home.js';
 import { layoutMenu } from './layouts.js';
-import { goPane, letGo, lifted, shiftPane, sizePane } from './pane-move.js';
-import { closePane, drawTitles, focusPane, fullPane, showPane } from './pane-view.js';
-import { narrow } from './panes.js';
-import { closeSettings, openSettings, recordKey, recording, trapTab } from './settings.js';
-import { P, S, bodyOf } from './state.js';
+import { goPane, shiftPane, sizePane } from './pane-move.js';
+import { closePane, drawTitles, fullPane, showPane } from './pane-view.js';
+import { closeSettings, openSettings } from './settings.js';
+import { S, bodyOf } from './state.js';
 import { Tiles } from './tiles.js';
-import { ELSE, popOut, post } from './windows.js';
+import { popOut } from './windows.js';
+import { ARROWS } from '../space/zoom.js';
 
 const WAYS = Object.entries(ARROWS).map(([key, way]) => [key.replace('Arrow', ''), way]); // ['Left', [-1, 0]] and so on
 export const COMMANDS = [
@@ -226,140 +219,22 @@ export function setOwnKeys(value) {
   ownKeys = value;
 }
 
-export function listenToKeys() {
-  COMMANDS.push(
-    ...[
-      [
-        'Commit',
-        () => {
-          showGit('changes');
-          bodyOf('git').querySelector('.t4 textarea')?.focus();
-        },
-      ],
-      ['Fetch', () => GIT.fetch()],
-      ['Pull', () => GIT.pull()],
-      ['Push', () => GIT.push()],
-      ['Branch', () => newBranch()],
-      ['Stash', () => GIT.stash()],
-      ['History', () => showGit('history')],
-      ['Branches', () => showGit('branches')],
-      ['Hub', () => showGit('github')],
-      [
-        'Pr',
-        () => {
-          showGit();
-          GIT.newPr();
-        },
-      ],
-    ].map(([n, run]) => ({
-      id: 'git' + n,
-      group: 'git',
-      keys: n === 'Commit' ? ['Alt+Shift+KeyG'] : [],
-      run,
-    })),
-  );
-  addEventListener('keydown', (e) => {
-    if (e.isComposing) return;
-    const c = e.code;
-    const combo = comboOf(e);
-    const hot = e.ctrlKey || e.metaKey || e.altKey;
-    if (recording) return recordKey(e, combo);
-    if (lifted && c === 'Escape') {
-      e.preventDefault();
-      letGo(false);
-      return;
-    }
-    const cmd = commandFor(combo);
-    const typing = e.target.matches('input,textarea,select');
-    if (!$('settings').hidden) {
-      if (c === 'Escape' || cmd?.id === 'settings') {
-        e.preventDefault();
-        closeSettings();
-      } else trapTab(e);
-      return;
-    }
-    if (!P && !R.on) {
-      if (cmd?.id === 'settings') {
-        e.preventDefault();
-        openSettings();
-      } else if (!hot && (!typing || /Arrow|Escape/.test(c))) homeKey(e);
-      return;
-    }
-    if (R.on && $('menu').hidden) {
-      prepKey(e, cmd, typing, hot);
-      return;
-    }
-    if (!$('finder').hidden) {
-      if (c === 'Escape' || cmd?.id === 'find') {
-        e.preventDefault();
-        hideFinder();
-      } else if (c === 'ArrowDown' || c === 'ArrowUp') {
-        e.preventDefault();
-        setHitAt(Math.max(0, Math.min(hits.length - 1, hitAt + (c === 'ArrowDown' ? 1 : -1))));
-        [...$('hits').children].forEach((x, i) => {
-          x.classList.toggle('on', i === hitAt);
-          if (i === hitAt) x.scrollIntoView({ block: 'nearest' });
-        });
-      } else if (c === 'Enter' || c === 'NumpadEnter') {
-        e.preventDefault();
-        useHit(hitAt);
-      }
-      return;
-    }
-    if (!$('menu').hidden) {
-      const all = [...$('menu').querySelectorAll('button:not(:disabled)')];
-      const at = all.indexOf(document.activeElement);
-      if (c === 'ArrowDown' || c === 'ArrowUp') {
-        e.preventDefault();
-        all[(at + (c === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus();
-      } else if (c === 'Escape') {
-        hideMenu();
-        if (P) focusPane(S.focus);
-      }
-      return;
-    }
-    if (typing && !hot) {
-      if (talkKey(e)) return;
-      if (c === 'Escape') {
-        e.preventDefault();
-        if (e.target.matches('.fq')) {
-          S.q = '';
-          drawInside(true);
-        }
-        focusPane(S.focus);
-        bodyOf(S.focus)?.focus({ preventScroll: true });
-      }
-      return;
-    }
-    if (typing && !cmd) return;
-    if (!S.tree && !hot && startKey(e)) return;
-    if (!S.tree && cmd?.group === 'panes') {
-      e.preventDefault();
-      sketchCommand(cmd.id);
-      return;
-    }
-    if (narrow() && cmd?.group === 'panes') return;
-    const onButton = e.target.matches('button,a,select') && e.target.tabIndex >= 0;
-    if (onButton && (c === 'Enter' || c === 'Space') && !hot) return;
-    if (S.focus === 'blueprint' && BP.one && (!hot || combo === 'Mod+KeyZ') && BP.one.key1(e, combo)) return;
-    if (cmd) {
-      e.preventDefault();
-      hideMenu();
-      if (SOLO && ELSE.has(cmd.id)) {
-        post({ to: 'main', do: 'run', id: cmd.id });
-        opener?.focus();
-        return;
-      }
-      cmd.run();
-      return;
-    }
-    const go = ARROWS[c];
-    if (go && !hot && !e.shiftKey) {
-      e.preventDefault();
-      step(...go);
-    } else if (c === 'Escape') {
-      e.preventDefault();
-      goBack();
-    }
-  });
-}
+/* The Git commands have no fixed key, apart from Commit, but can be found and given one */
+export const GIT_COMMANDS = {
+  Commit() {
+    showGit('changes');
+    bodyOf('git').querySelector('.t4 textarea')?.focus();
+  },
+  Fetch: () => GIT.fetch(),
+  Pull: () => GIT.pull(),
+  Push: () => GIT.push(),
+  Branch: () => newBranch(),
+  Stash: () => GIT.stash(),
+  History: () => showGit('history'),
+  Branches: () => showGit('branches'),
+  Hub: () => showGit('github'),
+  Pr() {
+    showGit();
+    GIT.newPr();
+  },
+};

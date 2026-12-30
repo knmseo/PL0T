@@ -1,9 +1,10 @@
-/* The plan of each project in Prep as a file, so other tools can read and change it. */
+/* The plans of each project in Prep as files, so other tools can read and change them. */
 import fs from 'fs';
 import path from 'path';
 import { PlanFiles } from '../agent/plan-files.js';
 import { WAIT } from '../config.js';
 import { commitPlan, housed } from './plan.js';
+import { nameOf, newPlan } from './plans.js';
 import { id, newPrep } from './prep.js';
 import { RegionFiles, shared } from './regions.js';
 
@@ -28,72 +29,84 @@ export function keepFiles(preps, dir) {
   }
 }
 
+/* What changed in one plan's file. True when something is different now */
+function readPlan(preps, p, x) {
+  const f = preps.files.look(x.file);
+  if (!f || f.same) {
+    delete x.trouble;
+    return false;
+  }
+  if (f.trouble) {
+    const news = x.trouble !== f.trouble;
+    x.trouble = f.trouble;
+    return news;
+  }
+  delete x.trouble;
+  takeFile(preps, p, x, f);
+  return true;
+}
+
 export function readFiles(preps, quiet = false) {
   if (!preps.files) return;
-  for (const p of preps.data.preps) if (preps.spaces.sync(p, () => id(2)) && !quiet) preps.tell(p);
+  const tell = (p) => quiet || preps.tell(p);
+  const { preps: all } = preps.data;
+  for (const p of all) if (preps.spaces.sync(p, () => id(2))) tell(p);
   const names = preps.files.names();
-  for (const p of preps.data.preps)
-    if (p.file && !p.unsaved) {
-      const f = preps.files.look(p.file);
-      if (!f || f.same) {
-        delete p.trouble;
-        continue;
-      }
-      if (f.trouble) {
-        if (p.trouble !== f.trouble) {
-          p.trouble = f.trouble;
-          if (!quiet) preps.tell(p);
-        }
-        continue;
-      }
-      delete p.trouble;
-      takeFile(preps, p, f);
-      if (!quiet) preps.tell(p);
-    }
-  for (const n of names)
-    if (!preps.data.preps.some((p) => p.file && preps.files.has([n], p.file))) {
-      const f = preps.files.look(n, true);
-      if (!f || f.trouble) continue;
-      const p = newPrep({ title: f.doc.goal.slice(0, 80), file: n });
-      takeFile(preps, p, f);
-      preps.data.preps.unshift(p);
-      if (!quiet) preps.tell(p);
-    }
+  for (const p of all) {
+    const news = p.plans.filter((x) => x.file && !x.unsaved && readPlan(preps, p, x));
+    if (news.length) tell(p);
+  }
+  const known = (n) => all.some((p) => p.plans.some((x) => x.file && preps.files.has([n], x.file)));
+  for (const n of names) {
+    const f = !known(n) && preps.files.look(n, true);
+    if (!f || f.trouble) continue;
+    const x = newPlan({ file: n });
+    const p = newPrep({ title: f.doc.goal.slice(0, 80), plans: [x] });
+    takeFile(preps, p, x, f);
+    all.unshift(p);
+    tell(p);
+  }
 }
 
-function takeFile(preps, p, f) {
-  p.odd = f.odd;
-  commitPlan(preps, p, housed(f.doc), {
+/* The notes for everyone are in the file of the first plan */
+const holdsNotes = (p, x) => p.plans[0] === x;
+
+function takeFile(preps, p, x, f) {
+  x.odd = f.odd;
+  commitPlan(preps, p, x, housed(f.doc), {
     by: 'you',
-    message: p.log.length ? 'Edited in the plan file' : 'Read from a file',
+    message: x.log.length ? 'Edited in the plan file' : 'Read from a file',
     alone: true,
   });
-  const now = Date.now();
-  const left = new Set(f.notes.map((n) => n.id));
-  for (const n of p.notes.filter(shared))
-    if (!left.has(n.id)) (p.gone ||= []).push({ id: n.id, text: n.text, at: now });
-  p.notes = [
-    ...p.notes.filter((n) => !shared(n)),
-    ...f.notes
-      .filter((n) => n.text)
-      .map((n) => {
-        const o = n.id && p.notes.find((y) => y.id === n.id);
-        return o
-          ? o.text === n.text && o.kind === n.kind
-            ? o
-            : { ...o, text: n.text, kind: n.kind, at: now }
-          : { id: n.id || id(2), text: n.text, kind: n.kind, by: 'you', at: now };
-      }),
-  ];
+  if (holdsNotes(p, x)) takeNotes(p, f.notes);
 }
 
+function takeNotes(p, notes) {
+  const now = Date.now();
+  const left = new Set(notes.map((n) => n.id));
+  for (const n of p.notes.filter(shared))
+    if (!left.has(n.id)) (p.gone ||= []).push({ id: n.id, text: n.text, at: now });
+  const taken = (n) => {
+    const o = n.id && p.notes.find((y) => y.id === n.id);
+    if (!o) return { id: n.id || id(2), text: n.text, kind: n.kind, by: 'you', at: now };
+    return o.text === n.text && o.kind === n.kind ? o : { ...o, text: n.text, kind: n.kind, at: now };
+  };
+  p.notes = [...p.notes.filter((n) => !shared(n)), ...notes.filter((n) => n.text).map(taken)];
+}
+
+/* Writes every plan of a project to its file, with the notes for everyone in the first one */
 export function keepPlan(preps, p) {
-  if (!preps.files || p.trouble || !(p.plan.parts.length || p.notes.length)) return;
-  const name = p.file || preps.files.name(p.title || p.plan.goal);
+  if (!preps.files) return;
+  for (const x of p.plans) if (!x.trouble) keepOne(preps, p, x);
+}
+
+function keepOne(preps, p, x) {
   const bare = (l) => l.map((n) => ({ id: n.id, kind: n.kind, text: n.text }));
-  const notes = bare(p.notes.filter(shared));
+  const notes = holdsNotes(p, x) ? bare(p.notes.filter(shared)) : [];
+  if (!x.plan.parts.length && !notes.length) return;
+  const name = x.file || preps.files.name(nameOf(p, x));
   const join = (base, now) => {
-    const has = (l, n) => l.some((x) => x.text === n.text);
+    const has = (l, n) => l.some((y) => y.text === n.text);
     return {
       notes: [
         ...notes.filter((n) => !has(base.notes, n) || has(now.notes, n)),
@@ -102,12 +115,12 @@ export function keepPlan(preps, p) {
       odd: now.odd,
     };
   };
-  const r = preps.files.save(name, p.plan, { notes, odd: p.odd || [], join });
-  if (r.trouble) p.trouble = r.trouble;
-  if (r.joined) takeFile(preps, p, { ...r.joined, ...join(r.joined.base, r.joined) });
-  if (r.failed) p.unsaved = String(r.failed);
+  const r = preps.files.save(name, x.plan, { notes, odd: x.odd || [], join });
+  if (r.trouble) x.trouble = r.trouble;
+  if (r.joined) takeFile(preps, p, x, { ...r.joined, ...join(r.joined.base, r.joined) });
+  if (r.failed) x.unsaved = String(r.failed);
   else {
-    p.file = name;
-    delete p.unsaved;
+    x.file = name;
+    delete x.unsaved;
   }
 }

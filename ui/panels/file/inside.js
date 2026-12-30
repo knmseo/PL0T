@@ -113,58 +113,77 @@ function fnBlock(f, x, q) {
   return h + '</div>';
 }
 
+const PARTED = /Script|HTML|CSS|SQL|Python/;
+const headWord = (lang) => ({ HTML: 'part', CSS: 'rules' })[lang] || 'onLoad';
+const listWord = (lang) => ({ CSS: 'rules', SQL: 'sqlParts' })[lang] || 'functions';
+
+function insideTop(f, q) {
+  const crumbs = f.path.split('/');
+  const last = S.back.at(-1);
+  const all = S.shown.size ? 'collapseAll' : 'expandAll';
+  const trail = crumbs.map((c, i) =>
+    i === crumbs.length - 1 ? `<span class="hi">${esc(c)}</span>` : `<span class="dim">${esc(c)} /</span>`,
+  );
+  return `<div class="crumb">${last ? `<button data-back>&lt; ${esc(base(last.path))}</button>` : ''}<span>${trail.join(' ')}</span><span class="gap"></span>${
+    f.funcs.length > 1
+      ? `<input class="fq" placeholder="${w('filter')}" aria-label="${w('filter')}" value="${esc(q)}"><button data-all="${S.shown.size ? 0 : 1}">${w(all)}</button>`
+      : ''
+  }${S.off.has('code') && PARTED.test(f.lang) ? `<button data-show="code">${w('p_code')}</button>` : ''}<button data-copy="${esc(f.path)}">${w('copy')}</button></div>`;
+}
+
+/* A file that isn't taken apart is shown as it is */
+function plainText(f) {
+  if (f.hidden || !f.text) return `<p class="dim">${w(f.hidden ? 'hidden' : 'noCode')}</p>`;
+  const lines = esc(f.text).split('\n').slice(0, 5000);
+  return `<div class="code">${lines.map((l, i) => `<div data-n="${i + 1}"><span>${l || ' '}</span></div>`).join('')}</div>`;
+}
+
+function insideGlobals(f, hit) {
+  if (f.lang === 'SQL' || f.lang === 'HTML') return '';
+  const gs = f.globals.map((v, i) => [v, i]).filter(([v]) => hit(v.n));
+  const one = ([v, i]) =>
+    chip(f, null, v, i).replace('</button>', v.s ? ` <small>${w('shared')}</small></button>` : '</button>');
+  return (
+    `<h2>${w('globals')}<span class="dim">${f.globals.length}</span></h2>` +
+    (gs.length
+      ? `<div class="chips">${gs.map(one).join('')}</div>`
+      : `<div class="dim">${w('noGlobals')}</div>`)
+  );
+}
+
+/* The value you picked: what it is and where it is read */
+function insideMark(m) {
+  if (!m) return '';
+  const lines = [...new Set(m.r.map((r) => r[0]))].slice(0, 24);
+  const reads = lines.map((n) => `<button class="go" data-line="${n}">${n}</button>`).join(' ');
+  return `<div class="say">${esc(m.n)}${m.v ? ` <span class="dim">= ${esc(m.v)}</span>` : ''}<small>${w('line')} ${m.l}${m.r.length ? `. ${w('readChange')} ${reads}` : ''}</small></div>`;
+}
+
+function insideParts(f, q) {
+  const hit = (s) => !q || s.toLowerCase().includes(q.toLowerCase());
+  const list = q
+    ? f.funcs.filter((x) => hit(x.name) || hit(x.on || ''))
+    : f.funcs.filter((x) => x.parent == null);
+  return (
+    insideGlobals(f, hit) +
+    insideMark(S.mark) +
+    (f.load.length && !q ? `<h2>${w(headWord(f.lang))}</h2>${flowList(f, f.load)}` : '') +
+    (f.funcs.length
+      ? `<h2>${w(listWord(f.lang))}<span class="dim">${f.funcs.length}</span></h2>` +
+        (list.map((x) => fnBlock(f, x)).join('') || `<div class="dim">${w('noHits')}</div>`)
+      : '')
+  );
+}
+
 export function drawInside(keep) {
   const el = bodyOf(S.act);
   const f = files.get(S.open);
   const at = el.scrollTop;
   const q = S.q || '';
-  const crumbs = f.path.split('/');
-  let h =
-    `<div class="crumb">${S.back.length ? `<button data-back>&lt; ${esc(base(S.back[S.back.length - 1].path))}</button>` : ''}<span>${crumbs.map((c, i) => (i === crumbs.length - 1 ? `<span class="hi">${esc(c)}</span>` : `<span class="dim">${esc(c)} /</span>`)).join(' ')}</span><span class="gap"></span>` +
-    (f.funcs.length > 1
-      ? `<input class="fq" placeholder="${w('filter')}" aria-label="${w('filter')}" value="${esc(q)}"><button data-all="${S.shown.size ? 0 : 1}">${w(S.shown.size ? 'collapseAll' : 'expandAll')}</button>`
-      : '') +
-    `${S.off.has('code') && /Script|HTML|CSS|SQL|Python/.test(f.lang) ? `<button data-show="code">${w('p_code')}</button>` : ''}<button data-copy="${esc(f.path)}">${w('copy')}</button></div>`;
-  h += noteHtml(f);
-  if (f.failed) h += `<p class="warn">${w('syntax')}</p>`;
-  const structured = /Script|HTML|CSS|SQL|Python/.test(f.lang);
-  if (!structured)
-    h +=
-      f.hidden || !f.text
-        ? `<p class="dim">${w(f.hidden ? 'hidden' : 'noCode')}</p>`
-        : `<div class="code">${esc(f.text)
-            .split('\n')
-            .slice(0, 5000)
-            .map((l, i) => `<div data-n="${i + 1}"><span>${l || ' '}</span></div>`)
-            .join('')}</div>`;
-  else {
-    const hit = (s) => !q || s.toLowerCase().includes(q.toLowerCase());
-    const gs = f.globals.map((v, i) => [v, i]).filter(([v]) => hit(v.n));
-    if (f.lang !== 'SQL' && f.lang !== 'HTML')
-      h +=
-        `<h2>${w('globals')}<span class="dim">${f.globals.length}</span></h2>` +
-        (gs.length
-          ? `<div class="chips">${gs.map(([v, i]) => chip(f, null, v, i).replace('</button>', v.s ? ` <small>${w('shared')}</small></button>` : '</button>')).join('')}</div>`
-          : `<div class="dim">${w('noGlobals')}</div>`);
-    if (S.mark)
-      h += `<div class="say">${esc(S.mark.n)}${S.mark.v ? ` <span class="dim">= ${esc(S.mark.v)}</span>` : ''}<small>${w('line')} ${S.mark.l}${
-        S.mark.r.length
-          ? `. ${w('readChange')} ${[...new Set(S.mark.r.map((r) => r[0]))]
-              .slice(0, 24)
-              .map((n) => `<button class="go" data-line="${n}">${n}</button>`)
-              .join(' ')}`
-          : ''
-      }</small></div>`;
-    if (f.load.length && !q)
-      h += `<h2>${w(f.lang === 'HTML' ? 'part' : f.lang === 'CSS' ? 'rules' : 'onLoad')}</h2>${flowList(f, f.load)}`;
-    const list = q
-      ? f.funcs.filter((x) => hit(x.name) || hit(x.on || ''))
-      : f.funcs.filter((x) => x.parent == null);
-    if (f.funcs.length)
-      h +=
-        `<h2>${w(f.lang === 'CSS' ? 'rules' : f.lang === 'SQL' ? 'sqlParts' : 'functions')}<span class="dim">${f.funcs.length}</span></h2>` +
-        (list.map((x) => fnBlock(f, x)).join('') || `<div class="dim">${w('noHits')}</div>`);
-  }
-  el.innerHTML = h;
+  el.innerHTML =
+    insideTop(f, q) +
+    noteHtml(f) +
+    (f.failed ? `<p class="warn">${w('syntax')}</p>` : '') +
+    (PARTED.test(f.lang) ? insideParts(f, q) : plainText(f));
   if (keep) el.scrollTop = at;
 }

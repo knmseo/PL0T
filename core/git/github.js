@@ -7,6 +7,76 @@ import { list } from '../shared/values.js';
 import { ask, listOf, num, pages, repoOf, text, when } from './gh.js';
 import { DO } from './github-actions.js';
 
+const HOW = { added: 'A', removed: 'D', renamed: 'R', copied: 'C' };
+const REVIEW = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes', DISMISSED: 'dismissed' };
+const TEMPLATES = [
+  '.github/pull_request_template.md',
+  '.github/PULL_REQUEST_TEMPLATE.md',
+  'pull_request_template.md',
+  'PULL_REQUEST_TEMPLATE.md',
+  'docs/pull_request_template.md',
+];
+
+/* The repository a pull request goes to. d: what GitHub says about it; from: the remote that points to it, if one does */
+const baseOf = (d, from, mine) => ({
+  repo: d.full_name,
+  owner: d.owner?.login,
+  url: d.html_url,
+  main: d.default_branch,
+  private: !!d.private,
+  issues: d.has_issues !== false,
+  remote: from?.name || null,
+  ssh: /^(git@|ssh:)/.test((from || mine).url),
+  methods: [
+    d.allow_merge_commit !== false && 'merge',
+    d.allow_squash_merge !== false && 'squash',
+    d.allow_rebase_merge !== false && 'rebase',
+  ].filter(Boolean),
+  drop: !!d.delete_branch_on_merge,
+});
+
+/* Yours: the one you push to. d: the base, which is the same one when you don't work on a fork */
+const mineOf = (m, d, remote) => ({
+  repo: m.full_name,
+  remote,
+  fork: m.full_name !== d.full_name,
+  push: !!m.permissions?.push,
+  main: m.default_branch,
+});
+
+function runState(c) {
+  if (c.status !== 'completed') return 'wait';
+  if (c.conclusion === 'success') return 'ok';
+  return /^(neutral|skipped)$/.test(c.conclusion) ? 'skip' : 'bad';
+}
+
+/* GitHub has two kinds of checks: runs, and the older statuses */
+const checksOf = (runs, statuses) => [
+  ...runs.map((c) => ({ name: c.name, url: c.html_url, state: runState(c) })),
+  ...statuses.map((c) => ({
+    name: c.context,
+    url: c.target_url,
+    state: { success: 'ok', pending: 'wait' }[c.state] || 'bad',
+  })),
+];
+
+/* feature/new-cart -> New cart */
+const asWords = (branch) =>
+  branch
+    .replace(/^.*\//, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/^./, (x) => x.toUpperCase());
+
+function templateIn(top) {
+  for (const f of TEMPLATES)
+    try {
+      return fs.readFileSync(path.join(top, f), 'utf8');
+    } catch {
+      /* the next place */
+    }
+  return '';
+}
+
 export class Hub {
   constructor(git, send) {
     this.git = git;
@@ -44,35 +114,13 @@ export class Hub {
         ? await ask('GET', 'repos/' + wants)
         : m;
     const d = b.ok ? b.data : m.data;
-    const p = d.permissions || {};
     const from = hub.find((r) => r.repo.toLowerCase() === d.full_name.toLowerCase());
     return keep({
       me: me.data.login,
-      base: {
-        repo: d.full_name,
-        owner: d.owner?.login,
-        url: d.html_url,
-        main: d.default_branch,
-        private: !!d.private,
-        issues: d.has_issues !== false,
-        remote: from?.name || null,
-        ssh: /^(git@|ssh:)/.test((from || mine).url),
-        methods: [
-          d.allow_merge_commit !== false && 'merge',
-          d.allow_squash_merge !== false && 'squash',
-          d.allow_rebase_merge !== false && 'rebase',
-        ].filter(Boolean),
-        drop: !!d.delete_branch_on_merge,
-      },
-      mine: {
-        repo: m.data.full_name,
-        remote: mine.name,
-        fork: m.data.full_name !== d.full_name,
-        push: !!m.data.permissions?.push,
-        main: m.data.default_branch,
-      },
-      canPush: !!p.push,
-      canMerge: !!(p.admin || p.maintain),
+      base: baseOf(d, from, mine),
+      mine: mineOf(m.data, d, mine.name),
+      canPush: !!d.permissions?.push,
+      canMerge: !!(d.permissions?.admin || d.permissions?.maintain),
     });
   }
 
@@ -157,56 +205,11 @@ export class Hub {
       ask('GET', `repos/${s.base.repo}/commits/${sha}/check-runs?per_page=100`),
       ask('GET', `repos/${s.base.repo}/commits/${sha}/status`),
     ]);
-    const HOW = { added: 'A', removed: 'D', renamed: 'R', copied: 'C' };
-    const cut = this.git.cut(
-      list(files)
-        .map((f) => `diff --git a b\n${f.patch || ''}`)
-        .join('\n'),
-      list(files).map((f) => ({
-        path: f.filename,
-        how: HOW[f.status] || 'M',
-        ...(f.previous_filename ? { from: f.previous_filename } : {}),
-      })),
-    );
-    cut.forEach((f, i) => {
-      f.add = files[i].additions;
-      f.del = files[i].deletions;
-      if (!files[i].patch && files[i].changes) f.cutoff = true;
-      else if (!files[i].patch && f.how !== 'R') f.binary = true;
-    });
-    const KIND = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes', DISMISSED: 'dismissed' };
+    const cut = this.changedFiles(list(files));
     const rv = list(reviews).filter((r) => r.state !== 'PENDING');
     const last = new Map();
     for (const r of rv)
       if (/APPROVED|CHANGES_REQUESTED|DISMISSED/.test(r.state)) last.set(r.user?.login, r.state);
-    const talk = [
-      ...list(said).map((c) => ({ ...this.note(c), kind: 'comment' })),
-      ...rv
-        .filter((r) => KIND[r.state] || r.body)
-        .map((r) => ({
-          ...this.note({ ...r, created_at: r.submitted_at }),
-          kind: KIND[r.state] || 'comment',
-        })),
-    ].sort((a, b) => a.at - b.at);
-    const checks = [
-      ...list(runs.data?.check_runs).map((c) => ({
-        name: c.name,
-        url: c.html_url,
-        state:
-          c.status !== 'completed'
-            ? 'wait'
-            : /^(success)$/.test(c.conclusion)
-              ? 'ok'
-              : /^(neutral|skipped)$/.test(c.conclusion)
-                ? 'skip'
-                : 'bad',
-      })),
-      ...list(old.data?.statuses).map((c) => ({
-        name: c.context,
-        url: c.target_url,
-        state: { success: 'ok', pending: 'wait' }[c.state] || 'bad',
-      })),
-    ];
     return {
       ...this.one(s)(d),
       body: text(d.body),
@@ -222,7 +225,7 @@ export class Hub {
       mergedBy: d.merged_by?.login || '',
       files: cut,
       more: d.changed_files > cut.length,
-      talk,
+      talk: this.talkOf(list(said), rv),
       notes: list(notes).map((c) => ({
         ...this.note(c),
         path: c.path,
@@ -231,11 +234,43 @@ export class Hub {
         side: c.side,
         to: c.in_reply_to_id || null,
       })),
-      checks,
+      checks: checksOf(list(runs.data?.check_runs), list(old.data?.statuses)),
       waiting: list(d.requested_reviewers).map((x) => x.login),
       yes: [...last].filter(([, x]) => x === 'APPROVED').map(([k]) => k),
       no: [...last].filter(([, x]) => x === 'CHANGES_REQUESTED').map(([k]) => k),
     };
+  }
+
+  /* The files of a pull request, cut into pieces like any other change */
+  changedFiles(files) {
+    const cut = this.git.cut(
+      files.map((f) => `diff --git a b\n${f.patch || ''}`).join('\n'),
+      files.map((f) => ({
+        path: f.filename,
+        how: HOW[f.status] || 'M',
+        ...(f.previous_filename ? { from: f.previous_filename } : {}),
+      })),
+    );
+    cut.forEach((f, i) => {
+      f.add = files[i].additions;
+      f.del = files[i].deletions;
+      if (!files[i].patch && files[i].changes) f.cutoff = true;
+      else if (!files[i].patch && f.how !== 'R') f.binary = true;
+    });
+    return cut;
+  }
+
+  /* Comments and reviews together, oldest first */
+  talkOf(comments, reviews) {
+    return [
+      ...comments.map((c) => ({ ...this.note(c), kind: 'comment' })),
+      ...reviews
+        .filter((r) => REVIEW[r.state] || r.body)
+        .map((r) => ({
+          ...this.note({ ...r, created_at: r.submitted_at }),
+          kind: REVIEW[r.state] || 'comment',
+        })),
+    ].sort((a, b) => a.at - b.at);
   }
 
   async people() {
@@ -249,6 +284,16 @@ export class Hub {
     };
   }
 
+  /* What this branch is compared with: the main branch as the base repository has it, as yours has it, or as it is here */
+  async startOf(s, base) {
+    const names = [s.base.remote && `${s.base.remote}/${base}`, `${s.mine.remote}/${base}`, base];
+    for (const name of names.filter(Boolean)) {
+      const r = await this.git.git(['rev-parse', '-q', '--verify', name + '^{commit}']);
+      if (r.code === 0) return name;
+    }
+    return null;
+  }
+
   /* What a new pull request from this branch could say: the plan's goal as the title, its steps or commits as the text */
   async draft() {
     const s = await this.need();
@@ -258,13 +303,7 @@ export class Hub {
     const base = s.base.main;
     if (st.detached) return { why: 'detached' };
     if (st.head === base && !s.mine.fork) return { onMain: true, base };
-    const from = [s.base.remote && `${s.base.remote}/${base}`, `${s.mine.remote}/${base}`, base];
-    let ref = null;
-    for (const r of from)
-      if (r && (await g.git(['rev-parse', '-q', '--verify', r + '^{commit}'])).code === 0) {
-        ref = r;
-        break;
-      }
+    const ref = await this.startOf(s, base);
     if (!ref) return { why: 'nobase', base };
     const log = (
       await g.lines(['log', '--reverse', '-n', '200', '--no-merges', '--format=%H%x1f%s', `${ref}..HEAD`])
@@ -282,32 +321,10 @@ export class Hub {
     }
     const cs = [...chats.values()];
     const goal = cs.length === 1 && cs[0].plan?.goal;
-    let form = '';
-    for (const f of [
-      '.github/pull_request_template.md',
-      '.github/PULL_REQUEST_TEMPLATE.md',
-      'pull_request_template.md',
-      'PULL_REQUEST_TEMPLATE.md',
-      'docs/pull_request_template.md',
-    ])
-      try {
-        form = fs.readFileSync(path.join(g.top, f), 'utf8');
-        break;
-      } catch {
-        /* the next place */
-      }
     const ends = [...new Set(cs.map((c) => c.issue?.n).filter(Boolean))].map((n) => `Closes #${n}`);
     return {
-      title: (
-        goal ||
-        (log.length === 1
-          ? log[0][1]
-          : st.head
-              .replace(/^.*\//, '')
-              .replace(/[-_]+/g, ' ')
-              .replace(/^./, (x) => x.toUpperCase()))
-      ).slice(0, 200),
-      body: [form.trim(), lines.join('\n'), ends.join('\n')].filter(Boolean).join('\n\n'),
+      title: (goal || (log.length === 1 ? log[0][1] : asWords(st.head))).slice(0, 200),
+      body: [templateIn(g.top).trim(), lines.join('\n'), ends.join('\n')].filter(Boolean).join('\n\n'),
       base,
       head: st.head,
       commits: log.length,

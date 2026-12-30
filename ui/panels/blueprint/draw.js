@@ -161,77 +161,90 @@ export function bpDrawTools(bp) {
   );
 }
 
+const closeBtn = (what = 'none') =>
+  `<button class="x2" data-bp="${what}" aria-label="${w('close')}" title="${w('close')}">x</button>`;
+const factLine = (k, v) => (v ? `<dt>${w(k)}</dt><dd>${v}</dd>` : '');
+const actBtns = (...l) =>
+  `<div class="acts">${l.map(([what, word, more = '']) => `<button data-bp="${what}"${more}>${word}</button>`).join('')}</div>`;
+const flagLines = (bp, ids) =>
+  flagsOf(bp.s.flags, ids)
+    .map((f) => `<p class="warn">! ${esc(flagText(f))}</p>`)
+    .join('');
+const goBtn = (bp, id) => `<button class="go" data-bpgo="${id}">${esc(bp.nameOf(id))}</button>`;
+
+/* About one block */
+function footBlock(bp, b) {
+  const pass = bp.doc.passes || [];
+  const code = PLAN.KINDS[b.kind];
+  const opens = code && files.has(b.target) ? ` data-open="${esc(b.target)}"` : ' disabled';
+  const gets = pass
+    .filter((y) => y[2] === b.id)
+    .map((y) => `${esc(y[3] || y[1])} <span class="dim">${w('bp_from')}</span> ${goBtn(bp, y[0])}`);
+  const takers = pass
+    .filter((y) => y[0] === b.id)
+    .map((y) => ` <span class="dim">-&gt;</span> ${goBtn(bp, y[2])}`);
+  const gives = b.out && esc(b.out) + (takers.join('') || ` <span class="dim">${w('bp_unused')}</span>`);
+  const next = PLAN.orderOf(bp.doc)
+    .filter((y) => y[0] === b.id)
+    .map((y) => goBtn(bp, y[1]));
+  const facts = [
+    factLine('bp_role', b.role && inlineText(b.role)),
+    factLine('bp_why', b.why && inlineText(b.why)),
+    factLine('bp_gets', gets.join('<br>')),
+    factLine('bp_gives', gives),
+    factLine('bp_next', next.join(', ')),
+  ];
+  const acts = actBtns(
+    ['edit', w('y_edit')],
+    ['after', '+ ' + w('bp_after')],
+    ['ask', w('r_about')],
+    ['cut', w('remove')],
+  );
+  return `<div class="chead"><span class="akind">${w('k_' + b.kind)}</span>${code ? `<button class="chip file"${opens}>${esc(b.target)}</button>` : ''}<b class="hi">${esc(b.fn || (code ? '' : b.target))}</b><span class="gap"></span>${closeBtn()}</div><dl>${facts.join('')}</dl>${flagLines(bp, [b.id])}${bp.can ? acts : ''}`;
+}
+
+/* About one step */
+function footStep(bp, st) {
+  const acts = actBtns(
+    ['edit', w('y_edit')],
+    ['addto', '+ ' + w('bp_action'), ` data-id="${st.id}"`],
+    ['step', '+ ' + w('bp_stepAfter')],
+    ['ask', w('r_about')],
+    ['up', w('r_up')],
+    ['down', w('r_down')],
+    ['cut', w('remove')],
+  );
+  return `<div class="chead"><span class="akind">${w('step')}</span><b class="hi">${esc(st.title || w('bp_noname'))}</b><span class="gap"></span>${closeBtn()}</div>${st.detail ? `<div class="md">${md(st.detail)}</div>` : ''}<dl>${factLine('doneWhen', st.check && inlineText(st.check))}</dl>${flagLines(bp, [st.id, ...st.blocks.map((y) => y.id)])}${bp.can ? acts : ''}`;
+}
+
+/* About one line between blocks */
+function footWire(bp, y) {
+  const pass = y.k === 'pass';
+  const acts = y.mine ? actBtns(['cut', w('remove')]) : `<p class="dim">${w('bp_auto')}</p>`;
+  return `<div class="chead"><span class="akind">${w(pass ? 'bp_hands' : 'bp_order')}</span><span>${goBtn(bp, y.a)} <span class="dim">${pass ? `- ${esc(y.x)} -&gt;` : '-&gt;'}</span> ${goBtn(bp, y.b)}</span><span class="gap"></span>${closeBtn()}</div>${bp.can ? acts : ''}`;
+}
+
+/* A form is made once, so that what you type stays */
+function footForm(bp) {
+  if (bp.edit.made === bp.edit.for) return;
+  bp.edit.made = bp.edit.for;
+  put(bp.foot, bpForm(bp));
+  bp.foot.querySelector('input,select,textarea')?.focus();
+}
+
 export function bpDrawFoot(bp) {
   const s = bp.sel;
-  const b = bp.act;
-  const st = bp.step;
   bp.foot.hidden = !s && !bp.list;
   if (bp.foot.hidden) return;
-  if (!bp.edit && bp.list) return put(bp.foot, bp.list === 'key' ? bpKeyList(bp) : bpBadList(bp));
-  if (bp.edit) {
-    if (bp.edit.made !== bp.edit.for) {
-      bp.edit.made = bp.edit.for;
-      put(bp.foot, bpForm(bp));
-      bp.foot.querySelector('input,select,textarea')?.focus();
-    }
-    return;
-  }
-  const can = bp.can;
-  const x = `<button class="x2" data-bp="none" aria-label="${w('close')}" title="${w('close')}">x</button>`;
-  const line = (k, v) => (v ? `<dt>${w(k)}</dt><dd>${v}</dd>` : '');
-  const flags = (ids) =>
-    flagsOf(bp.s.flags, ids)
-      .map((f) => `<p class="warn">! ${esc(flagText(f))}</p>`)
-      .join('');
-  const go = (id) => `<button class="go" data-bpgo="${id}">${esc(bp.nameOf(id))}</button>`;
-  if (b) {
-    const pass = bp.doc.passes || [];
-    const code = PLAN.KINDS[b.kind];
-    const known = code && files.has(b.target);
-    put(
-      bp.foot,
-      `<div class="chead"><span class="akind">${w('k_' + b.kind)}</span>${code ? `<button class="chip file"${known ? ` data-open="${esc(b.target)}"` : ' disabled'}>${esc(b.target)}</button>` : ''}<b class="hi">${esc(b.fn || (code ? '' : b.target))}</b><span class="gap"></span>${x}</div><dl>${line('bp_role', b.role && inlineText(b.role))}${line('bp_why', b.why && inlineText(b.why))}${line(
-        'bp_gets',
-        pass
-          .filter((y) => y[2] === b.id)
-          .map((y) => `${esc(y[3] || y[1])} <span class="dim">${w('bp_from')}</span> ${go(y[0])}`)
-          .join('<br>'),
-      )}${line(
-        'bp_gives',
-        b.out &&
-          `${esc(b.out)}${
-            pass
-              .filter((y) => y[0] === b.id)
-              .map((y) => ` <span class="dim">-&gt;</span> ${go(y[2])}`)
-              .join('') || ` <span class="dim">${w('bp_unused')}</span>`
-          }`,
-      )}${line(
-        'bp_next',
-        PLAN.orderOf(bp.doc)
-          .filter((y) => y[0] === b.id)
-          .map((y) => go(y[1]))
-          .join(', '),
-      )}</dl>${flags([b.id])}${can ? `<div class="acts"><button data-bp="edit">${w('y_edit')}</button><button data-bp="after">+ ${w('bp_after')}</button><button data-bp="ask">${w('r_about')}</button><button data-bp="cut">${w('remove')}</button></div>` : ''}`,
-    );
-  } else if (st) {
-    put(
-      bp.foot,
-      `<div class="chead"><span class="akind">${w('step')}</span><b class="hi">${esc(st.title || w('bp_noname'))}</b><span class="gap"></span>${x}</div>${st.detail ? `<div class="md">${md(st.detail)}</div>` : ''}<dl>${line('doneWhen', st.check && inlineText(st.check))}</dl>${flags([st.id, ...st.blocks.map((y) => y.id)])}${can ? `<div class="acts"><button data-bp="edit">${w('y_edit')}</button><button data-bp="addto" data-id="${st.id}">+ ${w('bp_action')}</button><button data-bp="step">+ ${w('bp_stepAfter')}</button><button data-bp="ask">${w('r_about')}</button><button data-bp="up">${w('r_up')}</button><button data-bp="down">${w('r_down')}</button><button data-bp="cut">${w('remove')}</button></div>` : ''}`,
-    );
-  } else {
-    const y = bp.wires.find(
-      (v) => v.k === s.k && v.a === s.a && v.b === s.b && (v.k === 'order' || (v.x === s.x && v.z === s.z)),
-    );
-    if (!y) {
-      bp.sel = null;
-      bp.foot.hidden = true;
-      return;
-    }
-    put(
-      bp.foot,
-      `<div class="chead"><span class="akind">${w(y.k === 'pass' ? 'bp_hands' : 'bp_order')}</span><span>${go(y.a)} <span class="dim">${y.k === 'pass' ? `- ${esc(y.x)} -&gt;` : '-&gt;'}</span> ${go(y.b)}</span><span class="gap"></span>${x}</div>${can ? (y.mine ? `<div class="acts"><button data-bp="cut">${w('remove')}</button></div>` : `<p class="dim">${w('bp_auto')}</p>`) : ''}`,
-    );
-  }
+  if (bp.edit) return footForm(bp);
+  if (bp.list) return put(bp.foot, bp.list === 'key' ? bpKeyList(bp) : bpBadList(bp));
+  if (bp.act) return put(bp.foot, footBlock(bp, bp.act));
+  if (bp.step) return put(bp.foot, footStep(bp, bp.step));
+  const same = (v) => v.k === 'order' || (v.x === s.x && v.z === s.z);
+  const y = bp.wires.find((v) => v.k === s.k && v.a === s.a && v.b === s.b && same(v));
+  if (y) return put(bp.foot, footWire(bp, y));
+  bp.sel = null;
+  bp.foot.hidden = true;
 }
 
 /* Every problem, step by step. Picking one shows its block and keeps the list open. */

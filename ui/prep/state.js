@@ -1,4 +1,5 @@
 /* The projects in Prep, and which one you are in. */
+import { nameWindow } from '../shell/notice.js';
 import { T } from '../panels/chat/state.js';
 import { api } from '../shared/api.js';
 import { $ } from '../shared/dom.js';
@@ -16,6 +17,10 @@ export const R = {
   preps: [],
   id: null,
   tab: 'plan',
+  plan: null, // which of its plans is on the left
+  folded: new Set(), // boxes whose follow-ups are put away
+  picked: new Set(), // several boxes at once
+  memo: null, // the memo you are writing
   blanks: [],
   region: null,
   at: null,
@@ -28,6 +33,15 @@ export const R = {
   wideB: store.get('prepWideB', Math.round(innerWidth * 0.5)),
 };
 export const prepNow = () => R.preps.find((p) => p.id === R.id) || null;
+/* The plan on the left: the one you chose, or the first */
+export const planNow = (p = prepNow()) => p?.plans.find((x) => x.id === R.plan) || p?.plans[0] || null;
+/* With one plan the project's own name says enough */
+export const planTitle = (p, x) => x.name || (p.plans.length > 1 && x.plan.goal) || prepTitle(p);
+/* Every plan with steps in it, the last used project first */
+export const readyPlans = () =>
+  [...R.preps]
+    .sort((a, b) => b.active - a.active)
+    .flatMap((p) => p.plans.filter((x) => x.plan.parts.length).map((x) => ({ p, x })));
 export const prepOfTurn = (id) => R.preps.find((p) => p.turns.some((t) => t.id === id)) || null;
 export const nameOfTurn = (t) =>
   t.name || t.title || (t.words ? `“${t.words}” ` : '') + t.text.replace(/\s+/g, ' ').slice(0, 60);
@@ -42,6 +56,8 @@ export const keepPrep = () => {
   if (!SOLO && R.id)
     store.set('prep:' + R.id, {
       tab: R.tab,
+      plan: R.plan,
+      folded: [...R.folded],
       blanks: R.blanks.filter(typed).map(({ sent, ...b }) => ({ ...b, text: T.draft[blankKey(b)] || sent })),
     });
 };
@@ -93,6 +109,10 @@ export function openPrep(id) {
       return b;
     }),
     tab: k.tab || 'plan',
+    plan: k.plan || null,
+    folded: new Set(k.folded || []),
+    picked: new Set(),
+    memo: null,
     plane: null,
   });
   pageSession.set(id);
@@ -124,8 +144,9 @@ export async function newPrep() {
 export function prepBar() {
   const p = prepNow();
   for (const e of document.querySelectorAll('[data-w]')) e.textContent = w(e.dataset.w);
-  $('name').textContent = document.title = prepTitle(p);
-  if (PREP) document.title = `${PREP.part === 'plan' ? w('plan1') : w('r_space')} - ${prepTitle(p)}`;
+  $('name').textContent = prepTitle(p);
+  const part = PREP ? `${PREP.part === 'plan' ? w('plan1') : w('r_space')} - ` : '';
+  nameWindow(part + prepTitle(p));
   $('branch').textContent = '';
   document.documentElement.lang = lang;
   drawNew();

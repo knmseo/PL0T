@@ -17,11 +17,14 @@ import {
   sum,
   write,
 } from '../../shared/plan.js';
-import { MOST } from '../config.js';
+import { ideaIn, ideaLine } from '../../shared/ideas.js';
+import { MINUTE, MOST } from '../config.js';
 import { list, str } from '../shared/values.js';
 import { readFiles } from './files.js';
+import { planBy } from './plans.js';
 import { id } from './prep.js';
 import { kindOf } from './regions.js';
+import { lineTo } from './space.js';
 
 /* Your plan from the page, or one in the older shape, in the shape kept here. An id is only trusted when the plan already has it. */
 export function tidyPlan(x, was = EMPTY()) {
@@ -113,21 +116,21 @@ export function rewrite(base, now, text) {
 
 export const planText = (p) => (!p.parts.length && !p.goal ? '(empty)' : '```plan\n' + write(p) + '```');
 
-/* A new version of the plan. Your own small edits in a row count as one. */
-export function commitPlan(preps, p, plan, { by, message, turn = null, alone = false }) {
-  const d = diff(p.plan, plan);
+/* Your own small edits in a row count as one version, until an answer has seen them */
+const goesOn = (p, x, last) =>
+  last?.by === 'you' &&
+  !last.back &&
+  Date.now() - last.at < 2 * MINUTE &&
+  !p.turns.some((t) => t.seen?.p === x.id && t.seen.v >= last.v);
+
+/* A new version of one of the plans (x) */
+export function commitPlan(preps, p, x, plan, { by, message, turn = null, alone = false }) {
+  const d = diff(x.plan, plan);
   if (!d.length) return null;
-  const last = p.log[p.log.length - 1];
-  if (
-    by === 'you' &&
-    !alone &&
-    last?.by === 'you' &&
-    !last.back &&
-    Date.now() - last.at < 120000 &&
-    !p.turns.some((t) => t.seen?.v >= last.v)
-  ) {
+  const last = x.log.at(-1);
+  if (by === 'you' && !alone && goesOn(p, x, last)) {
     Object.assign(last, { plan, at: Date.now() });
-    p.plan = plan;
+    x.plan = plan;
     return last;
   }
   const one = d.length === 1 && d[0];
@@ -146,28 +149,34 @@ export function commitPlan(preps, p, plan, { by, message, turn = null, alone = f
     message: str(message, 160).trim() || auto,
     plan,
   };
-  p.log.push(v);
-  if (p.log.length > MOST.versions) p.log.shift();
-  p.plan = plan;
+  x.log.push(v);
+  if (x.log.length > MOST.versions) x.log.shift();
+  x.plan = plan;
   if (!p.title && plan.goal) p.title = plan.goal.slice(0, 80);
   return v;
 }
 
-export function editPlan(preps, { prep, plan }) {
+/* The plan you are changing, or what to answer when nothing can be done with it */
+function planFor(preps, prep, of) {
   readFiles(preps);
   const p = preps.get(prep);
-  if (!p || p.trouble) return;
-  commitPlan(preps, p, tidyPlan(plan, p.plan), { by: 'you' });
+  const x = p && planBy(p, of);
+  if (!x) return { no: { empty: true } };
+  return x.trouble ? { no: { trouble: x.trouble } } : { p, x };
+}
+
+export function editPlan(preps, { prep, of, plan }) {
+  const { p, x } = planFor(preps, prep, of);
+  if (!x) return;
+  commitPlan(preps, p, x, tidyPlan(plan, x.plan), { by: 'you' });
   preps.tell(p);
 }
 
 /* Your changes in the blueprint, as lines. was: see editPlan() in core/agent/building.js */
-export function editLines(preps, { prep, text, was }) {
-  readFiles(preps);
-  const p = preps.get(prep);
-  if (!p) return { empty: true };
-  if (p.trouble) return { trouble: p.trouble };
-  const before = write(p.plan);
+export function editLines(preps, { prep, of, text, was }) {
+  const { p, x, no } = planFor(preps, prep, of);
+  if (no) return no;
+  const before = write(x.plan);
   let plan;
   text = str(text, MOST.plan);
   if (was != null) {
@@ -176,20 +185,21 @@ export function editLines(preps, { prep, text, was }) {
     if (a.version !== 1) return { empty: true };
     plan = housed(a.doc);
   } else {
-    const made = rewrite(p.plan, p.plan, 'change\n' + text);
+    const made = rewrite(x.plan, x.plan, 'change\n' + text);
     if (!made || made.bad) return { empty: true };
     plan = made.plan;
   }
-  commitPlan(preps, p, plan, { by: 'you' });
+  commitPlan(preps, p, x, plan, { by: 'you' });
   preps.tell(p);
-  return { ok: true, before, now: write(p.plan) };
+  return { ok: true, before, now: write(x.plan) };
 }
 
-export function goBack(preps, { prep, v }) {
+export function goBack(preps, { prep, of, v }) {
   const p = preps.get(prep);
-  const x = p?.log.find((y) => y.v === v);
-  if (!x) return;
-  const made = commitPlan(preps, p, structuredClone(x.plan), {
+  const x = p && planBy(p, of);
+  const old = x?.log.find((y) => y.v === v);
+  if (!old) return;
+  const made = commitPlan(preps, p, x, structuredClone(old.plan), {
     by: 'you',
     message: `Go back to version ${v}`,
     alone: true,
@@ -198,17 +208,41 @@ export function goBack(preps, { prep, v }) {
   preps.tell(p);
 }
 
+/* An idea you decided on, or dropped, is a note of its line. So the next question hears it, and so does the region. as: 'decision', 'rejected', or nothing to take it back */
+export function markIdea(preps, { prep, turn, idea, as }) {
+  const p = preps.get(prep);
+  const t = p?.turns.find((x) => x.id === turn);
+  const x = ideaIn(t, idea);
+  if (!x) return;
+  const was = p.notes.find((n) => n.turn === turn && n.idea === idea);
+  if (as && was) Object.assign(was, { kind: kindOf(as), at: Date.now() });
+  else if (as)
+    p.notes.push({
+      id: id(2),
+      text: str(ideaLine(x), LIMIT.note).trim(),
+      kind: kindOf(as),
+      by: 'you',
+      line: lineTo(p, t)[0].id,
+      turn,
+      idea,
+      at: Date.now(),
+    });
+  else if (was) forgetNote(p, was);
+  preps.tell(p);
+}
+
+function forgetNote(p, n) {
+  p.notes = p.notes.filter((x) => x !== n);
+  p.gone = [...(p.gone || []), { id: n.id, text: n.text, at: Date.now() }].slice(-60);
+}
+
 export function changeNote(preps, { prep, id: nid, text, kind, region, line, drop }) {
   const p = preps.get(prep);
   if (!p) return;
   const n = p.notes.find((x) => x.id === nid);
   text = str(text, LIMIT.note).trim();
   if (drop) {
-    if (n) {
-      p.notes = p.notes.filter((x) => x !== n);
-      (p.gone ||= []).push({ id: n.id, text: n.text, at: Date.now() });
-      p.gone = p.gone.slice(-60);
-    }
+    if (n) forgetNote(p, n);
   } else if (n) {
     if (text) n.text = text;
     if (kind) n.kind = kindOf(kind);
@@ -229,7 +263,6 @@ export function changeNote(preps, { prep, id: nid, text, kind, region, line, dro
   preps.tell(p);
 }
 
-/* What this line hasn't heard yet: the plan if it changed, new notes, and what was said on the line since this agent last spoke on it */
-export function problemsOf(preps, p, was, text) {
-  return found(p.plan, check(p.plan, { odd: p.odd || [] }), was || '', text);
-}
+/* What is wrong with the plan, and what of that the agent wasn't told yet */
+export const problemsOf = (x, was, text) =>
+  found(x?.plan || EMPTY(), check(x?.plan || EMPTY(), { odd: x?.odd || [] }), was || '', text);

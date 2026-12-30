@@ -1,5 +1,6 @@
 /* Lighter readers for HTML, CSS, SQL and Python. Any other text file is shown as plain text. */
-import { clean, comment, readScript } from './js-reader.js';
+import { clean, comment } from './js/source.js';
+import { readScript } from './js-reader.js';
 
 const lineAt = (text) => {
   const at = [0];
@@ -178,80 +179,137 @@ export function sql(file, text) {
   const code = text.replace(/--[^\n]*/g, blank);
   const re =
     /\b(create\s+(?:or\s+replace\s+)?(?:unique\s+)?(table|function|view|materialized\s+view|policy|trigger|index|type|schema)\s+(?:if\s+not\s+exists\s+)?|alter\s+(table)\s+(?:if\s+exists\s+)?(?:only\s+)?|drop\s+(table|function|view|policy|trigger)\s+(?:if\s+exists\s+)?)("?[\w.]+"?)/gi;
-  const found = [...code.matchAll(re)];
-  found.forEach((m) => {
+  for (const m of code.matchAll(re)) {
     const verb = /^(\w+)/.exec(m[1])[1].toLowerCase();
     const what = (m[2] || m[3] || m[4]).toLowerCase().replace(/\s+/g, ' ');
     const name = m[5].replace(/"/g, '');
-    let end = m.index;
-    const rest = code.slice(m.index);
-    const dollar = /\$(\w*)\$/.exec(rest);
-    const semi = rest.indexOf(';');
-    if (what === 'function' && dollar && dollar.index < (semi < 0 ? Infinity : semi) + 400) {
-      const close = rest.indexOf(dollar[0], dollar.index + dollar[0].length);
-      end += close > 0 ? close : semi;
-    } else end += semi < 0 ? rest.length : semi;
+    const makes = verb === 'create';
+    const end = m.index + sqlEnd(code.slice(m.index), what);
+    const chunk = code.slice(m.index, end);
     const f = {
       id: out.funcs.length,
       name,
-      kind: verb === 'create' ? what : verb,
+      kind: makes ? what : verb,
       line: at(m.index),
       end: at(end),
       parent: null,
-      params: [],
-      vars: [],
-      flow: [],
+      params: makes && what === 'function' ? sqlParams(chunk) : [],
+      vars: makes && what === 'table' ? sqlColumns(chunk, (i) => at(m.index + i)) : [],
+      flow: sqlTables(chunk, (i) => at(m.index + i)),
     };
-    const chunk = code.slice(m.index, end);
-    if (verb === 'create' && what === 'table') {
-      let dep = 0;
-      const pos = chunk.indexOf('(');
-      let s0 = pos + 1;
-      for (let i = pos; i < chunk.length && pos >= 0; i++) {
-        const c = chunk[i];
-        if (c === '(') dep++;
-        if (c === ')') dep--;
-        if ((c === ',' && dep === 1) || (c === ')' && dep === 0)) {
-          const t = chunk.slice(s0, i);
-          const n = /^\s*"?(\w+)"?\s+(.+)/s.exec(t);
-          if (n && !/^(primary|unique|constraint|check|foreign)$/i.test(n[1]))
-            f.vars.push({
-              name: n[1],
-              k: 'column',
-              value: clean(n[2], 60),
-              line: at(m.index + s0 + t.search(/\S/)),
-              refs: [],
-            });
-          s0 = i + 1;
-          if (dep === 0) break;
-        }
-      }
-    }
-    if (what === 'function' && verb === 'create') {
-      const p = /\(([\s\S]*?)\)\s*returns/i.exec(chunk);
-      if (p && p[1].trim()) f.params = p[1].split(',').map((x) => clean(x, 40));
-    }
-    for (const x of chunk.matchAll(
-      /\b(insert\s+into|update|delete\s+from|from|join|references)\s+("?[a-z_][\w.]*"?)/gi,
-    )) {
-      const t = x[2].replace(/"/g, '');
-      if (!/^(set|select|now|unnest|generate_series|jsonb\w*)$/i.test(t)) {
-        f.flow.push({
-          k: 'sql',
-          what: x[1].toLowerCase().replace(/\s+/g, ' '),
-          t,
-          line: at(m.index + x.index),
-          d: 0,
-          table: t,
-        });
-      }
-    }
-    f.flow = f.flow.filter((a, i, all) => i === all.findIndex((b) => b.what === a.what && b.t === a.t));
     out.funcs.push(f);
-    if (verb === 'create' && /table|function|view/.test(what))
+    if (makes && /table|function|view/.test(what))
       (out.sqlDefs ||= []).push({ name: name.replace(/^\w+\./, ''), fn: f.id, line: f.line });
-  });
+  }
   return out;
+}
+
+/* Where a statement ends: at the first ; unless that is inside a function's $$ body $$ */
+function sqlEnd(rest, what) {
+  const dollar = /\$(\w*)\$/.exec(rest);
+  const semi = rest.indexOf(';');
+  if (what === 'function' && dollar && dollar.index < (semi < 0 ? Infinity : semi) + 400) {
+    const close = rest.indexOf(dollar[0], dollar.index + dollar[0].length);
+    return close > 0 ? close : semi;
+  }
+  return semi < 0 ? rest.length : semi;
+}
+
+function sqlParams(chunk) {
+  const p = /\(([\s\S]*?)\)\s*returns/i.exec(chunk);
+  return p && p[1].trim() ? p[1].split(',').map((x) => clean(x, 40)) : [];
+}
+
+/* The columns of a table. lineOf(i): the line of a place in this statement */
+function sqlColumns(chunk, lineOf) {
+  const columns = [];
+  const open = chunk.indexOf('(');
+  let from = open + 1;
+  let deep = 0;
+  for (let i = open; i < chunk.length && open >= 0; i++) {
+    const c = chunk[i];
+    if (c === '(') deep++;
+    if (c === ')') deep--;
+    if (!((c === ',' && deep === 1) || (c === ')' && deep === 0))) continue;
+    const t = chunk.slice(from, i);
+    const n = /^\s*"?(\w+)"?\s+(.+)/s.exec(t);
+    if (n && !/^(primary|unique|constraint|check|foreign)$/i.test(n[1]))
+      columns.push({
+        name: n[1],
+        k: 'column',
+        value: clean(n[2], 60),
+        line: lineOf(from + t.search(/\S/)),
+        refs: [],
+      });
+    from = i + 1;
+    if (deep === 0) break;
+  }
+  return columns;
+}
+
+/* The tables a statement reads or changes, each once */
+function sqlTables(chunk, lineOf) {
+  const flow = [];
+  for (const x of chunk.matchAll(
+    /\b(insert\s+into|update|delete\s+from|from|join|references)\s+("?[a-z_][\w.]*"?)/gi,
+  )) {
+    const t = x[2].replace(/"/g, '');
+    const what = x[1].toLowerCase().replace(/\s+/g, ' ');
+    if (/^(set|select|now|unnest|generate_series|jsonb\w*)$/i.test(t)) continue;
+    if (flow.some((a) => a.what === what && a.t === t)) continue;
+    flow.push({ k: 'sql', what, t, line: lineOf(x.index), d: 0, table: t });
+  }
+  return flow;
+}
+
+/* What a line of Python does, if it is one of these. What comes back goes into the outline. */
+const PYTHON_LINES = [
+  [/^for\s+(.+?)\s+in\s+(.+?):/, (m) => ({ k: 'each', t: m[1], of: clean(m[2], 60) })],
+  [/^while\s+(.+?):/, (m) => ({ k: 'while', t: clean(m[1], 70) })],
+  [/^if\s+(.+?):/, (m) => ({ k: 'if', t: clean(m[1]) })],
+  [/^elif\s+(.+?):/, (m) => ({ k: 'elseif', t: clean(m[1]) })],
+  [/^else\s*:/, () => ({ k: 'else', t: '' })],
+  [/^except/, () => ({ k: 'catch', t: '' })],
+  [/^return\b\s*(.*)/, (m) => ({ k: 'return', t: clean(m[1]) })],
+  [/^raise\b\s*(.*)/, (m) => ({ k: 'throw', t: clean(m[1]) })],
+];
+
+/* One line inside a function, or at the top of the file. d: how deep it sits */
+function readPythonLine(s, f, line, d, isTop) {
+  for (const [is, make] of PYTHON_LINES) {
+    const m = is.exec(s);
+    if (!m) continue;
+    f.flow.push({ ...make(m), line, d });
+    break;
+  }
+  const set = /^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*(?::[^=]+)?=(?!=)\s*(.*)/.exec(s);
+  for (const n of set ? set[1].split(/\s*,\s*/) : [])
+    if (!f.vars.some((v) => v.name === n)) {
+      const v = { name: n, k: isTop ? 'const' : 'let', line, refs: [] };
+      if (isTop) v.value = clean(set[2], 60);
+      f.vars.push(v);
+    }
+  for (const c of s.matchAll(/\b([A-Za-z_][\w.]*)\s*\(/g))
+    f.flow.push({ k: 'call', t: c[1], line, d, py: c[1] });
+}
+
+/* The functions of this file that are called, and where every value is used */
+function connectPython(out, rows) {
+  const byName = new Map(out.funcs.map((f) => [f.name, f.id]));
+  for (const flow of [out.load, ...out.funcs.map((f) => f.flow)])
+    for (const it of flow)
+      if (it.py && byName.has(it.py)) {
+        it.fn = byName.get(it.py);
+        delete it.py;
+      }
+  const refs = (v, from, to) => {
+    const used = new RegExp('(?<![\\w.])' + v.name + '(?!\\w)');
+    const set = new RegExp('^\\s*' + v.name + '\\s*[-+*/]?=(?!=)');
+    for (let i = from; i <= to; i++)
+      if (i !== v.line && used.test(rows[i - 1] || '')) v.refs.push([i, set.test(rows[i - 1]) ? 1 : 0]);
+  };
+  for (const v of out.globals) refs(v, 1, rows.length);
+  for (const f of out.funcs) for (const v of f.vars) refs(v, f.line, f.end);
 }
 
 export function python(file, text) {
@@ -298,48 +356,11 @@ export function python(file, text) {
       out.wants.push({ py: m[1] || m[3], names: m[2], line, from: null });
       return;
     }
-    const f = cur();
-    const d = Math.max(0, Math.round((ind - f.ind) / 4) - 1);
-    if ((m = /^for\s+(.+?)\s+in\s+(.+?):/.exec(s)))
-      f.flow.push({ k: 'each', t: m[1], of: clean(m[2], 60), line, d });
-    else if ((m = /^while\s+(.+?):/.exec(s))) f.flow.push({ k: 'while', t: clean(m[1], 70), line, d });
-    else if ((m = /^(if|elif)\s+(.+?):/.exec(s)))
-      f.flow.push({ k: m[1] === 'if' ? 'if' : 'elseif', t: clean(m[2]), line, d });
-    else if (/^else\s*:/.test(s)) f.flow.push({ k: 'else', t: '', line, d });
-    else if (/^except/.test(s)) f.flow.push({ k: 'catch', t: '', line, d });
-    else if ((m = /^return\b\s*(.*)/.exec(s))) f.flow.push({ k: 'return', t: clean(m[1]), line, d });
-    else if ((m = /^raise\b\s*(.*)/.exec(s))) f.flow.push({ k: 'throw', t: clean(m[1]), line, d });
-    if ((m = /^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*(?::[^=]+)?=(?!=)\s*(.*)/.exec(s)))
-      for (const n of m[1].split(/\s*,\s*/))
-        if (!f.vars.some((v) => v.name === n)) {
-          const v = { name: n, k: f === top ? 'const' : 'let', line, refs: [] };
-          if (f === top) v.value = clean(m[2], 60);
-          f.vars.push(v);
-        }
-    for (const c of s.matchAll(/\b([A-Za-z_][\w.]*)\s*\(/g))
-      f.flow.push({ k: 'call', t: c[1], line, d, py: c[1] });
+    readPythonLine(s, cur(), line, Math.max(0, Math.round((ind - cur().ind) / 4) - 1), cur() === top);
   });
   while (stack.length) ((cur().end = last), stack.pop());
-  const byName = new Map(out.funcs.map((f) => [f.name, f.id]));
-  const lists = [out.load, ...out.funcs.map((f) => f.flow)];
-  for (const l of lists)
-    for (const it of l)
-      if (it.py && byName.has(it.py)) {
-        it.fn = byName.get(it.py);
-        delete it.py;
-      }
-  const refs = (v, a, b) => {
-    const re = new RegExp('(?<![\\w.])' + v.name + '(?!\\w)', 'g');
-    for (let i = a; i <= b; i++)
-      if (i !== v.line && re.test(rows[i - 1] || ''))
-        (v.refs.push([i, new RegExp('^\\s*' + v.name + '\\s*[-+*/]?=(?!=)').test(rows[i - 1]) ? 1 : 0]),
-          (re.lastIndex = 0));
-  };
-  out.globals.forEach((v) => refs(v, 1, rows.length));
-  out.funcs.forEach((f) => {
-    f.vars.forEach((v) => refs(v, f.line, f.end));
-    delete f.ind;
-  });
+  connectPython(out, rows);
+  for (const f of out.funcs) delete f.ind;
   for (const m of text.matchAll(/(['"])([^'"\n]{3,200})\1/g))
     out.strings.push({ t: m[2], line: 0, call: '', from: null });
   return out;

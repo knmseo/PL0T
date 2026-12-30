@@ -1,4 +1,5 @@
 /* The settings window: sections on the left, one setting per row, changes apply right away. */
+import { wantNotices } from './notice.js';
 import { setEngine } from '../panels/chat/engines.js';
 import { drawTalk } from '../panels/chat/talk.js';
 import { G } from '../panels/git/state.js';
@@ -148,97 +149,125 @@ export const setLook = (x) => {
   applyLook();
 };
 
-export function listenToSettings() {
-  $('settings').addEventListener('click', (e) => {
-    if (e.target === $('settings')) return closeSettings();
-    const t = e.target.closest('button');
-    if (!t) return;
-    const d = t.dataset;
-    const has = (k) => k in d;
-    e.stopPropagation();
-    if (has('dense')) {
-      setLevel(+d.dense);
-      return drawSettings();
-    }
-    if (has('closeset')) return closeSettings();
-    if (has('sec')) {
-      section = d.sec;
-      recording = null;
-      $('settings').querySelector('.page').scrollTop = 0;
-      if (section === 'accounts' || (section === 'agent' && !who)) recheck();
-    } else if (has('base')) setLook({ base: d.base });
-    else if (has('theme2')) setLook({ theme: d.theme2, accent: '' });
-    else if (has('noaccent')) setLook({ accent: '' });
-    else if (has('notes')) showNews(false);
-    else if (has('toggle2')) {
-      if (d.toggle2 === 'lines') act('lines');
-      else store.set(d.toggle2, !store.get(d.toggle2));
-    } else if (has('rec')) recording = recording === d.rec ? null : d.rec;
-    else if (has('unkey')) {
-      const [id, i] = d.unkey.split(':');
-      setKeys(
-        id,
-        keysOf(id).filter((_, j) => j !== +i),
-      );
-    } else if (has('rekey')) {
-      setKeys(d.rekey, byId[d.rekey].keys);
-    } else if (has('allkeys')) {
-      setOwnKeys({});
-      store.set('keys', ownKeys);
-      drawBars();
-      drawTitles();
-    } else if (has('signin')) {
-      signing[d.signin] = { who: d.signin };
-      api('signin', { who: d.signin })
-        .then((r) => {
-          if (!r.started) signinNews({ who: d.signin, done: true, ok: false });
-        })
-        .catch(() => signinNews({ who: d.signin, done: true, ok: false }));
-    } else if (has('recheck')) recheck();
-    else if (has('newer')) return versionDo('check');
-    else if (has('update')) return versionDo('update');
-    else if (has('tidy')) {
-      if (P) $('bTidy').click();
-    }
+/* What the buttons in Settings do, by their data attribute. false: nothing to draw again. */
+const BUTTONS = {
+  dense: ({ d }) => setLevel(+d.dense),
+  closeset: () => {
+    closeSettings();
+    return false;
+  },
+  sec: ({ d }) => {
+    section = d.sec;
+    recording = null;
+    $('settings').querySelector('.page').scrollTop = 0;
+    if (section === 'accounts' || (section === 'agent' && !who)) recheck();
+  },
+  base: ({ d }) => setLook({ base: d.base }),
+  theme2: ({ d }) => setLook({ theme: d.theme2, accent: '' }),
+  noaccent: () => setLook({ accent: '' }),
+  notes: () => showNews(false),
+  toggle2: ({ d }) => {
+    if (d.toggle2 === 'lines') act('lines');
+    else if (d.toggle2 === 'notice') wantNotices(!store.get('notice')).then(drawSettings);
+    else store.set(d.toggle2, !store.get(d.toggle2));
+  },
+  rec: ({ d }) => {
+    recording = recording === d.rec ? null : d.rec;
+  },
+  unkey: ({ d }) => {
+    const [id, i] = d.unkey.split(':');
+    setKeys(
+      id,
+      keysOf(id).filter((_, j) => j !== +i),
+    );
+  },
+  rekey: ({ d }) => setKeys(d.rekey, byId[d.rekey].keys),
+  allkeys: () => {
+    setOwnKeys({});
+    store.set('keys', ownKeys);
+    drawBars();
+    drawTitles();
+  },
+  signin: ({ d }) => {
+    const failed = () => signinNews({ who: d.signin, done: true, ok: false });
+    signing[d.signin] = { who: d.signin };
+    api('signin', { who: d.signin })
+      .then((r) => {
+        if (!r.started) failed();
+      })
+      .catch(failed);
+  },
+  recheck: () => recheck(),
+  newer: () => {
+    versionDo('check');
+    return false;
+  },
+  update: () => {
+    versionDo('update');
+    return false;
+  },
+  tidy: () => {
+    if (P) $('bTidy').click();
+  },
+};
+
+function pressed(e) {
+  if (e.target === $('settings')) return closeSettings();
+  const t = e.target.closest('button');
+  if (!t) return;
+  const d = t.dataset;
+  const what = Object.keys(BUTTONS).find((k) => k in d);
+  e.stopPropagation();
+  if (!what || BUTTONS[what]({ d }) !== false) drawSettings();
+}
+
+const setAgent = (x) => store.set('agent', { ...store.get('agent'), ...x });
+
+/* What the menus and fields in Settings change, by their data attribute. false: it drew by itself. */
+const FIELDS = {
+  lang2: ({ v }) => setLang(v),
+  wheel: ({ v }) => store.set('wheel', v),
+  openwith: ({ v }) => store.set('openWith', v),
+  model: ({ v, d }) => {
+    setTypingModel(v === '?');
+    if (!typingModel) setAgent({ [d.model]: v });
     drawSettings();
-  });
-  $('settings').addEventListener('change', (e) => {
-    const t = e.target;
-    const d = t.dataset;
-    if ('lang2' in d) setLang(t.value);
-    else if ('wheel' in d) store.set('wheel', t.value);
-    else if ('openwith' in d) store.set('openWith', t.value);
-    else if ('agent' in d && d.agent === 'engine') {
+    $('settings')
+      .querySelector(typingModel ? '.mdl' : '[data-model]')
+      ?.focus();
+    return false;
+  },
+  agent: ({ v, d }) => {
+    if (d.agent === 'engine') {
       setTypingModel(false);
-      setEngine(t.value);
-    } else if ('model' in d) {
-      setTypingModel(t.value === '?');
-      if (!typingModel) store.set('agent', { ...store.get('agent'), [d.model]: t.value });
-      drawSettings();
-      $('settings')
-        .querySelector(typingModel ? '.mdl' : '[data-model]')
-        ?.focus();
-      return;
-    } else if ('agent' in d)
-      store.set('agent', {
-        ...store.get('agent'),
-        [d.agent]: d.agent === 'budget' ? Math.max(0, +t.value) || '' : t.value.trim(),
-      });
-    else if ('font' in d) setLook({ font: t.value });
-    else return;
+      setEngine(v);
+    } else setAgent({ [d.agent]: d.agent === 'budget' ? Math.max(0, +v) || '' : v.trim() });
+  },
+  font: ({ v }) => setLook({ font: v }),
+};
+
+function changed({ target: t }) {
+  const d = t.dataset;
+  const what = Object.keys(FIELDS).find((k) => k in d);
+  if (what && FIELDS[what]({ v: t.value, d }) !== false) drawSettings();
+}
+
+function typedIn(e) {
+  const t = e.target;
+  const d = t.dataset;
+  if ('accent' in d) setLook({ accent: t.value });
+  else if ('size' in d) {
+    setLook({ size: +t.value });
+    t.nextElementSibling.textContent = t.value;
+    placePanes();
+  } else if ('keyfind' in d && !e.isComposing) {
+    keyFind = t.value;
     drawSettings();
-  });
-  $('settings').addEventListener('input', (e) => {
-    const t = e.target;
-    const d = t.dataset;
-    if ('accent' in d) setLook({ accent: t.value });
-    else if ('size' in d) {
-      setLook({ size: +t.value });
-      t.nextElementSibling.textContent = t.value;
-      placePanes();
-    } else if ('keyfind' in d && !e.isComposing) {
-      keyFind = t.value;
-      drawSettings();
-    }
-  });
+  }
+}
+
+export function listenToSettings() {
+  $('settings').addEventListener('click', pressed);
+  $('settings').addEventListener('change', changed);
+  $('settings').addEventListener('input', typedIn);
 }

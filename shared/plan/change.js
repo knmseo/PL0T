@@ -23,172 +23,203 @@ export const idsOf = (doc) =>
      drop s3 / drop a4      move s3 > s5 (after it)      unwire a1 > a2, unpass a1.x > a2.x
    known: the ids the writer was told about. An id that is in the plan but not in there was made by someone else meanwhile, so the new thing gets another one. */
 export function apply(doc, r, known = null) {
-  const out = structuredClone(doc);
-  const as = new Map();
-  const used = idsOf(out);
-  const odd = [...r.odd];
-  const at = { part: null, step: null, act: null };
-  let renamed = false;
-  out.wires ||= [];
-  out.passes ||= [];
-  const notes = [];
-  const is = (id) => as.get(id) || id;
-  const theirs = (id) => used.has(is(id)) && (as.has(id) || !known || known.has(id));
-  const part = (id) => out.parts.find((p) => p.id === is(id));
-  const home = (id) => {
-    for (const p of out.parts) {
-      const s = p.steps.find((x) => x.id === is(id));
-      if (s) return [p, s];
-    }
-    return [];
-  };
-  const act = (id) => {
-    for (const s of stepsOf(out)) {
-      const b = s.blocks.find((x) => x.id === is(id));
-      if (b) return [s, b];
-    }
-    return [];
-  };
-  const make = (id, letter) => {
-    let n = id;
-    if (!n || used.has(n)) {
-      n = nextId([...used, ...r.lines.map((x) => x.id || '')], letter);
-      if (id) as.set(id, n);
-      renamed = true;
-    }
-    used.add(n);
-    return n;
-  };
-  const after = (l, x, y) => l.splice(x ? l.indexOf(x) + 1 : l.length, 0, y);
-  const forget = (gone) => {
-    out.wires = out.wires.filter((x) => !gone.has(x[0]) && !gone.has(x[1]));
-    out.passes = out.passes.filter((x) => !gone.has(x[0]) && !gone.has(x[2]));
-  };
-  const here = () => {
-    if (!at.part) {
-      at.part = out.parts.at(-1);
-      if (!at.part) {
-        at.part = { id: '', title: '', steps: [] };
-        out.parts.push(at.part);
-      }
-    }
-    return at.part;
-  };
-  for (const x of r.lines) {
-    if (x.k === 'goal') {
-      if (x.f[0]) out.goal = str(x.f[0], LIMIT.goal);
-    } else if (x.k === 'part') {
-      let p = r.change && theirs(x.id) ? part(x.id) : null;
-      if (!p) {
-        if (x.bare) {
-          odd.push('part ' + x.id);
-          continue;
-        }
-        p = { id: make(x.id, 'p'), title: '', steps: [] };
-        after(out.parts, at.part, p);
-      }
-      if (!x.bare) p.title = str(x.f[0], LIMIT.part);
-      Object.assign(at, { part: p, step: null, act: null });
-    } else if (x.k === 'step') {
-      let [p, s] = r.change && theirs(x.id) ? home(x.id) : [];
-      if (!s) {
-        if (x.bare) {
-          odd.push('step ' + x.id);
-          continue;
-        }
-        p = here();
-        s = sum({ id: make(x.id, 's'), title: '', detail: '', check: '', touch: [], blocks: [] });
-        if (x.done && !r.change) s.done = true;
-        after(p.steps, at.step, s);
-      }
-      if (!x.bare) s.title = str(x.f[0], LIMIT.title);
-      Object.assign(at, { part: p, step: s, act: null });
-    } else if (/^(about|check|touch)$/.test(x.k)) {
-      if (!at.step) {
-        odd.push(x.k + ' | ' + x.f[0]);
-        continue;
-      }
-      if (x.k === 'about') at.step.detail = str(x.f[0], LIMIT.detail);
-      else if (x.k === 'check') at.step.check = str(x.f[0], LIMIT.check);
-      else at.step.touch = x.f[0].split(',').map(path1).filter(Boolean);
-    } else if (x.act) {
-      let [s, b] = r.change && theirs(x.id) ? act(x.id) : [];
-      if (!b) {
-        s = at.step;
-        if (x.bare || !s) {
-          odd.push(`${x.k} ${x.id} ${x.aim || ''}`.trim());
-          continue;
-        }
-        b = { id: make(x.id, 'a') };
-        after(s.blocks, at.act, b);
-      }
-      if (!x.bare) {
-        const id = b.id;
-        for (const k of Object.keys(b)) delete b[k];
-        Object.assign(b, {
-          id,
-          kind: x.k,
-          ...aim(x.k, x.aim),
-          role: str(x.f[0], LIMIT.role),
-          why: str(x.f.slice(1).join(' | '), LIMIT.why),
-        });
-      }
-      Object.assign(at, { part: out.parts.find((p) => p.steps.includes(s)), step: s, act: b });
-    } else if (x.k === 'wire')
-      x.p.slice(1).forEach((to, i) => {
-        const w = [is(x.p[i]), is(to)];
-        if (!out.wires.some((y) => y[0] === w[0] && y[1] === w[1])) out.wires.push(w);
-      });
-    else if (x.k === 'unwire') {
-      for (let i = 1; i < x.p.length; i++)
-        out.wires = out.wires.filter((y) => !(y[0] === is(x.p[i - 1]) && y[1] === is(x.p[i])));
-    } else if (x.k === 'pass' || x.k === 'unpass') {
-      const w = [is(x.p[0]), str(x.p[1], 80), is(x.p[2]), str(x.p[3], 80)];
-      const same = (y) => w.every((v, i) => v === y[i]);
-      if (x.k === 'unpass') out.passes = out.passes.filter((y) => !same(y));
-      else if (!out.passes.some(same)) out.passes.push(w);
-    } else if (x.k === 'drop') {
-      const id = is(x.id);
-      const p = theirs(x.id) && part(x.id);
-      const [ps, s] = theirs(x.id) ? home(x.id) : [];
-      const [bs, b] = theirs(x.id) ? act(x.id) : [];
-      if (p) {
-        out.parts = out.parts.filter((y) => y !== p);
-        forget(new Set(p.steps.flatMap((y) => y.blocks.map((z) => z.id))));
-      } else if (s) {
-        ps.steps = ps.steps.filter((y) => y !== s);
-        forget(new Set(s.blocks.map((y) => y.id)));
-      } else if (b) {
-        bs.blocks = bs.blocks.filter((y) => y !== b);
-        forget(new Set([id]));
-      } else {
-        odd.push('drop ' + x.id);
-        continue;
-      }
-      if (at.part === p) at.part = null;
-      if (at.step === s || p) at.step = null;
-      at.act = null;
-    } else if (x.k === 'move') {
-      const [ps, s] = home(x.id);
-      const [bs, b] = act(x.id);
-      const [pt, st] = home(x.to);
-      const [bt, to] = act(x.to);
-      const pp = part(x.to);
-      if (s && (st || pp) && s !== st) {
-        ps.steps = ps.steps.filter((y) => y !== s);
-        if (pp) pp.steps.push(s);
-        else after(pt.steps, st, s);
-      } else if (b && (to || st) && b !== to) {
-        bs.blocks = bs.blocks.filter((y) => y !== b);
-        if (st) st.blocks.push(b);
-        else after(bt.blocks, to, b);
-      } else odd.push(`move ${x.id} > ${x.to}`);
-    } else if (x.k === 'note') notes.push({ id: x.id, kind: x.kind, text: str(x.f[0], LIMIT.note) });
-  }
-  for (const s of stepsOf(out)) sum(s);
-  out.parts = out.parts.slice(0, 60);
-  return { doc: out, notes, odd, renamed };
+  const w = opened(structuredClone(doc), r, known);
+  for (const line of r.lines) (line.act ? putAction : LINES[line.k])?.(w, line);
+  for (const s of stepsOf(w.doc)) sum(s);
+  w.doc.parts = w.doc.parts.slice(0, 60);
+  return { doc: w.doc, notes: w.notes, odd: w.odd, renamed: w.renamed };
 }
+
+/* A plan while lines go into it. at: the part, step and action the last line was about. as: ids that were taken -> the ones they got instead */
+function opened(doc, r, known) {
+  doc.wires ||= [];
+  doc.passes ||= [];
+  return {
+    doc,
+    change: r.change,
+    known,
+    as: new Map(),
+    used: idsOf(doc),
+    mentioned: r.lines.map((x) => x.id || ''),
+    at: { part: null, step: null, act: null },
+    notes: [],
+    odd: [...r.odd],
+    renamed: false,
+  };
+}
+
+const nameNow = (w, id) => w.as.get(id) || id;
+/** Whether the writer can mean something that is already in the plan. */
+const meant = (w, id) => w.used.has(nameNow(w, id)) && (w.as.has(id) || !w.known || w.known.has(id));
+const findPart = (w, id) => w.doc.parts.find((p) => p.id === nameNow(w, id));
+
+/** -> [the part it is in, the step], or nothing */
+function findStep(w, id) {
+  for (const p of w.doc.parts) {
+    const s = p.steps.find((x) => x.id === nameNow(w, id));
+    if (s) return [p, s];
+  }
+  return [];
+}
+
+/** -> [the step it is in, the action], or nothing */
+function findAction(w, id) {
+  for (const s of stepsOf(w.doc)) {
+    const b = s.blocks.find((x) => x.id === nameNow(w, id));
+    if (b) return [s, b];
+  }
+  return [];
+}
+
+function newId(w, id, letter) {
+  let n = id;
+  if (!n || w.used.has(n)) {
+    n = nextId([...w.used, ...w.mentioned], letter);
+    if (id) w.as.set(id, n);
+    w.renamed = true;
+  }
+  w.used.add(n);
+  return n;
+}
+
+const putAfter = (all, one, added) => all.splice(one ? all.indexOf(one) + 1 : all.length, 0, added);
+
+/* Wires and passes of actions that are gone go too */
+function forget(w, gone) {
+  w.doc.wires = w.doc.wires.filter((x) => !gone.has(x[0]) && !gone.has(x[1]));
+  w.doc.passes = w.doc.passes.filter((x) => !gone.has(x[0]) && !gone.has(x[2]));
+}
+
+function currentPart(w) {
+  w.at.part ||= w.doc.parts.at(-1);
+  if (!w.at.part) {
+    w.at.part = { id: '', title: '', steps: [] };
+    w.doc.parts.push(w.at.part);
+  }
+  return w.at.part;
+}
+
+function putPart(w, x) {
+  let p = w.change && meant(w, x.id) ? findPart(w, x.id) : null;
+  if (!p) {
+    if (x.bare) return w.odd.push('part ' + x.id);
+    p = { id: newId(w, x.id, 'p'), title: '', steps: [] };
+    putAfter(w.doc.parts, w.at.part, p);
+  }
+  if (!x.bare) p.title = str(x.f[0], LIMIT.part);
+  w.at = { part: p, step: null, act: null };
+}
+
+function putStep(w, x) {
+  let [p, s] = w.change && meant(w, x.id) ? findStep(w, x.id) : [];
+  if (!s) {
+    if (x.bare) return w.odd.push('step ' + x.id);
+    p = currentPart(w);
+    s = sum({ id: newId(w, x.id, 's'), title: '', detail: '', check: '', touch: [], blocks: [] });
+    if (x.done && !w.change) s.done = true;
+    putAfter(p.steps, w.at.step, s);
+  }
+  if (!x.bare) s.title = str(x.f[0], LIMIT.title);
+  w.at = { part: p, step: s, act: null };
+}
+
+/* about, check and touch belong to the step above them */
+const forStep = (put) => (w, x) => (w.at.step ? put(w.at.step, x.f[0]) : w.odd.push(x.k + ' | ' + x.f[0]));
+
+function putAction(w, x) {
+  let [s, b] = w.change && meant(w, x.id) ? findAction(w, x.id) : [];
+  if (!b) {
+    s = w.at.step;
+    if (x.bare || !s) return w.odd.push(`${x.k} ${x.id} ${x.aim || ''}`.trim());
+    b = { id: newId(w, x.id, 'a') };
+    putAfter(s.blocks, w.at.act, b);
+  }
+  if (!x.bare) {
+    const { id } = b;
+    for (const k of Object.keys(b)) delete b[k];
+    Object.assign(b, {
+      id,
+      kind: x.k,
+      ...aim(x.k, x.aim),
+      role: str(x.f[0], LIMIT.role),
+      why: str(x.f.slice(1).join(' | '), LIMIT.why),
+    });
+  }
+  w.at = { part: w.doc.parts.find((p) => p.steps.includes(s)), step: s, act: b };
+}
+
+/* wire a1 > a2 > a3 is two wires */
+const pairs = (w, x) => x.p.slice(1).map((to, i) => [nameNow(w, x.p[i]), nameNow(w, to)]);
+const sameLink = (a) => (b) => a.every((v, i) => v === b[i]);
+const passOf = (w, x) => [nameNow(w, x.p[0]), str(x.p[1], 80), nameNow(w, x.p[2]), str(x.p[3], 80)];
+
+function dropOne(w, x) {
+  const { at, doc } = w;
+  const known = meant(w, x.id);
+  const p = known && findPart(w, x.id);
+  const [inPart, s] = known ? findStep(w, x.id) : [];
+  const [inStep, b] = known ? findAction(w, x.id) : [];
+  if (p) {
+    doc.parts = doc.parts.filter((y) => y !== p);
+    forget(w, new Set(p.steps.flatMap((y) => y.blocks.map((z) => z.id))));
+  } else if (s) {
+    inPart.steps = inPart.steps.filter((y) => y !== s);
+    forget(w, new Set(s.blocks.map((y) => y.id)));
+  } else if (b) {
+    inStep.blocks = inStep.blocks.filter((y) => y !== b);
+    forget(w, new Set([b.id]));
+  } else return w.odd.push('drop ' + x.id);
+  if (at.part === p) at.part = null;
+  if (at.step === s || p) at.step = null;
+  at.act = null;
+}
+
+/* A step goes after a step or to the end of a part, an action after an action or to the end of a step */
+function moveOne(w, x) {
+  const [fromPart, s] = findStep(w, x.id);
+  const [fromStep, b] = findAction(w, x.id);
+  const [toPart, afterStep] = findStep(w, x.to);
+  const [toStep, afterAction] = findAction(w, x.to);
+  const part = findPart(w, x.to);
+  if (s && (afterStep || part) && s !== afterStep) {
+    fromPart.steps = fromPart.steps.filter((y) => y !== s);
+    if (part) part.steps.push(s);
+    else putAfter(toPart.steps, afterStep, s);
+  } else if (b && (afterAction || afterStep) && b !== afterAction) {
+    fromStep.blocks = fromStep.blocks.filter((y) => y !== b);
+    if (afterStep) afterStep.blocks.push(b);
+    else putAfter(toStep.blocks, afterAction, b);
+  } else w.odd.push(`move ${x.id} > ${x.to}`);
+}
+
+/* What each kind of line does. Lines about an action (fn, edit, ...) go to putAction. */
+const LINES = {
+  goal: (w, x) => {
+    if (x.f[0]) w.doc.goal = str(x.f[0], LIMIT.goal);
+  },
+  part: putPart,
+  step: putStep,
+  about: forStep((s, text) => (s.detail = str(text, LIMIT.detail))),
+  check: forStep((s, text) => (s.check = str(text, LIMIT.check))),
+  touch: forStep((s, text) => (s.touch = text.split(',').map(path1).filter(Boolean))),
+  wire: (w, x) => {
+    for (const one of pairs(w, x)) if (!w.doc.wires.some(sameLink(one))) w.doc.wires.push(one);
+  },
+  unwire: (w, x) => {
+    for (const one of pairs(w, x)) w.doc.wires = w.doc.wires.filter((y) => !sameLink(one)(y));
+  },
+  pass: (w, x) => {
+    const one = passOf(w, x);
+    if (!w.doc.passes.some(sameLink(one))) w.doc.passes.push(one);
+  },
+  unpass: (w, x) => {
+    const one = passOf(w, x);
+    w.doc.passes = w.doc.passes.filter((y) => !sameLink(one)(y));
+  },
+  drop: dropOne,
+  move: moveOne,
+  note: (w, x) => w.notes.push({ id: x.id, kind: x.kind, text: str(x.f[0], LIMIT.note) }),
+};
 
 /* A whole file or a whole plan -> { doc, notes, odd } */
 export const parse = (text) => {

@@ -8,7 +8,7 @@ import { bodyOf } from '../shell/state.js';
 import { composer, refsBox } from './chat/chat.js';
 import { tokensHtml } from './chat/engines.js';
 import { T, pState } from './chat/state.js';
-import { doing, fileChip, refChip, trouble } from './chat/turn.js';
+import { doing, fileChip, liveBox, refChip, trouble } from './chat/turn.js';
 
 const upBtn = (x, attr) =>
   `<button class="up${x.up ? ' on' : ''}" data-up="${attr}" aria-pressed="${!!x.up}" title="${w('useful')}">^</button>`;
@@ -48,7 +48,7 @@ function commentHtml(p, c, depth) {
   const below = (x) => p.comments.filter((y) => y.parent === x.id).reduce((n, y) => n + 1 + below(y), 0);
   let h = `<div class="cm ${c.by}"><button class="rail" data-fold2="${c.id}" aria-label="${w(shut ? 'unfold' : 'fold')}"></button><div><div class="who"><button data-fold2="${c.id}">${shut ? '[+]' : '[-]'}</button> <b>${c.by === 'claude' ? AI[c.engine] || 'Claude' : w('you')}</b> <span class="dim">${c.running ? '' : ago(c.at)}${shut && kids.length ? ', ' + num(below(c), 'replies') : ''}</span>${c.running || shut ? '' : tokensHtml(c.tokens)}</div>`;
   if (shut) return h + '</div></div>';
-  if (c.running) h += doing(c.doing, c.at, c.id);
+  if (c.running) h += liveBox(c) + doing(c.doing, c.at, c.id);
   else if (c.error) h += trouble(c, `<button data-retry="${c.id}">${w('again')}</button>`);
   if (c.text && !c.running) h += `<div class="md">${md(c.text)}</div>`;
   if (!c.running)

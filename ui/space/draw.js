@@ -2,81 +2,87 @@
 import { PLANE, planeLayout, planeLine } from './layout.js';
 
 // ---------- drawing ----------
+const BOX_HTML =
+  '<div class="pbh"></div><div class="pbb"></div><button class="pbm" tabindex="-1"></button><div class="pbf"></div><i class="pbe r"></i><i class="pbe b"></i><i class="pbe l"></i><div class="pfar" aria-hidden="true"></div>';
+const KEPT_CLASSES = ['pick', 'cut', 'open', 'lifted'];
+
+/* Another project: forget what was drawn and start from how it was left */
+function planeSwitch(plane, key) {
+  const k = plane.on.kept(key) || {};
+  Object.assign(plane, {
+    key,
+    shown: false,
+    view: k.view || null,
+    open: new Set(k.open || []),
+    pick: null,
+    zone: null,
+    undo: [],
+  });
+  dropGone(plane.ael, new Set());
+  dropGone(plane.el, new Set(), plane.sizes);
+}
+
+/* Takes away what isn't in the list any more */
+function dropGone(els, now, sizes) {
+  for (const [id, e] of els) {
+    if (now.has(id)) continue;
+    sizes?.unobserve(e);
+    e.remove();
+    els.delete(id);
+  }
+}
+
+function drawArea(plane, a) {
+  let e = plane.ael.get(a.id);
+  if (!e) {
+    e = document.createElement('section');
+    e.className = 'parea';
+    e.dataset.area = a.id;
+    e.innerHTML = '<div class="pah"></div><i class="pas"></i>';
+    plane.zones.append(e);
+    plane.ael.set(a.id, e);
+  }
+  plane.on.put(e.firstChild, a.head || '');
+}
+
+function makeBox(plane, b) {
+  const e = document.createElement('article');
+  e.dataset.box = b.id;
+  e.innerHTML = BOX_HTML;
+  plane.all.append(e);
+  plane.el.set(b.id, e);
+  plane.sizes.observe(e);
+  return e;
+}
+
+function drawBox(plane, b) {
+  const e = plane.el.get(b.id) || makeBox(plane, b);
+  const c = `pb ${b.cls || ''}${b.grab ? ' grab' : ''}`;
+  if (e.kind !== c) {
+    const was = KEPT_CLASSES.filter((x) => e.classList.contains(x));
+    e.className = c;
+    e.classList.add(...was);
+    e.kind = c;
+  }
+  e.style.width = (b.wide || PLANE.w) + 'px';
+  const [h, m, , f] = e.children;
+  plane.on.put(h, b.head || '');
+  plane.on.put(m, b.body || '');
+  plane.on.put(f, b.foot || '');
+  plane.on.put(e.lastChild, b.far || '');
+}
+
 export function planeDraw(plane, boxes, { key, start, areas = [] } = {}) {
-  if (key !== plane.key) {
-    const k = plane.on.kept(key) || {};
-    Object.assign(plane, {
-      key,
-      shown: false,
-      view: k.view || null,
-      open: new Set(k.open || []),
-      pick: null,
-      zone: null,
-      undo: [],
-    });
-    for (const e of plane.ael.values()) e.remove();
-    plane.ael.clear();
-    for (const e of plane.el.values()) {
-      plane.sizes.unobserve(e);
-      e.remove();
-    }
-    plane.el.clear();
-  }
-  plane.areas = areas;
-  const has = new Set(areas.map((a) => a.id));
-  for (const [id, e] of plane.ael)
-    if (!has.has(id)) {
-      e.remove();
-      plane.ael.delete(id);
-    }
-  if (plane.zone && !has.has(plane.zone)) plane.zone = null;
-  for (const a of areas) {
-    let e = plane.ael.get(a.id);
-    if (!e) {
-      e = document.createElement('section');
-      e.className = 'parea';
-      e.dataset.area = a.id;
-      e.innerHTML = '<div class="pah"></div><i class="pas"></i>';
-      plane.zones.append(e);
-      plane.ael.set(a.id, e);
-    }
-    plane.on.put(e.firstChild, a.head || '');
-  }
-  plane.boxes = boxes;
-  plane.start = start;
+  if (key !== plane.key) planeSwitch(plane, key);
+  Object.assign(plane, { boxes, areas, start });
+  const zones = new Set(areas.map((a) => a.id));
   const now = new Set(boxes.map((b) => b.id));
-  for (const [id, e] of plane.el)
-    if (!now.has(id)) {
-      plane.sizes.unobserve(e);
-      e.remove();
-      plane.el.delete(id);
-    }
-  if (plane.pick && !now.has(plane.pick)) plane.pick = null;
-  for (const b of boxes) {
-    let e = plane.el.get(b.id);
-    if (!e) {
-      e = document.createElement('article');
-      e.dataset.box = b.id;
-      e.innerHTML =
-        '<div class="pbh"></div><div class="pbb"></div><button class="pbm" tabindex="-1"></button><div class="pbf"></div><i class="pbe r"></i><i class="pbe b"></i><i class="pbe l"></i><div class="pfar" aria-hidden="true"></div>';
-      e.style.width = PLANE.w + 'px';
-      plane.all.append(e);
-      plane.el.set(b.id, e);
-      plane.sizes.observe(e);
-    }
-    const c = `pb ${b.cls || ''}${b.grab ? ' grab' : ''}`;
-    if (e.kind !== c) {
-      const was = ['pick', 'cut', 'open', 'lifted'].filter((x) => e.classList.contains(x));
-      e.className = c;
-      e.classList.add(...was);
-      e.kind = c;
-    }
-    const [h, m, , f] = e.children;
-    plane.on.put(h, b.head || '');
-    plane.on.put(m, b.body || '');
-    plane.on.put(f, b.foot || '');
-    plane.on.put(e.lastChild, b.far || '');
-  }
+  dropGone(plane.ael, zones);
+  dropGone(plane.el, now, plane.sizes);
+  if (!zones.has(plane.zone)) plane.zone = null;
+  if (!now.has(plane.pick)) plane.pick = null;
+  for (const a of areas) drawArea(plane, a);
+  for (const b of boxes) drawBox(plane, b);
   planeLay(plane);
 }
 
@@ -94,7 +100,7 @@ export function planeLay(plane) {
   }
   for (const b of plane.boxes) {
     const e = plane.el.get(b.id);
-    b.w = PLANE.w;
+    b.w = b.wide || PLANE.w;
     b.h = e.offsetHeight;
   }
   const L = planeLayout(plane.boxes, plane.areas);
@@ -113,6 +119,7 @@ export function planeLay(plane) {
   planeLines(plane);
   planeMark(plane);
   if (!plane.shown) plane.first();
+  plane.overview();
   if (Object.keys(L.loose).length || Object.keys(L.looseAreas).length)
     plane.on.moved(
       {

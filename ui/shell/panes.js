@@ -98,75 +98,71 @@ const wantedPanes = () => [
   ...S.docs.filter((d) => S.pins.has(d.id)).map((d) => 'c' + d.id.slice(1)),
 ];
 
+/* Where a new pane goes: beside which one, on which side, and how much of the room it gets */
 function spotFor(id) {
-  // where a new pane goes
   const now = Tiles.place(S.tree, boxes()).panes;
-  const long = (b) => (b.w > b.h ? 'right' : 'bottom');
-  const big = (list) => list.sort((a, b) => now[b].w * now[b].h - now[a].w * now[a].h)[0];
   const was = S.was[id];
   const by = was?.by.flatMap((x) => (x === 'file' ? S.docs.map((d) => d.id) : [x])).filter((x) => now[x]);
   if (by?.length) return { ...was, by };
-  if (/^f/.test(id)) {
-    const others = Object.keys(now).filter((x) => /^f/.test(x));
-    if (!others.length) {
-      const at = S.was.file?.by.some((x) => now[x]) ? S.was.file : HOME.file;
-      const b = now[at.by[0]];
-      if (at !== HOME.file) return at;
-      if (b && now.ask && now.ask.x === b.x && now.ask.w === b.w)
-        return { by: ['map', 'ask'], side: 'right', share: 0.5 };
-      return b
-        ? { by: ['map'], side: long(b), share: 0.5 }
-        : { by: [big(Object.keys(now))].filter(Boolean), side: 'right', share: 0.5 };
-    }
-    const roomy = (x) => {
-      const b = now[x];
-      return b.w > b.h ? b.w >= 640 : b.h >= 420;
-    };
-    let to = now[S.last] && /^f/.test(S.last) ? S.last : others[others.length - 1];
-    if (!roomy(to)) to = big(others);
-    if (!roomy(to)) to = big(Object.keys(now));
-    return { by: [to], side: long(now[to]), share: 0.5 };
-  }
-  if (id === 'preview' || id === 'design') {
-    const other = id === 'preview' ? 'design' : 'preview';
-    const to = now[other] ? other : big(Object.keys(now).filter((x) => x !== 'chat')) || 'chat';
-    return { by: [to].filter((x) => now[x]), side: now[to] ? long(now[to]) : 'right', share: 0.55 };
-  }
-  if (id === 'blueprint') {
-    const to = now.map ? 'map' : big(Object.keys(now));
-    return {
-      by: [to].filter(Boolean),
-      side: to && now[to].h >= 620 ? 'bottom' : to ? long(now[to]) : 'right',
-      share: 0.62,
-    };
-  }
-  if (id === 'git') {
-    const b = now.map;
-    const stacked = b && now.ask && now.ask.x === b.x && now.ask.w === b.w;
-    if (stacked && b.w >= 640) return { by: ['map', 'ask'], side: 'right', share: 0.52 };
-    const to = big(Object.keys(now));
-    return { by: [to].filter(Boolean), side: to ? long(now[to]) : 'right', share: 0.5 };
-  }
-  if (id === 'diff') {
-    const c = now.chat;
-    const to =
-      c && c.h >= 480 && c.w >= 380 ? 'chat' : big(Object.keys(now).filter((x) => x !== 'git')) || 'git';
-    return { by: [to], side: now[to] ? (to === 'chat' ? 'bottom' : long(now[to])) : 'right', share: 0.55 };
-  }
-  if (/^c\d/.test(id)) {
-    const f = 'f' + id.slice(1);
-    return { by: [f], side: now[f] ? long(now[f]) : 'right', share: 0.5 };
-  }
-  if (id === 'code') {
-    const f = [S.act, ...S.docs.map((d) => d.id)].find((x) => now[x]);
-    if (f) return { by: [f], side: long(now[f]), share: 0.5 };
-  }
-  if (id === 'ask' || id === 'info') {
-    const b = now.map;
-    if (b && Object.keys(now).length === 1) return { by: ['map'], side: long(b), share: 0.5 };
-  }
-  return HOME[id];
+  if (/^f/.test(id)) return spotForFile(now);
+  if (/^c\d/.test(id)) return { ...beside(now, 'f' + id.slice(1)), by: ['f' + id.slice(1)] };
+  return SPOTS[id]?.(now) || HOME[id];
 }
+
+const longSide = (b) => (b.w > b.h ? 'right' : 'bottom');
+const biggest = (now, but = []) =>
+  Object.keys(now)
+    .filter((x) => !but.includes(x))
+    .sort((a, b) => now[b].w * now[b].h - now[a].w * now[a].h)[0];
+const beside = (now, to, share = 0.5) => ({
+  by: [to].filter((x) => now[x]),
+  side: now[to] ? longSide(now[to]) : 'right',
+  share,
+});
+/* Inquiries sit right under the map, so the two are one column */
+const askUnderMap = ({ map, ask }) => !!map && !!ask && ask.x === map.x && ask.w === map.w;
+
+/* Files go beside each other while there is room, and otherwise into the biggest pane */
+function spotForFile(now) {
+  const others = Object.keys(now).filter((x) => /^f/.test(x));
+  if (!others.length) {
+    if (S.was.file?.by.some((x) => now[x])) return S.was.file;
+    if (!now[HOME.file.by[0]]) return { ...beside(now, biggest(now)), side: 'right' };
+    return askUnderMap(now) ? { by: ['map', 'ask'], side: 'right', share: 0.5 } : beside(now, 'map');
+  }
+  const roomy = (x) => (now[x].w > now[x].h ? now[x].w >= 640 : now[x].h >= 420);
+  const last = now[S.last] && /^f/.test(S.last) ? S.last : others.at(-1);
+  const bigFile = biggest(Object.fromEntries(others.map((x) => [x, now[x]])));
+  return beside(now, [last, bigFile].find(roomy) || biggest(now));
+}
+
+const withPage = (other) => (now) => beside(now, now[other] ? other : biggest(now, ['chat']) || 'chat', 0.55);
+const withMap = (now) => (now.map && Object.keys(now).length === 1 ? beside(now, 'map') : null);
+const SPOTS = {
+  preview: withPage('design'),
+  design: withPage('preview'),
+  ask: withMap,
+  info: withMap,
+  blueprint: (now) => {
+    const to = now.map ? 'map' : biggest(now);
+    const spot = beside(now, to, 0.62);
+    return now[to]?.h >= 620 ? { ...spot, side: 'bottom' } : spot;
+  },
+  git: (now) =>
+    askUnderMap(now) && now.map.w >= 640
+      ? { by: ['map', 'ask'], side: 'right', share: 0.52 }
+      : beside(now, biggest(now)),
+  diff: (now) => {
+    const c = now.chat;
+    const to = c && c.h >= 480 && c.w >= 380 ? 'chat' : biggest(now, ['git']) || 'git';
+    const spot = { ...beside(now, to, 0.55), by: [to] };
+    return to === 'chat' ? { ...spot, side: 'bottom' } : spot;
+  },
+  code: (now) => {
+    const f = [S.act, ...S.docs.map((d) => d.id)].find((x) => now[x]);
+    return f && beside(now, f);
+  },
+};
 
 export function syncPanes() {
   const want = wantedPanes();

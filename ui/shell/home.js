@@ -1,4 +1,5 @@
 /* Choosing a project: the list, a folder on this computer, or one from GitHub. arrange.js takes over once a project is open. */
+import { nameWindow } from './notice.js';
 import { T, running, stateOf } from '../panels/chat/state.js';
 import { stepCount } from '../prep/plan.js';
 import { R, newPrep, openPrep, pageSession, prepDo, prepTitle } from '../prep/state.js';
@@ -150,12 +151,16 @@ const prepSide = () =>
     [...R.preps]
       .sort((a, b) => b.active - a.active)
       .map((p) => {
-        const n = stepCount(p.plan);
+        const n = p.plans.reduce((k, x) => k + stepCount(x.plan), 0);
         const on = p.turns.some((t) => t.running);
         return hrow(
           `data-hprep="${p.id}"`,
           prepTitle(p),
-          on ? w('pl_working') : n ? num(n, 'stepsN') : w('r_noplan2'),
+          on
+            ? w('pl_working')
+            : !n
+              ? w('r_noplan2')
+              : (p.plans.length > 1 ? num(p.plans.length, 'pl_plansN') + ', ' : '') + num(n, 'stepsN'),
           ago(p.active),
           `<button class="ic" data-hdrop="${p.id}" title="${w('r_drop')}" aria-label="${w('r_drop')}: ${esc(prepTitle(p))}">x</button>`,
         );
@@ -189,7 +194,7 @@ export function drawHome() {
   document.body.classList.add('nohome');
   el.hidden = false;
   for (const e of document.querySelectorAll('[data-w]')) e.textContent = w(e.dataset.w);
-  document.title = 'PL0T';
+  nameWindow('PL0T');
   const bad = H.error ? `<p class="warn">! ${w('h_' + H.error)}</p>` : '';
   const start = !g && !a && !H.make;
   el.innerHTML =

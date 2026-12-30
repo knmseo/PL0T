@@ -1,0 +1,177 @@
+/* ---------- formatted text: answers, your own messages, memos ---------- */
+.md :is(h3, h4, h5) {
+  margin: calc(13px * var(--sp)) 0 4px;
+  font-size: 1em;
+  color: var(--hi);
+}
+.md h3 {
+  font-size: 1.08em;
+}
+.md h5 {
+  color: var(--dim);
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md li :is(ul, ol, p) {
+  margin: 2px 0;
+}
+.md li + li {
+  margin-top: 2px;
+}
+.md li.todo1::before {
+  content: none;
+}
+.md ul > li.todo1 {
+  margin-left: -2ch;
+  padding-left: 4ch;
+}
+.md .tick {
+  position: absolute;
+  left: 0;
+  color: var(--acc);
+}
+.md ol > li.todo1 .tick {
+  position: static;
+}
+.md .todo1.done {
+  color: var(--dim);
+}
+.md blockquote {
+  margin: 7px 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--line2);
+  color: var(--dim);
+}
+.md hr {
+  border: 0;
+  border-top: 1px dashed var(--line2);
+  margin: 12px 0;
+}
+.md s {
+  color: var(--dim);
+}
+.md em {
+  font-style: italic;
+}
+.md code {
+  color: var(--hi);
+  background: var(--up);
+  padding: 0 3px;
+}
+.said .md code,
+.q .md code {
+  background: var(--bg);
+}
+.md .prebox {
+  margin: 8px 0;
+}
+.tablebox {
+  overflow-x: auto;
+  margin: 8px 0;
+}
+.tablebox table {
+  border-collapse: collapse;
+}
+.tablebox :is(th, td) {
+  border: 1px solid var(--line2);
+  padding: 3px 9px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  min-width: 6ch;
+}
+.tablebox th {
+  color: var(--hi);
+  background: var(--up);
+}
+.tablebox .end {
+  text-align: right;
+}
+.tablebox .mid {
+  text-align: center;
+}
+.prebox .lang {
+  position: absolute;
+  right: 9ch;
+  top: 4px;
+  color: var(--dim);
+  font-size: 0.86em;
+  opacity: 0.8;
+}
+.prebox .c {
+  color: var(--com);
+}
+.prebox .s {
+  color: var(--str);
+}
+.prebox .w {
+  color: var(--kw);
+}
+.prebox .add {
+  color: var(--ok);
+}
+.prebox .del {
+  color: var(--bad);
+}
+/* messages that wait, and the files behind an @ */
+.queue ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 9em;
+  overflow: auto;
+}
+.queue li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.queue .qtext {
+  flex: 1;
+  padding: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.queue .qtext::before {
+  content: '- ';
+}
+.queue .qtext::after {
+  content: none;
+}
+.write .line {
+  position: relative;
+}
+.mention {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  z-index: 6;
+  max-width: 100%;
+  min-width: 260px;
+  background: var(--bg);
+  border: 1px solid var(--acc);
+}
+.mention button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 3px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mention button::before,
+.mention button::after {
+  content: none;
+}
+.mention .on {
+  background: var(--acc);
+  color: var(--onacc);
+}
+.mention .on :is(b, .dim) {
+  color: inherit;
+}

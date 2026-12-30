@@ -1,4 +1,5 @@
 /* What the buttons in Git do. */
+import { press } from '../../shared/press.js';
 import { $ } from '../../shared/dom.js';
 import { say } from '../../shared/menu.js';
 import { askFor, sure, tall } from '../../shared/parts.js';
@@ -267,6 +268,79 @@ export async function uncommit() {
 
 let findT;
 
+/* What the buttons in the Git and Diff panels do. Those with data-g are in GIT, or in PIECES when they are about one file or one piece of it */
+const BUTTONS = {
+  g: async ({ d, at }) => {
+    const i = d.g.indexOf(':');
+    const k = i < 0 ? d.g : d.g.slice(0, i);
+    const v = d.g.slice(i + 1);
+    if (i < 0) GIT[k]?.();
+    else if (k === 'stage' || k === 'unstage') gitDo(k, { paths: both(at(v) || { path: v }) });
+    else if (k === 'discard') gitDo('discard', { paths: [v] });
+    else if (k === 'hunk' || k === 'unhunk')
+      gitDo('hunk', { path: G.d.path, id: v, from: k === 'hunk' ? 'work' : 'staged' });
+    else if (k === 'drophunk') gitDo('discardHunk', { path: G.d.path, id: v });
+    else if (k === 'whole') {
+      const r = await gitDo('resolve', { path: G.d.path, whole: v });
+      if (r.ok) nextConflict();
+    }
+  },
+  gtab: ({ d }) => gitTab(d.gtab),
+  gfile: ({ d }) => look2({ file: d.gfile }),
+  gshow: ({ d }) => look2({ hash: d.gshow }),
+  gopen: ({ d }) => {
+    const i = +d.gopen;
+    G.open.has(i) ? G.open.delete(i) : G.open.add(i);
+    drawDiff();
+  },
+  gshut: ({ d }) => {
+    G.shut.has(d.gshut) ? G.shut.delete(d.gshut) : G.shut.add(d.gshut);
+    drawGit();
+  },
+  gtick: ({ at, d }) => {
+    const f = at(d.gtick);
+    if (f) {
+      if (f.work && !f.staged) {
+        const g = groupsNow().find((x) => x.chat && x.files.includes(f));
+        if (g) stepMessage(g);
+      }
+      gitDo(f.work ? 'stage' : 'unstage', { paths: both(f) });
+    }
+  },
+  gset: ({ d }) => {
+    const g = groupsNow().find((x) => x.id === d.gset);
+    const l = g?.files.filter((f) => !f.conflict) || [];
+    const on = l.every((f) => f.staged && !f.work);
+    if (!on) stepMessage(g);
+    gitDo(on ? 'unstage' : 'stage', { paths: l.flatMap(both) });
+  },
+  gdrop: ({ d }) => gitDo('discard', { paths: [d.gdrop] }),
+  gswitch: ({ d, has }) => switchTo(d.gswitch, has('far')),
+  gpop: ({ s, d }) => {
+    const x = s.stashes.find((y) => y.ref === d.gpop);
+    if (x) gitDo('unstash', x, w('g_done'));
+  },
+  gmenu: ({ e, d, t }) => {
+    e.stopPropagation();
+    const i = d.gmenu.indexOf(':');
+    gitMenu(d.gmenu.slice(0, i), d.gmenu.slice(i + 1), t);
+  },
+  gpick: ({ d }) => {
+    const [k, v] = d.gpick.split(':');
+    G.picks[k] = v;
+    drawDiff();
+  },
+  gchat: ({ d }) => {
+    if (T.chats.some((c) => c.id === d.gchat)) {
+      pickChat(d.gchat);
+      showPane('chat');
+      drawTalk();
+    } else say(w('g_chatGone'));
+  },
+  gcopy: ({ d }) => copyText(d.gcopy),
+  accounts2: () => openSettings('accounts'),
+};
+
 export function listenToGitButtons() {
   $('main').addEventListener('click', async (e) => {
     const t = e.target.closest('.gitp button');
@@ -275,66 +349,7 @@ export function listenToGitButtons() {
     const has = (k) => k in d;
     const s = G.s;
     const at = (p) => s.files.find((f) => f.path === p);
-    if (has('g')) {
-      const i = d.g.indexOf(':');
-      const k = i < 0 ? d.g : d.g.slice(0, i);
-      const v = d.g.slice(i + 1);
-      if (i < 0) GIT[k]?.();
-      else if (k === 'stage' || k === 'unstage') gitDo(k, { paths: both(at(v) || { path: v }) });
-      else if (k === 'discard') gitDo('discard', { paths: [v] });
-      else if (k === 'hunk' || k === 'unhunk')
-        gitDo('hunk', { path: G.d.path, id: v, from: k === 'hunk' ? 'work' : 'staged' });
-      else if (k === 'drophunk') gitDo('discardHunk', { path: G.d.path, id: v });
-      else if (k === 'whole') {
-        const r = await gitDo('resolve', { path: G.d.path, whole: v });
-        if (r.ok) nextConflict();
-      }
-    } else if (has('gtab')) gitTab(d.gtab);
-    else if (has('gfile')) look2({ file: d.gfile });
-    else if (has('gshow')) look2({ hash: d.gshow });
-    else if (has('gopen')) {
-      const i = +d.gopen;
-      G.open.has(i) ? G.open.delete(i) : G.open.add(i);
-      drawDiff();
-    } else if (has('gshut')) {
-      G.shut.has(d.gshut) ? G.shut.delete(d.gshut) : G.shut.add(d.gshut);
-      drawGit();
-    } else if (has('gtick')) {
-      const f = at(d.gtick);
-      if (f) {
-        if (f.work && !f.staged) {
-          const g = groupsNow().find((x) => x.chat && x.files.includes(f));
-          if (g) stepMessage(g);
-        }
-        gitDo(f.work ? 'stage' : 'unstage', { paths: both(f) });
-      }
-    } else if (has('gset')) {
-      const g = groupsNow().find((x) => x.id === d.gset);
-      const l = g?.files.filter((f) => !f.conflict) || [];
-      const on = l.every((f) => f.staged && !f.work);
-      if (!on) stepMessage(g);
-      gitDo(on ? 'unstage' : 'stage', { paths: l.flatMap(both) });
-    } else if (has('gdrop')) gitDo('discard', { paths: [d.gdrop] });
-    else if (has('gswitch')) switchTo(d.gswitch, has('far'));
-    else if (has('gpop')) {
-      const x = s.stashes.find((y) => y.ref === d.gpop);
-      if (x) gitDo('unstash', x, w('g_done'));
-    } else if (has('gmenu')) {
-      e.stopPropagation();
-      const i = d.gmenu.indexOf(':');
-      gitMenu(d.gmenu.slice(0, i), d.gmenu.slice(i + 1), t);
-    } else if (has('gpick')) {
-      const [k, v] = d.gpick.split(':');
-      G.picks[k] = v;
-      drawDiff();
-    } else if (has('gchat')) {
-      if (T.chats.some((c) => c.id === d.gchat)) {
-        pickChat(d.gchat);
-        showPane('chat');
-        drawTalk();
-      } else say(w('g_chatGone'));
-    } else if (has('gcopy')) copyText(d.gcopy);
-    else if (has('accounts2')) openSettings('accounts');
+    press(BUTTONS, d, { d, at, has, s, e, t });
   });
   $('main').addEventListener('contextmenu', (e) => {
     const f = e.target.closest('.gf');

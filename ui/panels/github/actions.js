@@ -1,4 +1,5 @@
 /* What the buttons in GitHub do. */
+import { press } from '../../shared/press.js';
 import { $, esc } from '../../shared/dom.js';
 import { openMenu, say } from '../../shared/menu.js';
 import { askFor, draftOf, setDraft, sure, tall } from '../../shared/parts.js';
@@ -30,7 +31,9 @@ export function toChat(mode, textNow, refs = [], issue = null) {
   tall(f);
 }
 
-export function hubMenu(add, items) {
+export function hubMenu() {
+  const items = [];
+  const add = (word, go) => items.push([word, go]);
   const f = G.d;
   const pr = G.view.hub === 'pr';
   const s = Q.s;
@@ -89,191 +92,186 @@ export function hubMenu(add, items) {
     await loadHubView();
     drawGit();
   });
+  return items;
 }
 
 const focusNote = () => bodyOf('diff').querySelector('.nt textarea')?.focus();
 
-export function listenToGitHub() {
-  Object.assign(GIT, {
-    hubAgain: () => loadHub(true),
-    newPr: () => {
-      delete T.draft.prtitle;
-      delete T.draft.prbody;
-      lookHub({ hub: 'newpr' });
-    },
-    newIssue: () => lookHub({ hub: 'newissue' }),
-    publish: async () => {
-      const v = await askFor(
-        w('u_publish'),
-        [
-          { label: w('u_repoName'), value: P.name.replace(/\s+/g, '-') },
-          { check: true, label: w('u_public') },
-        ],
-        w('u_publishNow'),
-      );
-      if (!v) return;
-      const r = await hubDo('publish', { name: v[0], open: v[1] === 'on' }, w('u_published'));
-      if (r.ok) loadHub(true);
-    },
-    fork: async () => {
-      if (!(await sure(`${Q.s?.base?.repo || ''}: ${w('u_forkSure')}`, w('u_fork')))) return;
-      const r = await hubDo('fork', {}, w('u_forked'));
-      if (r.ok) loadHub(true);
-    },
-    syncFork: async () => {
-      const r = await hubDo('syncFork', {}, w('u_synced'));
-      if (r.ok) loadList();
-    },
-    checkoutPr: async () => {
-      const r = await hubDo('checkout', { n: G.view.n });
-      if (r.ok) say(`${w('g_nowOn')} ${G.s.head}`);
-    },
-    updatePr: () => hubDo('update', { n: G.d.n, sha: G.d.sha }, w('u_updated')),
-    readyPr: () => hubDo('ready', { n: G.d.n }, w('g_done')),
-    leaveMerged: async () => {
-      const r = await gitDo('switch', { name: G.d.base });
-      if (r.ok) gitDo('pull', {}, w('g_pulled'));
-    },
-    mergePr: async () => {
-      const p = G.d;
-      const m = Q.s.base.methods;
-      const v = await askFor(
-        `${w('u_merge')} #${p.n} -> ${p.base}${p.checks.some((c) => c.state === 'bad') ? `. ${w('u_red')}` : ''}`,
-        [
-          ...(m.length > 1 ? [{ pick: m.map((x) => [x, w('u_m_' + x)]), label: w('u_how') }] : []),
-          ...(p.same ? [{ check: true, on: Q.s.base.drop, label: w('u_drop') }] : []),
-        ],
-        w('u_merge'),
-      );
-      if (!v) return;
-      const how = m.length > 1 ? v.shift() : m[0];
-      const r = await hubDo('merge', { n: p.n, how, sha: p.sha, drop: v[0] === 'on' }, w('u_merged2'));
-      if (r.ok && Q.kind === 'prs') loadList();
-    },
-    planIssue: () => {
-      const i = G.d;
-      toChat('plan', `#${i.n} ${i.title}\n\n${i.body}`.trim(), [], { n: i.n, title: i.title });
-      say(w('u_check'), 4000);
-    },
-  });
-  $('main').addEventListener('click', (e) => {
-    const t = e.target.closest('.gitp button, .gitp .dl i');
-    if (!t) return;
-    const d = t.dataset;
-    const has = (k) => k in d;
-    if (has('hkind')) {
-      Q.kind = d.hkind;
-      loadList();
-    } else if (has('hshow')) {
-      Q.show = d.hshow;
-      loadList();
-    } else if (has('hopen2')) {
-      const [k, n] = d.hopen2.split(':');
-      lookHub({ hub: k, n: +n });
-    } else if (has('htab')) {
-      Q.tab = d.htab;
-      Q.note = null;
-      drawDiff();
-      bodyOf('diff').querySelector('.scroll').scrollTop = 0;
-    } else if (has('hanswer')) {
-      Q.note = 'a' + d.hanswer;
-      drawDiff();
-      focusNote();
-    } else if (has('hline')) {
-      Q.note = d.hline;
-      drawDiff();
-      focusNote();
-    } else if (has('hcancel')) {
-      Q.note = null;
-      drawDiff();
-    } else if (has('hfix')) {
-      const n = G.d.notes.find((x) => x.id === +d.hfix);
-      const m = inMap(n.path);
-      toChat(
-        'code',
-        `${w('u_fixIntro')} #${G.d.n}, ${n.path}${n.line ? ':' + n.line : ''} (${n.who}):\n${n.body}`,
-        m ? [{ path: m }] : [],
-      );
-      say(w('u_check'), 4000);
-    } else if (has('hsend')) {
-      const c = G.d.talk.find((x) => x.id === +d.hsend);
-      toChat(S.mode, `#${G.d.n} ${G.d.title} (${c.who}):\n${c.body}`);
-      say(w('u_check'), 4000);
-    }
-  });
-  $('main').addEventListener('submit', async (e) => {
-    const form = e.target.dataset.hform2;
-    if (!form) return;
-    e.preventDefault();
-    const how = e.submitter?.value || 'comment';
+/* What the buttons about pull requests and issues do. Those with data-g are in GIT, below */
+const BUTTONS = {
+  hkind: ({ d }) => {
+    Q.kind = d.hkind;
+    loadList();
+  },
+  hshow: ({ d }) => {
+    Q.show = d.hshow;
+    loadList();
+  },
+  hopen2: ({ d }) => {
+    const [k, n] = d.hopen2.split(':');
+    lookHub({ hub: k, n: +n });
+  },
+  htab: ({ d }) => {
+    Q.tab = d.htab;
+    Q.note = null;
+    drawDiff();
+    bodyOf('diff').querySelector('.scroll').scrollTop = 0;
+  },
+  hanswer: ({ d }) => {
+    Q.note = 'a' + d.hanswer;
+    drawDiff();
+    focusNote();
+  },
+  hline: ({ d }) => {
+    Q.note = d.hline;
+    drawDiff();
+    focusNote();
+  },
+  hcancel: () => {
+    Q.note = null;
+    drawDiff();
+  },
+  hfix: ({ d }) => {
+    const n = G.d.notes.find((x) => x.id === +d.hfix);
+    const m = inMap(n.path);
+    toChat(
+      'code',
+      `${w('u_fixIntro')} #${G.d.n}, ${n.path}${n.line ? ':' + n.line : ''} (${n.who}):\n${n.body}`,
+      m ? [{ path: m }] : [],
+    );
+    say(w('u_check'), 4000);
+  },
+  hsend: ({ d }) => {
+    const c = G.d.talk.find((x) => x.id === +d.hsend);
+    toChat(S.mode, `#${G.d.n} ${G.d.title} (${c.who}):\n${c.body}`);
+    say(w('u_check'), 4000);
+  },
+};
+
+/* The commands other panels can call, added to the ones Git has */
+const HUB = {
+  hubAgain: () => loadHub(true),
+  newPr() {
+    delete T.draft.prtitle;
+    delete T.draft.prbody;
+    lookHub({ hub: 'newpr' });
+  },
+  newIssue: () => lookHub({ hub: 'newissue' }),
+  async publish() {
+    const v = await askFor(
+      w('u_publish'),
+      [
+        { label: w('u_repoName'), value: P.name.replace(/\s+/g, '-') },
+        { check: true, label: w('u_public') },
+      ],
+      w('u_publishNow'),
+    );
+    if (!v) return;
+    const r = await hubDo('publish', { name: v[0], open: v[1] === 'on' }, w('u_published'));
+    if (r.ok) loadHub(true);
+  },
+  async fork() {
+    if (!(await sure(`${Q.s?.base?.repo || ''}: ${w('u_forkSure')}`, w('u_fork')))) return;
+    const r = await hubDo('fork', {}, w('u_forked'));
+    if (r.ok) loadHub(true);
+  },
+  async syncFork() {
+    const r = await hubDo('syncFork', {}, w('u_synced'));
+    if (r.ok) loadList();
+  },
+  async checkoutPr() {
+    const r = await hubDo('checkout', { n: G.view.n });
+    if (r.ok) say(`${w('g_nowOn')} ${G.s.head}`);
+  },
+  updatePr: () => hubDo('update', { n: G.d.n, sha: G.d.sha }, w('u_updated')),
+  readyPr: () => hubDo('ready', { n: G.d.n }, w('g_done')),
+  async leaveMerged() {
+    const r = await gitDo('switch', { name: G.d.base });
+    if (r.ok) gitDo('pull', {}, w('g_pulled'));
+  },
+  async mergePr() {
     const p = G.d;
-    if (form === 'newpr') {
-      const r = await hubDo(
-        'create',
-        { title: draftOf('prtitle'), body: draftOf('prbody'), base: p.base, draft: how === 'draft' },
-        w('u_created'),
-      );
-      if (r.ok) {
-        setDraft('prtitle');
-        setDraft('prbody');
-        loadList();
-        lookHub({ hub: 'pr', n: r.n });
-      }
-      return;
-    }
-    if (form === 'newissue') {
-      const r = await hubDo(
-        'newIssue',
-        { title: draftOf('istitle'), body: draftOf('isbody') },
-        w('u_posted'),
-      );
-      if (r.ok) {
-        setDraft('istitle');
-        setDraft('isbody');
-        loadList();
-        lookHub({ hub: 'issue', n: r.n });
-      }
-      return;
-    }
-    const body = draftOf(form);
-    if (!body && how !== 'approve') {
-      say(w('ge_nomessage'));
-      return;
-    }
-    let r;
-    if (form.startsWith('answer:')) r = await hubDo('answer', { n: p.n, id: +form.slice(7), body });
-    else if (form.startsWith('note:')) {
-      const [, i, id] = form.split(':');
-      r = await hubDo('note', {
-        n: p.n,
-        path: p.files[i].path,
-        line: +id.slice(1),
-        side: id[0] === 'L' ? 'LEFT' : 'RIGHT',
-        body,
-        sha: p.sha,
-      });
-    } else
-      r =
-        how === 'comment'
-          ? await hubDo('comment', { n: p.n, body })
-          : await hubDo('review', { n: p.n, how, body, sha: p.sha }, w('u_reviewed'));
-    if (r.ok) {
-      setDraft(form);
-      Q.note = null;
-      drawDiff();
-    }
+    const m = Q.s.base.methods;
+    const v = await askFor(
+      `${w('u_merge')} #${p.n} -> ${p.base}${p.checks.some((c) => c.state === 'bad') ? `. ${w('u_red')}` : ''}`,
+      [
+        ...(m.length > 1 ? [{ pick: m.map((x) => [x, w('u_m_' + x)]), label: w('u_how') }] : []),
+        ...(p.same ? [{ check: true, on: Q.s.base.drop, label: w('u_drop') }] : []),
+      ],
+      w('u_merge'),
+    );
+    if (!v) return;
+    const how = m.length > 1 ? v.shift() : m[0];
+    const r = await hubDo('merge', { n: p.n, how, sha: p.sha, drop: v[0] === 'on' }, w('u_merged2'));
+    if (r.ok && Q.kind === 'prs') loadList();
+  },
+  planIssue() {
+    const i = G.d;
+    toChat('plan', `#${i.n} ${i.title}\n\n${i.body}`.trim(), [], { n: i.n, title: i.title });
+    say(w('u_check'), 4000);
+  },
+};
+
+/* A new pull request or issue, from its two drafts */
+async function sendNew(kind, what, more, said) {
+  const short = kind === 'pr' ? 'pr' : 'is';
+  const r = await hubDo(
+    what,
+    { title: draftOf(short + 'title'), body: draftOf(short + 'body'), ...more },
+    said,
+  );
+  if (!r.ok) return;
+  setDraft(short + 'title');
+  setDraft(short + 'body');
+  loadList();
+  lookHub({ hub: kind, n: r.n });
+}
+
+/* An answer to a comment, a comment on a line, or one on the whole thing */
+function sendComment(form, body, how, p) {
+  if (form.startsWith('answer:')) return hubDo('answer', { n: p.n, id: +form.slice(7), body });
+  if (form.startsWith('note:')) {
+    const [, i, id] = form.split(':');
+    const side = id[0] === 'L' ? 'LEFT' : 'RIGHT';
+    return hubDo('note', { n: p.n, path: p.files[i].path, line: +id.slice(1), side, body, sha: p.sha });
+  }
+  return how === 'comment'
+    ? hubDo('comment', { n: p.n, body })
+    : hubDo('review', { n: p.n, how, body, sha: p.sha }, w('u_reviewed'));
+}
+
+async function sendHub(e) {
+  const form = e.target.dataset.hform2;
+  if (!form) return;
+  e.preventDefault();
+  const how = e.submitter?.value || 'comment';
+  const p = G.d;
+  if (form === 'newpr')
+    return sendNew('pr', 'create', { base: p.base, draft: how === 'draft' }, w('u_created'));
+  if (form === 'newissue') return sendNew('issue', 'newIssue', {}, w('u_posted'));
+  const body = draftOf(form);
+  if (!body && how !== 'approve') return say(w('ge_nomessage'));
+  const r = await sendComment(form, body, how, p);
+  if (!r.ok) return;
+  setDraft(form);
+  Q.note = null;
+  drawDiff();
+}
+
+/* While checks run, or after a minute away, look again */
+function lookAgain() {
+  const open = G.view?.hub === 'pr' && G.d?.checks && G.d.state === 'open';
+  if (!open || G.now || document.hidden || !seen('diff')) return;
+  const wait = G.d.checks.some((c) => c.state === 'wait') ? 20000 : 90000;
+  if (Date.now() - Q.at > wait) loadHubView().then(drawDiff);
+}
+
+export function listenToGitHub() {
+  Object.assign(GIT, HUB);
+  $('main').addEventListener('click', (e) => {
+    const d = e.target.closest('.gitp button, .gitp .dl i')?.dataset;
+    if (d) press(BUTTONS, d, { d });
   });
-  /* While checks run, or after a minute away, look again */
-  setInterval(() => {
-    if (
-      G.view?.hub === 'pr' &&
-      G.d?.checks &&
-      seen('diff') &&
-      !document.hidden &&
-      !G.now &&
-      G.d.state === 'open' &&
-      Date.now() - Q.at > (G.d.checks.some((c) => c.state === 'wait') ? 20000 : 90000)
-    )
-      loadHubView().then(drawDiff);
-  }, 5000);
+  $('main').addEventListener('submit', sendHub);
+  setInterval(lookAgain, 5000);
 }

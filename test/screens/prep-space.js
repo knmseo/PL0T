@@ -183,7 +183,7 @@ async function main() {
     await evaluate(`R.plane.choose(${JSON.stringify(id)});R.plane.show(${JSON.stringify(id)})`);
     await wait(300);
     let li = await box(`[data-box=${id}] .md p`);
-    await page.mouse.dblclick(li.x + 50, li.y + 8);
+    await page.mouse.dblclick(li.x + 14, li.y + 8);
     await wait(450);
     check('select words: Ask about this shows up', (await page.isVisible('.pask')) && (await bl()) === 0);
     await shot('words');
@@ -206,7 +206,7 @@ why?`),
     await evaluate(`R.plane.choose(${JSON.stringify(id)});R.plane.show(${JSON.stringify(id)})`);
     await wait(300);
     li = false ? await box(`[data-box=${id}] li >> nth=0`) : await box(`[data-box=${id}] .md p`);
-    await page.mouse.dblclick(li.x + 50, li.y + 8);
+    await page.mouse.dblclick(li.x + 14, li.y + 8);
     await wait(450);
     const r1 = await evaluate(() =>
       (() => {

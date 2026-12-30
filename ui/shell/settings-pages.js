@@ -85,6 +85,7 @@ function versionRow() {
             : `<button data-newer>${w('v_check')}</button>`,
     ) +
     row2(w('n_new'), '', `<button data-notes>${w('n_show')}</button>`) +
+    row2(w('nt_tell'), w('nt_tellWhy'), toggle('notice', store.get('notice'))) +
     (window.WINDOW ? row2(w('n_tell'), w('n_tellWhy'), toggle('updates', store.get('updates'))) : '')
   );
 }

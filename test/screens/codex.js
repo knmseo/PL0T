@@ -168,7 +168,7 @@ async function main() {
     check('the blank box says who answers', (await page.locator('.pnew [data-engine]').count()) === 1);
     await page.keyboard.type('make a plan');
     await page.keyboard.press('Enter');
-    await until(() => evaluate(() => prepNow().log.length == 1 && !prepNow().turns.at(-1).running));
+    await until(() => evaluate(() => planNow()?.log.length == 1 && !prepNow().turns.at(-1).running));
     await evaluate(() => {
       R.tab = 'log';
       return drawPrep();
@@ -179,7 +179,7 @@ async function main() {
       return drawPrep();
     });
     await shot('prep1');
-    await page.keyboard.press('KeyN');
+    await evaluate(() => prepAsk('', planNow().id)); // a line that knows the plan
     await page.waitForTimeout(200);
     await page.keyboard.type('half a thought');
     await shot('prep2');
@@ -196,7 +196,7 @@ async function main() {
     await shot('prep_main');
     await q.fill('.pnew textarea', 'add a step');
     await q.press('.pnew textarea', 'Enter');
-    await until(() => evaluate(() => prepNow().log.length == 2));
+    await until(() => evaluate(() => planNow()?.log.length == 2));
     await q.waitForFunction(() => document.querySelectorAll('[data-r=see]').length == 2);
     await q.click('[data-r=see] >> nth=1');
     await until(() => evaluate(() => R.tab == 'log' && R.v == 2));

@@ -107,27 +107,66 @@ export async function groupsOf(git, files) {
   return [...by.values()].sort((a, b) => a.at - b.at);
 }
 
+/* What git tells about every branch and tag, in this order */
+const REF = [
+  'refname',
+  'objectname:short',
+  'upstream:short',
+  'upstream:track,nobracket',
+  'creatordate:unix',
+  'contents:subject',
+  'symref',
+  '*objectname:short',
+]
+  .map((x) => `%(${x})`)
+  .join('%1f');
+
+/* -> branches here, branches elsewhere, tags */
+function sortRefs(lines) {
+  const heads = [];
+  const away = [];
+  const tags = [];
+  for (const l of lines) {
+    const [ref, hash, up, track, at, subject, sym, real] = l.split(F);
+    const count = (word) => +(new RegExp(word + ' (\\d+)').exec(track)?.[1] || 0);
+    const one = {
+      name: ref.replace(/^refs\/(heads|remotes|tags)\//, ''),
+      hash: real || hash,
+      at: +at * 1000,
+      subject,
+    };
+    if (ref.startsWith('refs/heads/'))
+      heads.push({ ...one, up, gone: track === 'gone', ahead: count('ahead'), behind: count('behind') });
+    else if (ref.startsWith('refs/tags/')) tags.push(one);
+    else if (!sym) away.push(one);
+  }
+  return { heads, away, tags };
+}
+
+const readStash = (l) => {
+  const [ref, hash, at, title] = l.split(F);
+  return { ref, hash, at: +at * 1000, title };
+};
+
+/* A name and password in an address stay out */
+function readRemotes(lines) {
+  const remotes = new Map();
+  for (const l of lines) {
+    const m = /^(\S+)\t(.+) \((fetch|push)\)$/.exec(l);
+    if (m) remotes.set(m[1], { name: m[1], url: m[2].replace(/\/\/[^/@]*@/, '//') });
+  }
+  return [...remotes.values()];
+}
+
 export async function readState(git) {
   const off = await git.open();
   if (off) return off;
-  const fmt = [
-    'refname',
-    'objectname:short',
-    'upstream:short',
-    'upstream:track,nobracket',
-    'creatordate:unix',
-    'contents:subject',
-    'symref',
-    '*objectname:short',
-  ]
-    .map((x) => `%(${x})`)
-    .join('%1f');
   const [s, refs, stash, remote, name, email, main] = await Promise.all([
     readStatus(git),
     git.lines([
       'for-each-ref',
       '--sort=-creatordate',
-      '--format=' + fmt,
+      '--format=' + REF,
       'refs/heads',
       'refs/remotes',
       'refs/tags',
@@ -138,34 +177,7 @@ export async function readState(git) {
     git.git(['config', 'user.email']),
     git.git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']),
   ]);
-  const heads = [];
-  const away = [];
-  const tags = [];
-  const remotes = new Map();
-  for (const l of refs) {
-    const [ref, hash, up, track, at, subject, sym, real] = l.split(F);
-    const one = {
-      name: ref.replace(/^refs\/(heads|remotes|tags)\//, ''),
-      hash: real || hash,
-      at: +at * 1000,
-      subject,
-    };
-    if (ref.startsWith('refs/heads/'))
-      heads.push({
-        ...one,
-        up,
-        gone: track === 'gone',
-        ahead: +(/ahead (\d+)/.exec(track) || [0, 0])[1],
-        behind: +(/behind (\d+)/.exec(track) || [0, 0])[1],
-      });
-    else if (ref.startsWith('refs/remotes/')) {
-      if (!sym) away.push(one);
-    } else tags.push(one);
-  }
-  for (const l of remote) {
-    const m = /^(\S+)\t(.+) \((fetch|push)\)$/.exec(l);
-    if (m) remotes.set(m[1], { name: m[1], url: m[2].replace(/\/\/[^/@]*@/, '//') });
-  }
+  const { heads, away, tags } = sortRefs(refs);
   const upHas = s.oid && s.upstream && away.some((b) => b.name === s.upstream);
   const n = ['-n', '300'];
   const [unpushed, incoming] = s.oid
@@ -192,11 +204,8 @@ export async function readState(git) {
     heads,
     away,
     tags,
-    stashes: stash.map((l) => {
-      const [ref, hash, at, title] = l.split(F);
-      return { ref, hash, at: +at * 1000, title };
-    }),
-    remotes: [...remotes.values()],
+    stashes: stash.map(readStash),
+    remotes: readRemotes(remote),
     main: main.code === 0 ? main.out.trim().replace(/^origin\//, '') : '',
     unpushed,
     incoming,
@@ -207,29 +216,30 @@ export async function readState(git) {
   };
 }
 
-export async function readLog(git, { all, q, file, n = 200 }) {
-  const off = await git.open();
-  if (off) return { rows: [] };
-  n = Math.min(5000, Math.max(1, +n || 200));
-  const s = await readStatus(git);
-  if (!s.oid) return { rows: [] };
+/* One more than asked for, to know whether there are more */
+function logArgs(s, { all, q, file, n }) {
   const args = [
     'log',
     '-n',
     String(n + 1),
     '--format=%x1f' + ['%H', '%P', '%an', '%ct', '%D', '%s'].join('%x1f'),
   ];
-  const plain = q || file;
-  if (!plain) args.push('--graph', '--topo-order');
+  if (!q && !file) args.push('--graph', '--topo-order');
   if (q) args.push('--fixed-strings', '-i', '--grep=' + q);
   if (file) args.push('--follow');
-  if (all) args.push('--branches', '--remotes', '--tags', 'HEAD');
-  else {
-    args.push('HEAD');
-    if (s.tracked) args.push(s.upstream);
-  }
-  args.push('--', ...(file ? [file] : []));
-  const r = await git.git(args);
+  if (all) args.push('--branches', '--remotes', '--tags');
+  args.push('HEAD');
+  if (!all && s.tracked) args.push(s.upstream);
+  return [...args, '--', ...(file ? [file] : [])];
+}
+
+export async function readLog(git, { all, q, file, n = 200 }) {
+  const off = await git.open();
+  if (off) return { rows: [] };
+  n = Math.min(5000, Math.max(1, +n || 200));
+  const s = await readStatus(git);
+  if (!s.oid) return { rows: [] };
+  const r = await git.git(logArgs(s, { all, q, file, n }));
   const rows = [];
   let count = 0;
   for (const l of r.out.split('\n')) {

@@ -1,7 +1,7 @@
-/* Prep: thinking a project through before building it. These projects are apart from the code projects in Dev: each has one plan, notes, and an open space of questions and answers.
+/* Prep: thinking a project through before building it. These projects are apart from the code projects in Dev: each has an open space of questions and answers, notes, memos of your own, and any number of plans.
    Dev can import a plan from here; nothing goes the other way.
    A question belongs to the answer it was asked from (from), or starts a line of its own. Every answer keeps the conversation as it was right then, so it can be continued in any number of directions:
-   a question knows what is above it on its own line, the plan and the notes for everyone. It also knows the notes of the other lines when they sit in one region (regions.js), and an answer you linked to its line.
+   a question knows what is above it on its own line and the notes for everyone. It also knows the notes of the other lines when they sit in one region (regions.js), an answer you linked to its line, and the plan of its line or region (plans.js).
    Every change to the plan is kept as a version, like a commit, so any of them can be looked at and brought back. */
 import path from 'path';
 import { EMPTY, check, diff, whole } from '../../shared/plan.js';
@@ -11,18 +11,24 @@ import { makeDir, readJson, writeJson } from '../shared/disk.js';
 import { id as newId, str } from '../shared/values.js';
 import { ask, askAgain } from './answers.js';
 import { keepFiles, keepPlan, readFiles } from './files.js';
-import { changeNote, editLines, editPlan, goBack } from './plan.js';
+import { changeMemo } from './memos.js';
+import { changeNote, editLines, editPlan, goBack, markIdea } from './plan.js';
+import { dropPlan, knowPlan, oneToMany, renamePlan } from './plans.js';
 import { cutTurn, lineTo, linkTurns, placeAll } from './space.js';
 
 export const id = (bytes = 4) => newId(bytes);
 
-/* Projects from before 1.11 have no regions yet, and their notes don't say which line they came from */
+/* Projects from before 1.11 have no regions yet, and their notes don't say which line they came from. Before 1.12 they had one plan and no memos. */
 function complete(p) {
-  whole(p.plan);
-  for (const v of p.log) whole(v.plan);
   p.turns ||= [];
   p.regions ||= [];
   p.links ||= [];
+  p.memos ||= [];
+  oneToMany(p);
+  for (const x of p.plans) {
+    whole(x.plan);
+    for (const v of x.log) whole(v.plan);
+  }
   for (const t of p.turns) if (t.notes) t.notes = t.notes.map((n) => n.id ?? n); // 1.11.0 to 1.11.3 kept the whole note here
   for (const n of p.notes)
     if (n.by !== 'you' && !n.line && !n.region) {
@@ -40,9 +46,9 @@ export const newPrep = (more) => ({
   title: '',
   at: Date.now(),
   active: Date.now(),
-  plan: EMPTY(),
+  plans: [],
   notes: [],
-  log: [],
+  memos: [],
   turns: [],
   regions: [],
   links: [],
@@ -56,6 +62,8 @@ export class Prep {
     this.file = path.join(agent.dir, 'prep.json');
     const kept = readJson(this.file);
     this.data = Array.isArray(kept?.preps) ? kept : { preps: [] };
+    if (this.data.preps.some((p) => !p.plans))
+      writeJson(path.join(agent.dir, 'prep-before-1.12.json'), this.data); // 1.12 keeps plans in another way
     for (const p of this.data.preps) complete(p);
     for (const t of this.data.preps.flatMap((p) => p.turns))
       if (t.running) {
@@ -95,14 +103,17 @@ export class Prep {
     const { gone, ...q } = p;
     return {
       ...q,
-      flags: check(p.plan, { odd: p.odd || [] }),
-      log: p.log.map((v, i) => ({
-        v: v.v,
-        at: v.at,
-        by: v.by,
-        turn: v.turn,
-        message: v.message,
-        diff: diff(i ? p.log[i - 1].plan : EMPTY(), v.plan),
+      plans: p.plans.map((x) => ({
+        ...x,
+        flags: check(x.plan, { odd: x.odd || [] }),
+        log: x.log.map((v, i) => ({
+          v: v.v,
+          at: v.at,
+          by: v.by,
+          turn: v.turn,
+          message: v.message,
+          diff: diff(i ? x.log[i - 1].plan : EMPTY(), v.plan),
+        })),
       })),
       turns: p.turns.map(({ session, seen, ...t }) => t),
     };
@@ -145,7 +156,7 @@ export class Prep {
     const p = this.get(prep);
     if (!p) return;
     for (const t of p.turns) this.stop(t);
-    if (p.file) this.files?.drop(p.file);
+    for (const x of p.plans) if (x.file) this.files?.drop(x.file);
     for (const r of p.regions) this.spaces?.drop(r);
     this.data.preps = this.data.preps.filter((x) => x !== p);
     this.send({ type: 'prepGone', gone: prep });
@@ -178,6 +189,26 @@ export class Prep {
 
   note(options) {
     return changeNote(this, options);
+  }
+
+  mark(options) {
+    return markIdea(this, options);
+  }
+
+  memo(options) {
+    return changeMemo(this, options);
+  }
+
+  know(options) {
+    return knowPlan(this, options);
+  }
+
+  renamePlan(options) {
+    return renamePlan(this, options);
+  }
+
+  dropPlan(options) {
+    return dropPlan(this, options);
   }
 
   say(options) {

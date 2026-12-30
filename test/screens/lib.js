@@ -18,7 +18,11 @@ const pageFiles = () =>
       (file) =>
         file.endsWith('.js') && !file.endsWith('main.js') && !file.includes(`${path.sep}words${path.sep}`),
     )
-    .concat(path.join(root, 'ui', 'words', 'words.js'), path.join(root, 'shared', 'plan.js'))
+    .concat(
+      path.join(root, 'ui', 'words', 'words.js'),
+      path.join(root, 'shared', 'plan.js'),
+      path.join(root, 'shared', 'ideas.js'),
+    )
     .map((file) => `/${path.relative(root, file).split(path.sep).join('/')}`);
 
 /** Lets the tests use what the page's files share by name, such as S or gitDo(). It is added to the end of ui/main.js on its way to the browser; the page itself never has this. */

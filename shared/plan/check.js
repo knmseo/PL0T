@@ -15,35 +15,36 @@ export function orderOf(doc) {
   return out;
 }
 
-/* is(path): whether a file exists; left out in Prep, where there is no project yet. tried: steps that were already worked on. */
-export function check(doc, { is = null, tried = new Set(), odd = [] } = {}) {
-  const out = [];
-  const say = (id, code, t = '') => out.push({ id, code, ...(t ? { t } : {}) });
-  const acts = new Map(actsOf(doc).map((b) => [b.id, b]));
-  const made = new Set();
-  for (const s of stepsOf(doc))
-    for (const b of s.blocks) {
-      if (!b.role) say(b.id, 'role');
-      if (!b.why) say(b.id, 'why');
-      if (!b.target) say(b.id, 'target');
-      if (!KINDS[b.kind] || !b.target) continue;
-      if (is && !s.done && !tried.has(s.id)) {
-        if (b.kind === 'new' ? is(b.target) && !made.has(b.target) : false) say(b.id, 'there', b.target);
-        if ((b.kind === 'edit' || b.kind === 'del') && !is(b.target) && !made.has(b.target))
-          say(b.id, 'nofile', b.target);
-        if (b.kind === 'fn' && !is(b.target) && !made.has(b.target)) say(b.id, 'nonew', b.target);
-      }
-      made.add(b.target);
-    }
+/* What is wrong with one action. made: files that an earlier action makes. there: whether a file exists, or null when that says nothing (no project yet, or the step was worked on). */
+function checkAction(b, there, made, say) {
+  if (!b.role) say(b.id, 'role');
+  if (!b.why) say(b.id, 'why');
+  if (!b.target) say(b.id, 'target');
+  if (!KINDS[b.kind] || !b.target) return;
+  if (there && !made.has(b.target)) {
+    const exists = there(b.target);
+    if (b.kind === 'new' && exists) say(b.id, 'there', b.target);
+    if ((b.kind === 'edit' || b.kind === 'del') && !exists) say(b.id, 'nofile', b.target);
+    if (b.kind === 'fn' && !exists) say(b.id, 'nonew', b.target);
+  }
+  made.add(b.target);
+}
+
+/* Passes and wires that lead nowhere */
+function checkLinks(doc, acts, say) {
   for (const [a, x, b] of list(doc.passes)) {
     if (!acts.has(b)) say(a, 'nouser', x || b);
     else if (!acts.get(a)?.out) say(b, 'nomaker', x || a);
   }
   for (const [a, b] of list(doc.wires))
     if (!acts.has(a) || !acts.has(b)) say(acts.has(a) ? a : b, 'loose', acts.has(a) ? b : a);
+}
+
+/* An order that goes in a circle */
+function checkLoops(doc, acts, say) {
   const next = new Map();
   for (const [a, b] of orderOf(doc)) next.set(a, [...(next.get(a) || []), b]);
-  const seen = new Map();
+  const seen = new Map(); // 1: on the way we are following now, 2: done
   const go = (id) => {
     seen.set(id, 1);
     for (const n of next.get(id) || []) {
@@ -53,6 +54,20 @@ export function check(doc, { is = null, tried = new Set(), odd = [] } = {}) {
     seen.set(id, 2);
   };
   for (const id of acts.keys()) if (!seen.has(id)) go(id);
+}
+
+/* is(path): whether a file exists; left out in Prep, where there is no project yet. tried: steps that were already worked on. */
+export function check(doc, { is = null, tried = new Set(), odd = [] } = {}) {
+  const out = [];
+  const say = (id, code, t = '') => out.push({ id, code, ...(t ? { t } : {}) });
+  const acts = new Map(actsOf(doc).map((b) => [b.id, b]));
+  const made = new Set();
+  for (const s of stepsOf(doc)) {
+    const there = is && !s.done && !tried.has(s.id) ? is : null;
+    for (const b of s.blocks) checkAction(b, there, made, say);
+  }
+  checkLinks(doc, acts, say);
+  checkLoops(doc, acts, say);
   if (odd.length) say('', 'odd', String(odd.length));
   return out;
 }

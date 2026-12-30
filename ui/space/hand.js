@@ -35,38 +35,47 @@ function planeGo(plane, dx, dy) {
   }
 }
 
-/* true when handled. For keys that aren't typed into something. combo: 'Shift+ArrowUp', 'KeyN' and so on */
-export function planePress(plane, e, combo) {
-  const go = ARROWS[combo];
-  const push = ARROWS[combo.replace('Shift+', '')];
-  const p = plane.pick;
-  const from = p && planeSource(plane, p);
-  const all = plane.on;
-  if (go) planeGo(plane, ...go);
-  else if (push && plane.zone && combo.startsWith('Shift+')) {
-    planeShiftArea(plane, plane.zone, push[0] * 40, push[1] * 40);
-    plane.show(plane.zone);
-  } else if (push && combo.startsWith('Shift+')) {
-    if (p) {
-      planeShift(plane, p, push[0] * 40, push[1] * 40);
-      plane.show(p);
-    }
-  } else if (combo === 'Enter') {
+/* What a key does on the space. false: it wasn't for the space. */
+const PRESSED = {
+  Enter(plane) {
+    const from = plane.pick && planeSource(plane, plane.pick);
     if (from) planeAsk(plane, { from });
-    else if (!p) planeAsk(plane);
-  } else if (combo === 'KeyN') planeAsk(plane);
-  else if (combo === 'KeyG') all.newArea(p);
-  else if (combo === 'Space') {
-    if (p) plane.more(p);
-  } else if (combo === 'Delete' || combo === 'Backspace') {
-    if (!p && !plane.zone) return false;
-    plane.zone ? all.dropArea(plane.zone) : all.drop(p);
-  } else if (combo === 'Mod+KeyZ') plane.takeBack();
-  else if (combo === 'Escape') {
+    else if (!plane.pick) planeAsk(plane);
+  },
+  KeyN: (plane) => planeAsk(plane),
+  KeyG: (plane) => plane.on.newArea(plane.pick),
+  Space(plane) {
+    if (plane.pick) plane.more(plane.pick);
+  },
+  Delete(plane) {
+    if (!plane.pick && !plane.zone) return false;
+    plane.zone ? plane.on.dropArea(plane.zone) : plane.on.drop(plane.pick);
+  },
+  'Mod+KeyZ': (plane) => plane.takeBack(),
+  Escape(plane) {
     if (plane.sketching) planeSketch(plane, false);
     else if (plane.zone) planeChooseArea(plane, null);
-    else if (p) plane.choose(null);
+    else if (plane.pick) plane.choose(null);
     else return false;
+  },
+};
+PRESSED.Backspace = PRESSED.Delete;
+
+/* Shift and an arrow move what is picked */
+function pushPicked(plane, [x, y]) {
+  if (plane.zone) planeShiftArea(plane, plane.zone, x * 40, y * 40);
+  else if (plane.pick) planeShift(plane, plane.pick, x * 40, y * 40);
+  if (plane.zone || plane.pick) plane.show(plane.zone || plane.pick);
+}
+
+/* true when handled. For keys that aren't typed into something. combo: 'Shift+ArrowUp', 'KeyN' and so on */
+export function planePress(plane, e, combo) {
+  const push = combo.startsWith('Shift+') && ARROWS[combo.slice(6)];
+  if (ARROWS[combo]) planeGo(plane, ...ARROWS[combo]);
+  else if (push) pushPicked(plane, push);
+  else if (plane.on.press?.(combo, plane)) return (e.preventDefault(), true);
+  else if (Object.hasOwn(PRESSED, combo)) {
+    if (PRESSED[combo](plane) === false) return false;
   } else if (!zoomKey(plane, combo)) return false;
   e.preventDefault();
   return true;
@@ -174,6 +183,7 @@ function planeGrab(plane, e, id, zoneHere) {
       dropped,
       side: edge?.classList[1],
       alone: e.shiftKey,
+      many: e.shiftKey || e.ctrlKey || e.metaKey,
       zone,
     }
   );
@@ -261,7 +271,9 @@ function planeTap(plane, g) {
     if (!g.dropped) planeAsk(plane, { at: [g.from[0], g.from[1] - 18] });
     return;
   }
+  if (g.many && plane.on.many) return plane.on.many(g.id);
   plane.choose(g.id);
+  if (g.what === 'read' && plane.on.tap?.(g.id)) return;
   if (plane.get(g.id)?.grab)
     planeAsk(plane, {
       from: g.id,

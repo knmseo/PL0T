@@ -1,5 +1,6 @@
 /* The Chat panel: the conversation, and the box you type in. */
-import { R } from '../../prep/state.js';
+import { queueHtml, atWork } from './queue.js';
+import { readyPlans } from '../../prep/state.js';
 import { api } from '../../shared/api.js';
 import { esc } from '../../shared/dom.js';
 import { say } from '../../shared/menu.js';
@@ -51,6 +52,44 @@ function keepDown(sc) {
   for (const x of [sc, ...sc.children]) o.observe(x);
 }
 
+/* Which chat this is, and a button for a new one */
+function chatHead(c) {
+  if (!T.chats.length && !readyPlans().length) return '';
+  const fresh = c ? `<button data-newchat>+ ${w('newChat')}</button>` : '';
+  return `<div class="chead"><button class="pick1 big" data-allchats title="${w('ln_chats')}"><span>${esc(c ? planName(c) : w('newOne'))}</span> v</button><span class="gap"></span>${fresh}</div>`;
+}
+
+function chatTurns(c) {
+  if (!c) return howTo();
+  if (!c.turns.length && c.plan)
+    return `<div class="blank"><p class="hi">${esc(c.plan.goal)}</p><p class="dim">${w('ln_empty')}</p></div>`;
+  return c.turns.map((t, i) => turnHtml(c, t, i === c.turns.length - 1)).join('');
+}
+
+/* What the box says while it is empty, and what its button says */
+function promptWords(p) {
+  if (S.mode === 'design') {
+    const s = screenNow();
+    return s ? [`${w('ds_hintChange')} ${screenName(s)}`, w('ds_change')] : [w('ds_hint'), w('ds_draw')];
+  }
+  if (S.mode === 'plan') return p ? [w('hint_change'), w('sendChange')] : [w('hint_plan'), w('sendPlan')];
+  return [w(p ? 'hint_code2' : 'hint_code'), w(p && nextStep(p) >= 0 ? 'r_send' : 'sendCode')];
+}
+
+function chatPrompt(c, busy) {
+  const wrong =
+    c?.trouble || c?.unsaved
+      ? `<div class="todo slim">${planWarn({ trouble: c.trouble, unsaved: c.unsaved })}</div>`
+      : '';
+  const [hint, send] = promptWords(c?.plan);
+  return (
+    wrong +
+    todo(c) +
+    queueHtml() +
+    composer('chat', hint, busy ? w('q_add') : send, modeSwitch(), refsBox('chat'))
+  );
+}
+
 export function drawChat() {
   const el = bodyOf('chat');
   if (!el || el.closest('.pane').hidden) return;
@@ -60,109 +99,68 @@ export function drawChat() {
     keepDown(el.children[1]);
   }
   const [a, sc, d] = el.children;
-  const [c3] = sc.children;
   const c = chatNow();
   const p = c?.plan;
-  put(
-    a,
-    T.chats.length || R.preps.some((x) => x.plan.parts.length)
-      ? `<div class="chead"><button class="pick1 big" data-allchats title="${w('ln_chats')}"><span>${esc(c ? planName(c) : w('newOne'))}</span> v</button><span class="gap"></span>${c ? `<button data-newchat>+ ${w('newChat')}</button>` : ''}</div>`
-      : '',
-  );
+  put(a, chatHead(c));
   a.hidden = !a.last;
-  put(
-    c3,
-    c && !c.turns.length && p
-      ? `<div class="blank"><p class="hi">${esc(p.goal)}</p><p class="dim">${w('ln_empty')}</p></div>`
-      : c
-        ? c.turns.map((t, i) => turnHtml(c, t, i === c.turns.length - 1)).join('')
-        : howTo(),
-  );
-  const work = running() || T.chats.some((x) => x.building);
-  const plan = S.mode === 'plan';
-  const ds = S.mode === 'design';
-  const scr = ds && screenNow();
-  if (ds && !D.d) loadDesign();
-  put(
-    d,
-    (c?.trouble || c?.unsaved
-      ? `<div class="todo slim">${planWarn({ trouble: c.trouble, unsaved: c.unsaved })}</div>`
-      : '') +
-      todo(c) +
-      composer(
-        'chat',
-        ds
-          ? scr
-            ? `${w('ds_hintChange')} ${screenName(scr)}`
-            : w('ds_hint')
-          : w(plan ? (p ? 'hint_change' : 'hint_plan') : p ? 'hint_code2' : 'hint_code'),
-        work
-          ? w('waiting')
-          : ds
-            ? w(scr ? 'ds_change' : 'ds_draw')
-            : w(plan ? (p ? 'sendChange' : 'sendPlan') : p && nextStep(p) >= 0 ? 'r_send' : 'sendCode'),
-        modeSwitch(),
-        refsBox('chat'),
-      ),
-  );
-  {
-    const b = d.querySelector('form .r>button');
-    b.disabled = !!work;
-    b.classList.toggle('main', plan || ds || !p || nextStep(p) < 0);
-  }
+  put(sc.firstElementChild, chatTurns(c));
+  if (S.mode === 'design' && !D.d) loadDesign();
+  const busy = atWork();
+  put(d, chatPrompt(c, busy));
+  const b = d.querySelector('form .r>button');
+  b.title = busy ? w('q_why') : '';
+  b.classList.toggle('main', !busy && (S.mode !== 'code' || !p || nextStep(p) < 0));
   const now = c?.id || '';
   if (c && T.stick) sc.scrollTop = sc.scrollHeight;
   else if (now !== sc.dataset.of) sc.scrollTop = 0;
   sc.dataset.of = now;
 }
 
+const troubled = (e) => {
+  say(e.message, 5000);
+  return { failed: true };
+};
+/* The app is still busy with another turn */
+const isBusy = (yes) => {
+  if (yes) say(w('busy'));
+  return !!yes;
+};
+
+/* A drawing goes to Design, and Design opens to show it */
+async function sendDrawing(text, refs, more) {
+  const s = screenNow();
+  const at = more.design || { screen: s?.id || null, version: verNow(s)?.id || null };
+  T.follow = true;
+  const x = await api('draw', { chat: T.chat, text, refs, options: agentOptions(), ...at }).catch(troubled);
+  if (x.failed || x.empty || isBusy(x.busy)) return false;
+  if (!more.refs) T.refs.chat = [];
+  T.stick = true;
+  S.mode = 'design';
+  if (!Tiles.has(S.tree, 'design') && !elsewhere('design', { do: 'see' }) && !narrow()) {
+    showPane('design');
+    focusPane('chat');
+  }
+  drawTalk();
+  return true;
+}
+
 export async function sendChat(text, more = {}) {
   text = text.trim();
-  if (!text) return false;
-  if (running()) {
-    say(w('busy'));
-    return false;
-  }
+  if (!text || isBusy(running())) return false;
   const refs = more.refs || T.refs.chat;
-  if ((more.mode || S.mode) === 'design') {
-    const at = more.design || { screen: screenNow()?.id || null, version: verNow(screenNow())?.id || null };
-    T.follow = true;
-    const x = await api('draw', { chat: T.chat, text, refs, options: agentOptions(), ...at }).catch((e) => {
-      say(e.message, 5000);
-      return { failed: true };
-    });
-    if (x.failed || x.empty) return false;
-    if (x.busy) {
-      say(w('busy'));
-      return false;
-    }
-    if (!more.refs) T.refs.chat = [];
-    T.stick = true;
-    S.mode = 'design';
-    if (!Tiles.has(S.tree, 'design') && !elsewhere('design', { do: 'see' }) && !narrow()) {
-      showPane('design');
-      focusPane('chat');
-    }
-    drawTalk();
-    return true;
-  }
+  if ((more.mode || S.mode) === 'design') return sendDrawing(text, refs, more);
+  const issue = T.issue && text.startsWith(`#${T.issue.n} `) ? { issue: T.issue } : {};
   const r = await api('say', {
-    ...(T.issue && text.startsWith(`#${T.issue.n} `) ? { issue: T.issue } : {}),
+    ...issue,
     chat: T.chat,
     mode: S.mode,
     text,
     refs,
     options: agentOptions(),
     ...more,
-  }).catch((e) => {
-    say(e.message, 5000);
-    return { failed: true };
-  });
-  if (r.trouble) {
-    say(w('pf_' + r.trouble), 6000);
-    return false;
-  }
-  if (r.failed || r.busy || r.empty) return false;
+  }).catch(troubled);
+  if (r.trouble) say(w('pf_' + r.trouble), 6000);
+  if (r.trouble || r.failed || r.busy || r.empty) return false;
   if (!more.refs) {
     T.refs.chat = [];
     T.issue = null;

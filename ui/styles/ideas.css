@@ -1,0 +1,165 @@
+/* Prep: the ideas of an answer, memos, several boxes at once, folding, and the small overview */
+.pb.i {
+  background: var(--bg);
+  --kind: var(--dim);
+}
+.pb.i > .pbh {
+  padding: 4px 6px 0 12px;
+  gap: 4px 8px;
+}
+.pb.i > .pbb {
+  padding: 0 12px 9px;
+}
+.ik {
+  color: var(--kind);
+}
+.ik-option {
+  --kind: var(--in) !important;
+}
+.ik-reason {
+  --kind: var(--ok) !important;
+}
+.ik-worry {
+  --kind: var(--warn) !important;
+}
+.ik-todo {
+  --kind: var(--acc) !important;
+}
+.ik-question {
+  --kind: var(--str) !important;
+}
+.pb.i {
+  border-left: 2px solid var(--kind);
+}
+.pb.i > .pfar b {
+  color: var(--ink);
+}
+.it {
+  color: var(--hi);
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+.it:last-child {
+  margin-bottom: 0;
+}
+.mk {
+  color: var(--dim);
+  padding: 0 1px;
+  opacity: 0;
+}
+.pb.i:is(:hover, .pick, .many, :focus-within) .mk,
+.mk[aria-pressed='true'] {
+  opacity: 1;
+}
+.mk[aria-pressed='true'].decision {
+  color: var(--ok);
+  font-weight: 700;
+}
+.mk[aria-pressed='true'].rejected {
+  color: var(--bad);
+  font-weight: 700;
+}
+.pb.is-decision {
+  background: color-mix(in srgb, var(--ok) 9%, var(--bg));
+}
+.pb.is-rejected > .pbb {
+  opacity: 0.5;
+}
+.pb.is-rejected .it {
+  text-decoration: line-through;
+}
+.pb.many {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 1px var(--acc);
+}
+.pb.memo {
+  border: 1px dashed var(--warn);
+  background: color-mix(in srgb, var(--warn) 6%, var(--bg));
+}
+.memo > .pbh > b {
+  color: var(--warn);
+}
+.memo > .pbb {
+  cursor: text;
+}
+.memo textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  background: var(--bg);
+}
+.unfold {
+  display: block;
+  color: var(--acc);
+  padding: 0;
+  margin-top: 6px;
+}
+.plantag {
+  color: var(--ok);
+  padding: 0;
+  max-width: 26ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pbb .chips {
+  margin: 0 0 6px;
+}
+.pb.busy > .pbb {
+  max-height: none;
+}
+.pb.a > .pbb > .md:empty {
+  display: none;
+}
+@media (hover: none) {
+  .mk {
+    opacity: 1;
+  }
+}
+.pmini {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  width: 168px;
+  height: 112px;
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  cursor: crosshair;
+  touch-action: none;
+}
+.pmini[hidden] {
+  display: none;
+}
+.pmini svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pmini rect {
+  fill: var(--line2);
+}
+.pmini .q {
+  fill: var(--dim);
+}
+.pmini .memo {
+  fill: var(--warn);
+}
+.pmini .area {
+  fill: color-mix(in srgb, var(--in) 22%, var(--bg));
+}
+.pmini .on {
+  fill: var(--acc);
+}
+.pmini .see {
+  fill: none;
+  stroke: var(--hi);
+  vector-effect: non-scaling-stroke;
+}
+/* All the numbers of an answer take a line of their own under its name */
+.pbh:has(> .tok[aria-expanded='true']) {
+  flex-wrap: wrap;
+}
+.pbh > .tok[aria-expanded='true'] {
+  order: 9;
+  flex: 1 1 100%;
+}

@@ -12,6 +12,7 @@ import map from './map.js';
 import panels from './panels.js';
 import plan from './plan.js';
 import prep from './prep.js';
+import prepSpace from './prep-space.js';
 import preview from './preview.js';
 import settings from './settings.js';
 import update from './update.js';
@@ -29,6 +30,7 @@ const topics = [
   panels,
   plan,
   prep,
+  prepSpace,
   preview,
   settings,
   update,

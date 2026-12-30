@@ -94,60 +94,67 @@ const DEFS =
     .join('') +
   '</defs>';
 
+/* The lines of the picked file or folder. -> the lines, and which blocks are near and why */
+function linesOf(pick) {
+  const n = near(pick);
+  const me = boxOf(pick);
+  const near1 = new Map();
+  const done = new Set();
+  let svg = '';
+  const draw = (m, uses) => {
+    for (const [k, ls] of m) {
+      const v = visible(k);
+      if (!near1.has(v)) near1.set(v, uses ? 'near uses' : 'near used');
+      const b = boxOf(k);
+      if (done.has(v + uses) || !me || !S.lines || !b || b === me) continue;
+      done.add(v + uses);
+      const soft = ls.every((l) => Object.keys(l.how).every((h) => h === 'opens' || h === 'names'));
+      svg += uses ? curve(me, b, 'var(--acc)', 1.5, soft, 'a') : curve(b, me, 'var(--in)', 1.5, soft, 'i');
+    }
+  };
+  if (S.only !== 'used') draw(n.uses, 1);
+  if (S.only !== 'uses') draw(n.used, 0);
+  return [svg, near1];
+}
+
+/* Nothing picked: only how folders lean on each other */
+function linesOfFolders() {
+  const folder = (p) => (p.endsWith('/') ? p : dirOf(p) + '/');
+  const sum = new Map();
+  for (const l of P.links) {
+    if (l.how.opens && Object.keys(l.how).length === 1) continue;
+    const a = folder(visible(l.from));
+    const b = folder(visible(l.to));
+    if (a === '/' || b === '/' || a.startsWith(b) || b.startsWith(a)) continue;
+    const k = a + '\0' + b;
+    sum.set(k, (sum.get(k) || 0) + 1);
+  }
+  const most = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 18);
+  return most
+    .map(([k, n]) => {
+      const [a, b] = k.split('\0').map(boxOf);
+      return a && b ? curve(a, b, 'var(--line2)', Math.min(5, 1 + n / 14), false, 'g') : '';
+    })
+    .join('');
+}
+
 export function paint() {
   const el = $('blocks');
-  let svg = DEFS;
-  const cls = new Map();
-  if (S.pick) {
-    const n = near(S.pick);
-    const me = boxOf(S.pick);
-    const done = new Set();
-    const draw = (m, dir) => {
-      for (const [k, ls] of m) {
-        const v = visible(k);
-        if (!cls.has(v)) cls.set(v, dir ? 'near uses' : 'near used');
-        const key = v + dir;
-        if (done.has(key) || !me || !S.lines) continue;
-        done.add(key);
-        const b = boxOf(k);
-        if (!b || b === me) continue;
-        const soft = ls.every((l) => Object.keys(l.how).every((h) => h === 'opens' || h === 'names'));
-        svg += dir ? curve(me, b, 'var(--acc)', 1.5, soft, 'a') : curve(b, me, 'var(--in)', 1.5, soft, 'i');
-      }
-    };
-    if (S.only !== 'used') draw(n.uses, 1);
-    if (S.only !== 'uses') draw(n.used, 0);
-  } else if (S.lines && !S.lit && level()) {
-    // nothing picked: only how folders lean on each other
-    const sum = new Map();
-    for (const l of P.links) {
-      if (l.how.opens && Object.keys(l.how).length === 1) continue;
-      const a = visible(l.from);
-      const b = visible(l.to);
-      const A = a.endsWith('/') ? a : dirOf(a) + '/';
-      const B = b.endsWith('/') ? b : dirOf(b) + '/';
-      if (A === B || A === '/' || B === '/' || A.startsWith(B) || B.startsWith(A)) continue;
-      const k = A + '\0' + B;
-      sum.set(k, (sum.get(k) || 0) + 1);
-    }
-    for (const [k, n] of [...sum].sort((a, b) => b[1] - a[1]).slice(0, 18)) {
-      const [A, B] = k.split('\0');
-      const a = boxOf(A);
-      const b = boxOf(B);
-      if (a && b) svg += curve(a, b, 'var(--line2)', Math.min(5, 1 + n / 14), false, 'g');
-    }
-  }
-  $('lines').innerHTML = svg;
-  const dim = (S.pick && cls.size) || S.lit;
-  el.classList.toggle('dimmed', !!dim);
+  let svg = '';
+  let close = new Map();
+  if (S.pick) [svg, close] = linesOf(S.pick);
+  else if (S.lines && !S.lit && level()) svg = linesOfFolders();
+  $('lines').innerHTML = DEFS + svg;
+  el.classList.toggle('dimmed', !!((S.pick && close.size) || S.lit));
   const lit = S.lit && new Set([...S.lit].map(visible));
+  const folder = S.pick?.endsWith('/');
   for (const b of el.querySelectorAll('.blk')) {
-    const id = b.dataset.id;
+    const { id } = b.dataset;
     b.classList.remove('near', 'uses', 'used', 'pick', 'lit');
-    if (cls.has(id)) b.classList.add(...cls.get(id).split(' '));
+    if (close.has(id)) b.classList.add(...close.get(id).split(' '));
     if (id === S.pick) b.classList.add('pick');
     if (lit?.has(id)) b.classList.add('lit');
-    if (S.pick?.endsWith('/') && inside(S.pick, id)) b.classList.add('near');
+    if (folder && inside(S.pick, id)) b.classList.add('near');
   }
   drawLegend();
   for (const f of el.querySelectorAll('.frame'))

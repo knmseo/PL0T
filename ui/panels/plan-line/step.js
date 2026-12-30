@@ -1,6 +1,6 @@
 /* What opens beside the plan line when you press a dot: the step, or the whole plan. */
+import { readyPlans, planTitle } from '../../prep/state.js';
 import { stepCount } from '../../prep/plan.js';
-import { R, prepTitle } from '../../prep/state.js';
 import { cpBtn } from '../../shared/copy.js';
 import { $, esc } from '../../shared/dom.js';
 import { inlineText, md } from '../../shared/markdown.js';
@@ -37,7 +37,7 @@ export const buildText = (p) => {
 function planBox(c) {
   const p = c?.plan;
   const others = chatsNow().filter((x) => x !== c && x.plan);
-  const preps = R.preps.filter((x) => x.plan.parts.length).sort((x, y) => y.active - x.active);
+  const preps = readyPlans();
   const row = (x) =>
     `<li><button data-lnplan="${x.id}"><span>${esc(planName(x))}</span> <span class="dim">${progress(x.plan)}, ${w('pl_' + planState(x))}</span></button></li>`;
   return `<div class="chead"><span class="akind">${w('plan1')}</span>${p ? stateTag(c) : ''}<span class="gap"></span><button class="x2" data-ln="close" aria-label="${w('close')}" title="${w('close')}">x</button></div>${planWarn({ trouble: c?.trouble, unsaved: c?.unsaved, flags: c?.flags })}
@@ -47,8 +47,8 @@ function planBox(c) {
         ? `<h3>${w('importPrep')}</h3><ul class="lnrows">${preps
             .slice(0, 12)
             .map(
-              (x) =>
-                `<li><button data-lnprep="${x.id}"><span>${esc(prepTitle(x))}</span> <span class="dim">${num(stepCount(x.plan), 'stepsN')}</span></button></li>`,
+              ({ p: q, x }) =>
+                `<li><button data-lnprep="${q.id}:${x.id}"><span>${esc(planTitle(q, x))}</span> <span class="dim">${num(stepCount(x.plan), 'stepsN')}</span></button></li>`,
             )
             .join('')}</ul>`
         : ''

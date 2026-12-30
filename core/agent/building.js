@@ -2,6 +2,7 @@
 import * as plans from '../../shared/plan.js';
 import { MOST } from '../config.js';
 import * as snaps from '../git/snapshots.js';
+import { nameOf, notesWith, planBy } from '../prep/plans.js';
 import { id, list, str } from '../shared/values.js';
 import { say } from './chat.js';
 import { MORE, drawnIn, notesText } from './messages.js';
@@ -13,6 +14,14 @@ function planOf(agent, cid) {
   const c = agent.data.chats.find((x) => x.id === cid);
   if (!c?.plan) return { no: { empty: true } };
   return c.trouble ? { no: { trouble: c.trouble } } : { c };
+}
+
+/* What keeps the next step from starting: an error, a question, a blocked command, or a step that wasn't reported as finished */
+function whyStop(t, step) {
+  if (t.error) return 'error';
+  if (t.report?.asks.length) return 'asks';
+  if (t.denied?.length) return 'blocked';
+  return step && !step.done ? 'unsure' : null;
 }
 
 /* Builds from the next unfinished step up to and including the chosen one: one run per step, so each can be checked and undone.
@@ -42,16 +51,10 @@ export async function buildPlan(agent, { chat: cid, until, options }) {
       why = 'error';
       break;
     }
-    const now = c.plan.steps.find((x) => x.id === s.id);
-    why = t.error
-      ? 'error'
-      : t.report?.asks.length
-        ? 'asks'
-        : t.denied?.length
-          ? 'blocked'
-          : now && !now.done
-            ? 'unsure'
-            : null;
+    why = whyStop(
+      t,
+      c.plan.steps.find((x) => x.id === s.id),
+    );
     if (why) break;
   }
   if (c.building === run) delete c.building;
@@ -142,9 +145,12 @@ export function editPlan(agent, { chat: cid, text, was }) {
 }
 
 /* A plan from Prep becomes a chat here, whole or only some of its parts. Taking it again later keeps what is finished. */
-export function takePlan(agent, prep, { parts, chat: cid }) {
-  const from = prep.plan.parts.filter((x) => !list(parts).length || parts.includes(x.id));
-  if (!from.some((x) => x.steps.length)) return { empty: true };
+export function takePlan(agent, prep, { plan: of, parts, chat: cid }) {
+  const x = planBy(prep, of);
+  if (!x) return { empty: true };
+  const { plan } = x;
+  const from = plan.parts.filter((y) => !list(parts).length || parts.includes(y.id));
+  if (!from.some((y) => y.steps.length)) return { empty: true };
   let c = cid && agent.data.chats.find((x) => x.id === cid);
   if (c && (c.building || c.turns.some((t) => t.running))) return { busy: true };
   if (!c) c = agent.chat(null);
@@ -152,7 +158,10 @@ export function takePlan(agent, prep, { parts, chat: cid }) {
   const was = c.plan?.steps || [];
   const part = plans.flat({ goal: '', parts: structuredClone(from), wires: [], passes: [] }).steps;
   const same = (o, s) =>
-    o.id === s.id && c.from?.prep === prep.id && (!c.from.ids || c.from.ids.includes(o.id)); // both sides number their steps s1, s2, so the same id isn't enough
+    o.id === s.id &&
+    c.from?.prep === prep.id &&
+    (c.from.plan || prep.plans[0]?.id) === x.id &&
+    (!c.from.ids || c.from.ids.includes(o.id)); // both sides number their steps s1, s2, so the same id isn't enough
   for (const s of part) {
     const o = was.find((x) => same(x, s));
     s.done = !!o?.done;
@@ -162,12 +171,13 @@ export function takePlan(agent, prep, { parts, chat: cid }) {
   const left = was.filter((o) => o.done && !part.some((s) => same(o, s)));
   const kept = left.length ? plans.flat(plans.rename(plans.full({ steps: left }), ids).doc).steps : [];
   const acts = new Set(from.flatMap((x) => x.steps.flatMap((s) => list(s.blocks).map((b) => b.id))));
+  const notes = notesWith(prep, x);
   c.plan = {
-    goal: prep.plan.goal || prep.title,
+    goal: plan.goal || nameOf(prep, x),
     steps: [...kept, ...part],
-    wires: list(prep.plan.wires).filter((x) => acts.has(x[0]) && acts.has(x[1])),
-    passes: list(prep.plan.passes).filter((x) => acts.has(x[0]) && acts.has(x[2])),
-    notes: prep.notes.map((n) => ({ id: n.id, kind: n.kind, text: n.text })),
+    wires: list(plan.wires).filter((y) => acts.has(y[0]) && acts.has(y[1])),
+    passes: list(plan.passes).filter((y) => acts.has(y[0]) && acts.has(y[2])),
+    notes: notes.map((n) => ({ id: n.id, kind: n.kind, text: n.text })),
     odd: c.plan?.odd,
     until: null,
   };
@@ -176,11 +186,12 @@ export function takePlan(agent, prep, { parts, chat: cid }) {
   c.active = Date.now();
   c.from = {
     prep: prep.id,
+    plan: x.id,
     ids: part.map((s) => s.id),
-    title: prep.title,
-    v: prep.log[prep.log.length - 1]?.v || 0,
+    title: nameOf(prep, x),
+    v: x.log.at(-1)?.v || 0,
     parts: list(parts),
-    notes: notesText(prep.notes),
+    notes: notesText(notes),
   };
   agent.tell('chat', c);
   return { chat: c.id };

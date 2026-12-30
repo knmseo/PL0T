@@ -2,6 +2,20 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.12.0, 31 December 2026
+- **Answers in pieces.** In Prep, an answer comes as a small map: what it comes down to, and a box for each idea. Go on from one idea, decide on it, or drop it. Later questions on that line know what you decided.
+- **A plan for each line.** Pick an answer and press + Plan. Only what you ask from there on knows that plan. With a region picked, the plan belongs to the region. New lines start without one. Plans you already had stay, and the lines you had go on knowing them.
+- **Memos.** Notes on the open space that are only yours. Claude never reads them.
+- **Several at once.** Shift-click answers and ideas, then ask about them together or make one plan from them.
+- **Find** in Prep with Ctrl F, a small overview in the corner, and folding away what comes after a box.
+- **Formatted text everywhere,** also in your own messages: lists in lists, ticks, tables, quotes, and code in colour.
+- **Read along** while an answer is being written.
+- **Messages wait in line.** What you send while Claude is working goes by itself when it's done.
+- While you type: @ lists files, Shift Enter goes on with a list, Ctrl B makes words bold, and the up arrow brings back what you sent before.
+- A notice from your computer when an answer is ready, if you want: Settings, General.
+- In Korean, and in narrow panels, short labels no longer break over two lines.
+- For whoever changes PL0T: guides for people and for agents, starting at `CONTRIBUTING.md`. The long functions are split, and a check keeps new ones short.
+
 ## 1.11.5, 31 December 2026
 - Try again works in Prep. Once a plan or a note had been saved, pressing it did nothing until PL0T was opened again.
 - For whoever changes PL0T: the code is in folders by what it does, no file is longer than 400 lines except one, and every file says at the top what it uses from the others. The README has the map.

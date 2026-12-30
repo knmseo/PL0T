@@ -6,7 +6,6 @@ import { WORDS } from '../../ui/words/words.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const LONGEST = 400;
-const TOO_LONG = new Set(['core/project/js-reader.js']); // one long function, still to be broken up
 const files = ['core', 'shared', 'ui', 'desktop'].flatMap((dir) =>
   fs
     .readdirSync(path.join(root, dir), { recursive: true })
@@ -38,7 +37,7 @@ const strays = (dir, ...allowed) =>
 
 check(
   `no file is longer than ${LONGEST} lines`,
-  files.filter((file) => !TOO_LONG.has(file) && text.get(file).split('\n').length > LONGEST),
+  files.filter((file) => text.get(file).split('\n').length > LONGEST),
 );
 check('the open space (ui/space) uses nothing else, so it can become an app of its own', strays('ui/space/'));
 check(

@@ -4,12 +4,12 @@ import { BP } from '../panels/blueprint/show.js';
 import { turnOf2 } from '../panels/chat/questions.js';
 import { T, chatNow } from '../panels/chat/state.js';
 import { codeDoc } from '../panels/file/code.js';
-import { notesText } from '../prep/plan.js';
-import { R, prepNow } from '../prep/state.js';
-import { S, bodyOf, docOf, files, refOf } from '../shell/state.js';
+import { notesText } from '../prep/notes.js';
+import { R, prepNow, planNow } from '../prep/state.js';
 import { esc } from './dom.js';
 import { say } from './menu.js';
 import { AI, w } from './text.js';
+import { S, bodyOf, docOf, files, refOf } from '../shell/state.js';
 
 export async function copy(path) {
   const x = S.open === path && S.fn != null ? files.get(path).funcs.find((k) => k.id === S.fn) : null;
@@ -132,11 +132,13 @@ function cpText(what, b) {
     return R.tab === 'notes'
       ? notesText(p)
       : R.tab === 'log'
-        ? [...p.log]
+        ? [...(planNow(p)?.log || [])]
             .reverse()
             .map((v) => `v${v.v} ${v.message}`)
             .join('\n')
-        : PLAN.write(p.plan);
+        : planNow(p)
+          ? PLAN.write(planNow(p).plan)
+          : '';
   return k === 'plan' ? PLAN.write(PLAN.full(chatNow().plan)) : '';
 }
 

@@ -85,6 +85,36 @@ function previewNote(s) {
   return `<div class="blank"><p class="hi">${w(s.bare ? 'pv_bare' : 'pv_ready')}</p>${s.bare ? `<pre>${esc(s.pm)} install</pre>` : cmd}<p class="dim">${w('pv_yours')}</p><div class="acts">${s.bare ? `<button class="main" data-pv="install">${w('pv_install')}</button><button data-pv="start">${w('pv_startAnyway')}</button>` : `<button class="main" data-pv="start">${w('pv_start')}</button>`}${other}</div></div>`;
 }
 
+/* While you type an address, the bar is left alone */
+const typingIn = (el) => {
+  const a = document.activeElement;
+  return el.contains(a) && a.matches('input') && a.value !== a.defaultValue;
+};
+
+const previewTop = (s) =>
+  `<div class="fbar"><button data-pv="reload" title="${w('pv_reload')}" aria-label="${w('pv_reload')}">${w('pv_reload')}</button><form data-pvgo><input type="text" value="${esc(PV.at)}" aria-label="${w('pv_page')}" spellcheck="false" autocomplete="off"></form>${s.pages.length > 1 && s.kind === 'files' ? `<button data-pv="pages" class="tog" title="${w('pv_pages')}" aria-label="${w('pv_pages')}">v</button>` : ''}<button data-pv="more" aria-label="${w('f_more')}" title="${w('f_more')}">...</button></div><div class="fbar">${sizeSeg('preview')}<span class="gap"></span>${pickBtn('preview')}</div>`;
+
+const oneError = (x) =>
+  `<p>${esc(x.text)}${x.n > 1 ? ` <span class="dim">x${x.n}</span>` : ''}${x.where ? `<br><span class="dim">${esc(x.where)}</span>` : ''}</p>`;
+
+function previewFoot(s, n) {
+  if (PV.open === 'log')
+    return `${logBox(s) || `<p class="dim">${w('nothing')}</p>`}<div class="acts"><button data-pv="log">${w('close')}</button></div>`;
+  const open = PV.open === 'errs';
+  return `<div class="r"><button class="tog" data-pv="errs" aria-expanded="${open}">${open ? '[-]' : '[+]'} <span class="warn">! ${num(n, 'pv_errors')}</span></button><button data-pv="fix">${w('pv_fix')}</button></div>${open ? `<div class="pverrs">${PV.errs.map(oneError).join('')}</div>` : ''}`;
+}
+
+/* The page itself. It is only loaded again when it comes from somewhere else. */
+function showPage(f, s) {
+  if (!typingIn(f.top)) put(f.top, previewTop(s));
+  const key = s.origin + ' ' + (s.real || s.kind);
+  if (FR.preview.src === key) return;
+  FR.preview.src = key;
+  FR.preview.pick = false;
+  f.el.src = s.origin + PV.at;
+  fitFrame('preview');
+}
+
 export function drawPreview() {
   if (!P || !bodyOf('preview')) return;
   if (!Tiles.has(S.tree, 'preview')) {
@@ -103,42 +133,77 @@ export function drawPreview() {
   const n = PV.errs.reduce((a, x) => a + x.n, 0);
   f.box.hidden = f.top.hidden = !live;
   f.note.hidden = live;
-  if (!live) put(f.note, previewNote(s));
   if (!livePage(s)) {
     showIn('preview', '');
     PV.errs = [];
   }
-  if (live) {
-    const typing =
-      f.top.contains(document.activeElement) &&
-      document.activeElement.matches('input') &&
-      document.activeElement.value !== document.activeElement.defaultValue;
-    if (!typing)
-      put(
-        f.top,
-        `<div class="fbar"><button data-pv="reload" title="${w('pv_reload')}" aria-label="${w('pv_reload')}">${w('pv_reload')}</button><form data-pvgo><input type="text" value="${esc(PV.at)}" aria-label="${w('pv_page')}" spellcheck="false" autocomplete="off"></form>${s.pages.length > 1 && s.kind === 'files' ? `<button data-pv="pages" class="tog" title="${w('pv_pages')}" aria-label="${w('pv_pages')}">v</button>` : ''}<button data-pv="more" aria-label="${w('f_more')}" title="${w('f_more')}">...</button></div><div class="fbar">${sizeSeg('preview')}<span class="gap"></span>${pickBtn('preview')}</div>`,
-      );
-    const key = s.origin + ' ' + (s.real || s.kind);
-    if (FR.preview.src !== key) {
-      FR.preview.src = key;
-      FR.preview.pick = false;
-      f.el.src = s.origin + PV.at;
-      fitFrame('preview');
-    }
-  }
+  if (live) showPage(f, s);
+  else put(f.note, previewNote(s));
   f.foot.hidden = !live || (!n && PV.open !== 'log');
   if (f.foot.hidden) return;
-  put(
-    f.foot,
-    PV.open === 'log'
-      ? `${logBox(s) || `<p class="dim">${w('nothing')}</p>`}<div class="acts"><button data-pv="log">${w('close')}</button></div>`
-      : `<div class="r"><button class="tog" data-pv="errs" aria-expanded="${PV.open === 'errs'}">${PV.open === 'errs' ? '[-]' : '[+]'} <span class="warn">! ${num(n, 'pv_errors')}</span></button><button data-pv="fix">${w('pv_fix')}</button></div>${PV.open === 'errs' ? `<div class="pverrs">${PV.errs.map((x) => `<p>${esc(x.text)}${x.n > 1 ? ` <span class="dim">x${x.n}</span>` : ''}${x.where ? `<br><span class="dim">${esc(x.where)}</span>` : ''}</p>`).join('')}</div>` : ''}`,
-  );
-  if (PV.open === 'log') {
-    const l = f.foot.querySelector('.pvlog');
-    if (l) l.scrollTop = l.scrollHeight;
-  }
+  put(f.foot, previewFoot(s, n));
+  const l = PV.open === 'log' && f.foot.querySelector('.pvlog');
+  if (l) l.scrollTop = l.scrollHeight;
 }
+
+/* What the buttons in Preview do, by the word in data-pv. s: what the app says about the preview */
+const BUTTONS = {
+  reload: () => {
+    PV.errs = [];
+    FR.preview.src = '';
+    drawPreview();
+  },
+  setup: () => {
+    PV.setup = !PV.setup;
+    drawPreview();
+  },
+  files: () => previewDo('set', { kind: 'files' }),
+  start: ({ d }) => previewDo(d.pv),
+  errs: ({ d }) => {
+    PV.open = PV.open === d.pv ? '' : d.pv;
+    drawPreview();
+  },
+  pages: ({ menu, s }) => menu(s.pages.slice(0, 40).map((p) => ['', () => goPreview(p), '', esc(p)])),
+  fix: () =>
+    sayInChat({
+      mode: 'code',
+      text: `${w('pv_fixSay')} ${PV.at}:\n${PV.errs
+        .slice(0, 8)
+        .map((x) => `- ${x.text}${x.where ? ` (${x.where})` : ''}`)
+        .join('\n')}`,
+    }),
+  asklog: ({ s }) =>
+    sayInChat({
+      mode: 'code',
+      text: `${w('pv_logSay')} \`${s.cmd}\`:\n\`\`\`\n${s.log.split('\n').slice(-30).join('\n')}\n\`\`\``,
+    }),
+  more: ({ menu, s }) =>
+    menu([
+      ['pv_browser', () => openPage((s.kind === 'files' ? s.origin : s.real) + PV.at)],
+      ...(s.kind === 'run'
+        ? [
+            [
+              'pv_log',
+              () => {
+                PV.open = 'log';
+                drawPreview();
+              },
+            ],
+          ]
+        : []),
+      [
+        'pv_change',
+        () => {
+          PV.setup = true;
+          drawPreview();
+        },
+      ],
+      ...(s.kind === 'run' ? [null, ['pv_stop', () => previewDo('stop')]] : []),
+    ]),
+};
+BUTTONS.stop = BUTTONS.start;
+BUTTONS.install = BUTTONS.start;
+BUTTONS.log = BUTTONS.errs;
 
 export function listenToPreview() {
   $('main').addEventListener('submit', (e) => {
@@ -198,54 +263,6 @@ export function listenToPreview() {
     if (d.ds) return designClick(d, menu);
     if ('mode' in d) return setMode(d.mode);
     if (!d.pv) return;
-    if (d.pv === 'reload') {
-      PV.errs = [];
-      FR.preview.src = '';
-      drawPreview();
-    } else if (d.pv === 'setup') {
-      PV.setup = !PV.setup;
-      drawPreview();
-    } else if (d.pv === 'files') previewDo('set', { kind: 'files' });
-    else if (['start', 'stop', 'install'].includes(d.pv)) previewDo(d.pv);
-    else if (d.pv === 'errs' || d.pv === 'log') {
-      PV.open = PV.open === d.pv ? '' : d.pv;
-      drawPreview();
-    } else if (d.pv === 'pages') menu(s.pages.slice(0, 40).map((p) => ['', () => goPreview(p), '', esc(p)]));
-    else if (d.pv === 'fix')
-      sayInChat({
-        mode: 'code',
-        text: `${w('pv_fixSay')} ${PV.at}:\n${PV.errs
-          .slice(0, 8)
-          .map((x) => `- ${x.text}${x.where ? ` (${x.where})` : ''}`)
-          .join('\n')}`,
-      });
-    else if (d.pv === 'asklog')
-      sayInChat({
-        mode: 'code',
-        text: `${w('pv_logSay')} \`${s.cmd}\`:\n\`\`\`\n${s.log.split('\n').slice(-30).join('\n')}\n\`\`\``,
-      });
-    else if (d.pv === 'more')
-      menu([
-        ['pv_browser', () => openPage((s.kind === 'files' ? s.origin : s.real) + PV.at)],
-        ...(s.kind === 'run'
-          ? [
-              [
-                'pv_log',
-                () => {
-                  PV.open = 'log';
-                  drawPreview();
-                },
-              ],
-            ]
-          : []),
-        [
-          'pv_change',
-          () => {
-            PV.setup = true;
-            drawPreview();
-          },
-        ],
-        ...(s.kind === 'run' ? [null, ['pv_stop', () => previewDo('stop')]] : []),
-      ]);
+    return BUTTONS[d.pv]?.({ d, menu, s });
   });
 }

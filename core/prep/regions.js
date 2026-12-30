@@ -78,7 +78,18 @@ export function take(p, r, f, newId) {
       was.delete(x.id);
       const same = o.text === x.text && o.kind === x.kind && (o.line || null) === (place.line || null);
       got.push(
-        same ? o : { id: o.id, by: 'you', at: now, turn: o.turn, text: x.text, kind: x.kind, ...place },
+        same
+          ? o
+          : {
+              id: o.id,
+              by: 'you',
+              at: now,
+              turn: o.turn,
+              ...(o.idea ? { idea: o.idea } : {}),
+              text: x.text,
+              kind: x.kind,
+              ...place,
+            },
       );
     } else got.push({ id: newId(), by: 'you', at: now, text: x.text, kind: x.kind, ...place });
   }

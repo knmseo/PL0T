@@ -131,6 +131,94 @@ export function errorHtml() {
   return `<div class="gerr" role="alert"><div><b>!</b> ${w('ge_' + e.why) === 'ge_' + e.why ? w('ge_failed') : w('ge_' + e.why)}</div>${e.said ? `<pre>${esc(e.said)}</pre>` : ''}<div class="acts">${fix}${gbtn('hide', w('g_hide'))}</div></div>`;
 }
 
+/* What there is to see when this isn't a repository, or git isn't there */
+function noGitHtml(s) {
+  if (!s) return `<p class="dim">${w('checking')}</p>`;
+  if (s.missing)
+    return `<p class="hi">${w('ge_nogit')}</p><div class="acts"><a class="btn" href="https://git-scm.com/downloads" target="_blank" rel="noopener noreferrer">${w('getIt')}</a></div>`;
+  if (s.none)
+    return `<p class="hi">${w('g_none')}</p><p class="dim">${w('g_noneWhy')}</p><div class="acts">${gbtn('init', w('g_init'), 'main')}</div>`;
+  return `<p class="warn">${w('ge_failed')}</p><pre>${esc(s.error || '')}</pre>`;
+}
+
+function workingHtml(now) {
+  if (!now) return '';
+  const said = w('gb_' + now);
+  return `<span class="dim"><span class="spin"></span> ${said === 'gb_' + now ? w('do_work') : said}</span>`;
+}
+
+/* Fetch, pull and push. The one that makes sense now stands out. */
+function remoteButtons(s, linked) {
+  if (!s.remotes.length) return gbtn('addRemote', '+ ' + w('g_addRemote'));
+  const ahead = linked ? s.ahead : s.oid && !s.detached;
+  const next = s.doing ? '' : linked && s.behind ? 'pull' : ahead ? 'push' : '';
+  const main = (k) => (next === k ? 'main' : '');
+  const pull = linked
+    ? gbtn('pull', w('g_pull') + (s.behind ? ' ' + s.behind : ''), main('pull'), !!s.doing)
+    : '';
+  const push = linked ? w('g_push') + (s.ahead ? ' ' + s.ahead : '') : w('g_publish');
+  return (
+    gbtn('fetch', w('g_fetch')) + pull + gbtn('push', push, main('push'), s.detached || !!s.doing || !s.oid)
+  );
+}
+
+function whereHtml(s) {
+  const linked = s.upstream && s.tracked;
+  const up = s.upstream
+    ? ` <span class="dim">-&gt; ${esc(s.upstream)}${linked ? '' : ` (${w('g_upGone')})`}</span>`
+    : '';
+  return `<div class="gtop"><span class="gwhere"><b class="ok">${esc(s.head)}</b>${up}</span><span class="gbs">${workingHtml(G.now || s.busy)}${remoteButtons(s, linked)}<button class="ic" data-gmenu="top:" aria-label="${w('g_moreFor')} git">...</button></span></div>`;
+}
+
+const tabsHtml = (s) =>
+  `<div class="seg" role="group">${['changes', 'history', 'branches', 'github']
+    .map(
+      (k) =>
+        `<button data-gtab="${k}" aria-pressed="${G.tab === k}">${w('gt_' + k)}${k === 'changes' && s.total ? ' ' + s.total : ''}</button>`,
+    )
+    .join('')}</div>`;
+
+/* A merge or a rebase that is halfway */
+function halfwayHtml(s) {
+  if (!s.doing) return '';
+  const left = s.files.filter((f) => f.conflict).length;
+  const merge = s.doing === 'merge';
+  const finish = gbtn('carryOn', w(merge ? 'g_finish' : 'g_carryOn'), left ? '' : 'main', !!left);
+  return `<div class="gdo"><span class="warn"><b>!</b> ${w('gd_' + s.doing)} ${left ? `${w('g_left')} ${left}` : w('g_ready')}</span><span class="gbs">${finish}${merge ? '' : gbtn('skip', w('g_skip'))}${gbtn('abort', w('g_abort'))}</span></div>`;
+}
+
+/* Above the history: which branches, or which file, and a search */
+function historyBar() {
+  if (G.tab !== 'history') return '';
+  const which = G.file
+    ? `<span class="chip">${esc(base(G.file))}<button data-g="nofile" aria-label="${w('remove')}">x</button></span>`
+    : `<div class="seg" role="group"><button data-g="mine" aria-pressed="${!G.all}">${w('g_this')}</button><button data-g="every" aria-pressed="${G.all}">${w('g_all')}</button></div>`;
+  return `<div class="bar2 r">${which}<input type="search" data-keep="gitfind" placeholder="${w('g_find')}" aria-label="${w('g_find')}"></div>`;
+}
+
+function commitForm(s) {
+  const n = s.files.filter((x) => x.staged).length;
+  const tick = (on) => (on ? '[x] ' : '[ ] ');
+  const then = s.remotes.length ? gbtn('then', tick(G.then) + w('g_then'), 'ck', s.detached) : '';
+  const say = n ? `${w('g_commit')} ${num(n, 'files')}` : w(G.amend ? 'g_amendOnly' : 'g_tickFirst');
+  return `<form class="write" data-gform="commit"><div class="line"><textarea rows="1" data-keep="commit" placeholder="${w('g_message')}" aria-label="${w('g_message')}"></textarea></div><div class="r"><span class="gbs">${gbtn('amend', tick(G.amend) + w('g_amend'), 'ck', !s.oid)}${then}</span><button class="main"${G.now || !(n || G.amend) ? ' disabled' : ''}>${say}</button></div></form>`;
+}
+
+/* The list of a tab. It stays where you scrolled to, and the button you were on keeps the focus. */
+function putList(sc) {
+  const lists = { changes: changesHtml, history: historyHtml, github: hubHtml, branches: branchesHtml };
+  const shows = { history: () => G.all + G.q + G.file, github: () => Q.kind + Q.show }[G.tab];
+  const key = G.tab + (shows ? shows() : '');
+  const top = sc.dataset.of === key ? sc.scrollTop : 0;
+  const f = sc.contains(document.activeElement) ? document.activeElement : null;
+  const attr = f && [...f.attributes].find((x) => /^data-g/.test(x.name));
+  put(sc, (lists[G.tab] || branchesHtml)());
+  sc.dataset.of = key;
+  sc.scrollTop = top;
+  if (attr && !sc.contains(document.activeElement))
+    sc.querySelector(`[${attr.name}="${CSS.escape(attr.value)}"]`)?.focus({ preventScroll: true });
+}
+
 export function drawGit() {
   drawDiff();
   const el = bodyOf('git');
@@ -143,73 +231,15 @@ export function drawGit() {
     put(a, errorHtml());
     a.hidden = !G.err;
     d.hidden = true;
-    put(
-      sc,
-      `<div class="blank">${!s ? `<p class="dim">${w('checking')}</p>` : s.missing ? `<p class="hi">${w('ge_nogit')}</p><div class="acts"><a class="btn" href="https://git-scm.com/downloads" target="_blank" rel="noopener noreferrer">${w('getIt')}</a></div>` : s.none ? `<p class="hi">${w('g_none')}</p><p class="dim">${w('g_noneWhy')}</p><div class="acts">${gbtn('init', w('g_init'), 'main')}</div>` : `<p class="warn">${w('ge_failed')}</p><pre>${esc(s.error || '')}</pre>`}</div>`,
-    );
+    put(sc, `<div class="blank">${noGitHtml(s)}</div>`);
     return;
   }
-  const has = s.remotes.length;
-  const linked = s.upstream && s.tracked;
-  const left = s.files.filter((f) => f.conflict).length;
-  const next = s.doing
-    ? ''
-    : linked && s.behind
-      ? 'pull'
-      : (linked ? s.ahead : has && s.oid && !s.detached)
-        ? 'push'
-        : '';
   a.hidden = false;
-  put(
-    a,
-    `<div class="gtop"><span class="gwhere"><b class="ok">${esc(s.head)}</b>${s.upstream ? ` <span class="dim">-&gt; ${esc(s.upstream)}${linked ? '' : ` (${w('g_upGone')})`}</span>` : ''}</span><span class="gbs">${G.now || s.busy ? `<span class="dim"><span class="spin"></span> ${w('gb_' + (G.now || s.busy)) === 'gb_' + (G.now || s.busy) ? w('do_work') : w('gb_' + (G.now || s.busy))}</span>` : ''}${has ? gbtn('fetch', w('g_fetch')) + (linked ? gbtn('pull', w('g_pull') + (s.behind ? ' ' + s.behind : ''), next === 'pull' ? 'main' : '', !!s.doing) : '') + gbtn('push', linked ? w('g_push') + (s.ahead ? ' ' + s.ahead : '') : w('g_publish'), next === 'push' ? 'main' : '', s.detached || !!s.doing || !s.oid) : gbtn('addRemote', '+ ' + w('g_addRemote'))}<button class="ic" data-gmenu="top:" aria-label="${w('g_moreFor')} git">...</button></span></div>` +
-      `<div class="seg" role="group">${[
-        ['changes', s.total],
-        ['history', 0],
-        ['branches', 0],
-        ['github', 0],
-      ]
-        .map(
-          ([k, n]) =>
-            `<button data-gtab="${k}" aria-pressed="${G.tab === k}">${w('gt_' + k)}${n ? ' ' + n : ''}</button>`,
-        )
-        .join('')}</div>` +
-      (s.doing
-        ? `<div class="gdo"><span class="warn"><b>!</b> ${w('gd_' + s.doing)} ${left ? `${w('g_left')} ${left}` : w('g_ready')}</span><span class="gbs">${gbtn('carryOn', w(s.doing === 'merge' ? 'g_finish' : 'g_carryOn'), left ? '' : 'main', !!left)}${s.doing === 'merge' ? '' : gbtn('skip', w('g_skip'))}${gbtn('abort', w('g_abort'))}</span></div>`
-        : '') +
-      errorHtml() +
-      (G.tab === 'history'
-        ? `<div class="bar2 r">${G.file ? `<span class="chip">${esc(base(G.file))}<button data-g="nofile" aria-label="${w('remove')}">x</button></span>` : `<div class="seg" role="group"><button data-g="mine" aria-pressed="${!G.all}">${w('g_this')}</button><button data-g="every" aria-pressed="${G.all}">${w('g_all')}</button></div>`}<input type="search" data-keep="gitfind" placeholder="${w('g_find')}" aria-label="${w('g_find')}"></div>`
-        : ''),
-  );
-  const key =
-    G.tab + (G.tab === 'history' ? G.all + G.q + G.file : G.tab === 'github' ? Q.kind + Q.show : '');
-  const top = sc.dataset.of === key ? sc.scrollTop : 0;
-  const f = sc.contains(document.activeElement) ? document.activeElement : null;
-  const attr = f && [...f.attributes].find((x) => /^data-g/.test(x.name));
+  put(a, whereHtml(s) + tabsHtml(s) + halfwayHtml(s) + errorHtml() + historyBar());
   el.dataset.list = '1';
-  put(
-    sc,
-    G.tab === 'changes'
-      ? changesHtml()
-      : G.tab === 'history'
-        ? historyHtml()
-        : G.tab === 'github'
-          ? hubHtml()
-          : branchesHtml(),
-  );
-  sc.dataset.of = key;
-  sc.scrollTop = top;
-  if (attr && !sc.contains(document.activeElement))
-    sc.querySelector(`[${attr.name}="${CSS.escape(attr.value)}"]`)?.focus({ preventScroll: true });
-  const n = s.files.filter((x) => x.staged).length;
-  const can = G.tab === 'changes' && !s.doing && (s.files.length || G.amend);
-  d.hidden = !can;
-  if (can)
-    put(
-      d,
-      `<form class="write" data-gform="commit"><div class="line"><textarea rows="1" data-keep="commit" placeholder="${w('g_message')}" aria-label="${w('g_message')}"></textarea></div><div class="r"><span class="gbs">${gbtn('amend', (G.amend ? '[x] ' : '[ ] ') + w('g_amend'), 'ck', !s.oid)}${has ? gbtn('then', (G.then ? '[x] ' : '[ ] ') + w('g_then'), 'ck', s.detached) : ''}</span><button class="main"${G.now || !(n || G.amend) ? ' disabled' : ''}>${n ? `${w('g_commit')} ${num(n, 'files')}` : G.amend ? w('g_amendOnly') : w('g_tickFirst')}</button></div></form>`,
-    );
+  putList(sc);
+  d.hidden = !(G.tab === 'changes' && !s.doing && (s.files.length || G.amend));
+  if (!d.hidden) put(d, commitForm(s));
 }
 
 /* Up and down move through the rows; Enter opens one, Space ticks it */

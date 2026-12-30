@@ -4,6 +4,7 @@
     "--output-format",
     "stream-json",
     "--verbose",
+    "--include-partial-messages",
     "--permission-prompts",
     "none",
     "--append-system-prompt-file",

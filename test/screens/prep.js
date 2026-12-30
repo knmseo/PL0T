@@ -98,8 +98,8 @@ async function main() {
       (await evaluate(() => document.activeElement.value)) === 'half a thought',
     );
     await evaluate(() => dropBlank(R.blanks[0]));
-    n = () => evaluate(() => stepCount(prepNow().plan));
-    const lg = () => evaluate(() => prepNow().log.length);
+    n = () => evaluate(() => stepCount(planNow().plan));
+    const lg = () => evaluate(() => planNow()?.log.length);
     await page.click('.gstep .gline >> nth=0');
     await page.click('[data-r=edit]');
     await page.fill('.gform [name=title]', 'Pick a save format');
@@ -107,7 +107,7 @@ async function main() {
     await page.waitForTimeout(200);
     check(
       'edit a step',
-      (await evaluate(() => JSON.stringify(prepNow().plan.parts[0].steps[0].files))) ===
+      (await evaluate(() => JSON.stringify(planNow().plan.parts[0].steps[0].files))) ===
         '["+data.json","lib/store.js"]' && (await txt('.gplan')).includes('Pick a save format'),
     );
     const b4 = await n();
@@ -121,17 +121,17 @@ async function main() {
     await page.waitForTimeout(200);
     check(
       'move it into the next part',
-      (await evaluate(() => prepNow().plan.parts[1].steps[0].title)) === 'Write a test',
+      (await evaluate(() => planNow().plan.parts[1].steps[0].title)) === 'Write a test',
     );
     await page.fill('.gpart input >> nth=0', 'Base');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(200);
-    check('rename a part', (await evaluate(() => prepNow().plan.parts[0].title)) === 'Base');
+    check('rename a part', (await evaluate(() => planNow().plan.parts[0].title)) === 'Base');
     await page.click('[data-r=addpart]');
     await page.keyboard.type('Sound');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(200);
-    check('add a part', (await evaluate(() => prepNow().plan.parts.length)) === 3);
+    check('add a part', (await evaluate(() => planNow().plan.parts.length)) === 3);
     await page.click('[data-r=about] >> nth=0');
     check(
       'ask about a step: waits in the prompt',
@@ -255,7 +255,7 @@ async function main() {
     check('the step is ticked', await evaluate(() => chatNow().plan.steps[0].done));
     await evaluate(() =>
       (() => {
-        const p = structuredClone(R.preps[0].plan);
+        const p = structuredClone(R.preps[0].plans[0].plan);
         p.parts[0].steps.push({ title: 'One more', detail: '', check: '', files: [] });
         prepDo('edit', { prep: R.preps[0].id, plan: p });
       })(),

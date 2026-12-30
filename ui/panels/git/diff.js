@@ -1,9 +1,9 @@
 /* The Diff panel: whatever you clicked in Git. A changed file, a commit, or a conflict to settle. */
+import { tint } from '../../shared/tint.js';
 import { esc } from '../../shared/dom.js';
 import { put } from '../../shared/parts.js';
 import { ago, base, dirOf, lang, num, w } from '../../shared/text.js';
 import { P, bodyOf, files } from '../../shell/state.js';
-import { tint } from '../file/code.js';
 import { drawHub } from '../github/github.js';
 import { isHub } from '../github/state.js';
 import { LETTERS, errorHtml, gbtn, refTags } from './git.js';

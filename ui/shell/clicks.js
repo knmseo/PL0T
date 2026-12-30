@@ -1,4 +1,5 @@
 /* Clicks on things that look the same in every panel: files, functions, lines, values. */
+import { press } from '../shared/press.js';
 import { addRef, askAbout, refFor } from '../panels/chat/refs.js';
 import { drawInfo } from '../panels/details.js';
 import { drawCode, toLine } from '../panels/file/code.js';
@@ -107,6 +108,58 @@ export function step(dx, dy) {
   if (best) select(best.id);
 }
 
+/* Buttons that do the same in every panel. d: the button's data, e: the click */
+const EVERYWHERE = {
+  go: ({ d }) => {
+    showPane('map');
+    select(d.go);
+  },
+  open: ({ d }) => openFile(d.open, d.fn != null ? +d.fn : null),
+  jump: ({ e, d }) => {
+    e.stopPropagation();
+    openFile(d.jump, d.jfn === '' ? null : +d.jfn, d.jline ? +d.jline : null, !(e.ctrlKey || e.metaKey));
+  },
+  copy: ({ d }) => copy(d.copy),
+  toggle: ({ d }) => toggleFolder(d.toggle),
+  do: ({ d }) => act(d.do),
+  back: () => goBack(),
+  pin: ({ d }) => pinCode(d.pin),
+  out: ({ d }) => popOut(d.out),
+  full: ({ d }) => fullPane(d.full),
+  shut: ({ d }) => closePane(d.shut),
+  show: ({ d }) => showPane(d.show),
+  commit: ({ d }) => {
+    const c = P.git.log[d.commit];
+    if (S.litName === c.id) {
+      S.lit = null;
+      S.litName = '';
+    } else {
+      S.lit = new Set(c.files.filter((p) => files.has(p)));
+      S.litName = c.id;
+    }
+    paint();
+    drawBars();
+    const at = $('info').scrollTop;
+    drawInfo();
+    $('info').scrollTop = at;
+  },
+  all: ({ d }) => {
+    const f = files.get(S.open);
+    S.shown = +d.all ? new Set(f.funcs.map((x) => x.id)) : new Set();
+    drawInside(true);
+  },
+  var: ({ d }) => {
+    const [o, i] = d.var.split(':');
+    const f = files.get(S.open);
+    const v = (o === 'g' ? f.globals : f.funcs.find((x) => x.id === +o).vars)[+i];
+    S.mark = S.mark === v ? null : v;
+    if (o !== 'g') S.fn = +o;
+    drawInside(true);
+    drawCode();
+    toLine(v.l, false);
+  },
+};
+
 export function listenToClicks() {
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#menu')) hideMenu();
@@ -115,58 +168,16 @@ export function listenToClicks() {
     const d = t.dataset;
     const from = docOf(t.closest('.pane')?.dataset.pane || '');
     if (from) S.act = from.id;
-    if (d.go) {
-      showPane('map');
-      select(d.go);
-    } else if (d.open) openFile(d.open, d.fn != null ? +d.fn : null);
-    else if (d.jump) {
-      e.stopPropagation();
-      openFile(d.jump, d.jfn === '' ? null : +d.jfn, d.jline ? +d.jline : null, !(e.ctrlKey || e.metaKey));
-    } else if (d.copy) copy(d.copy);
-    else if (d.toggle) toggleFolder(d.toggle);
-    else if (d.do) act(d.do);
-    else if ('back' in d) goBack();
-    else if (d.pin) pinCode(d.pin);
-    else if (d.out) popOut(d.out);
-    else if (d.full) fullPane(d.full);
-    else if (d.shut) closePane(d.shut);
-    else if (d.show) showPane(d.show);
-    else if (d.commit != null) {
-      const c = P.git.log[d.commit];
-      if (S.litName === c.id) {
-        S.lit = null;
-        S.litName = '';
-      } else {
-        S.lit = new Set(c.files.filter((p) => files.has(p)));
-        S.litName = c.id;
-      }
-      paint();
-      drawBars();
-      const at = $('info').scrollTop;
-      drawInfo();
-      $('info').scrollTop = at;
-    } else if (d.all != null) {
-      const f = files.get(S.open);
-      S.shown = +d.all ? new Set(f.funcs.map((x) => x.id)) : new Set();
-      drawInside(true);
-    } else if (d.var) {
-      const [o, i] = d.var.split(':');
-      const f = files.get(S.open);
-      const v = (o === 'g' ? f.globals : f.funcs.find((x) => x.id === +o).vars)[+i];
-      S.mark = S.mark === v ? null : v;
-      if (o !== 'g') S.fn = +o;
-      drawInside(true);
-      drawCode();
-      toLine(v.l, false);
-    } else if (d.fn != null && t.classList.contains('top')) {
-      const id = +d.fn;
-      S.fn = id;
-      S.shown.has(id) ? S.shown.delete(id) : S.shown.add(id);
-      drawInside(true);
-      drawCode();
-      toLine(files.get(S.open).funcs.find((x) => x.id === id).line, false);
-    } else if (d.line && t.closest('.inside')) toLine(+d.line);
-    else if (t.closest('#hits') && d.i) useHit(+d.i);
+    if (!press(EVERYWHERE, d, { d, e }))
+      if (d.fn != null && t.classList.contains('top')) {
+        const id = +d.fn;
+        S.fn = id;
+        S.shown.has(id) ? S.shown.delete(id) : S.shown.add(id);
+        drawInside(true);
+        drawCode();
+        toLine(files.get(S.open).funcs.find((x) => x.id === id).line, false);
+      } else if (d.line && t.closest('.inside')) toLine(+d.line);
+      else if (t.closest('#hits') && d.i) useHit(+d.i);
   });
   $('main').addEventListener('input', (e) => {
     if (e.target.matches('.fq') && !e.isComposing) refilter(e.target, e.target.selectionStart);

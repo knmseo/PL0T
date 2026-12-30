@@ -1,5 +1,5 @@
 /* The plan of a chat as text: its steps, their actions, what is wrong with it, and the build button. */
-import { R } from '../../prep/state.js';
+import { R, readyPlans } from '../../prep/state.js';
 import { api } from '../../shared/api.js';
 import { esc } from '../../shared/dom.js';
 import { inlineText } from '../../shared/markdown.js';
@@ -40,10 +40,11 @@ export const stateTag = (c) => {
 };
 export const planSource = (c) => {
   const x = c.from && typeof R !== 'undefined' && R.preps.find((y) => y.id === c.from.prep);
-  return !c.from ? '' : `${w('fromPrep')}: ${esc(x?.title || c.from.title)}`;
+  return !c.from ? '' : `${w('fromPrep')}: ${esc(c.from.title || x?.title || '')}`;
 };
 export const prepNewer = (c) => {
-  const x = c.from && R.preps.find((y) => y.id === c.from.prep);
+  const p = c.from && R.preps.find((y) => y.id === c.from.prep);
+  const x = p?.plans.find((y) => y.id === c.from.plan) || (c.from?.plan ? null : p?.plans[0]);
   const v = x?.log.at(-1)?.v || 0;
   return x && v > c.from.v && x.plan.parts.length ? v : 0;
 };
@@ -72,7 +73,7 @@ export function todo(c) {
   if (!p)
     return S.mode === 'code'
       ? slim(`<span class="dim">${w('noPlanHere')}</span>`)
-      : R.preps.some((x) => x.plan.parts.length)
+      : readyPlans().length
         ? slim(
             `<span class="dim">${w('importWhy')}</span><button data-importmenu>${w('importPrep')}</button>`,
           )

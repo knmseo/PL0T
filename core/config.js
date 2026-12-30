@@ -76,6 +76,8 @@ export const MOST = {
   notesPerLine: 12,
   notesPerAnswer: 8,
   versions: 300, // of a plan in Prep
+  memos: 500, // in one project
+  picked: 12, // answers and ideas you can ask about at once
 
   request: 2e6, // from the page to the server
   output: 3e7, // from another program

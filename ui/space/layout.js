@@ -65,124 +65,113 @@ export function planeNudge(group, taken) {
 /* Boxes with their size (w, h), and areas -> where each goes. Nothing ever covers anything: a box that grew pushes what is below it down, and gives the room back when it shrinks. An area grows with what is in it, and pushes in the same way.
    box, area: id -> where. org: the corner that boxes in an area count from.
    loose, looseAreas: lines and areas that have no place yet. They're stacked below the rest, and the caller should keep where they went. */
-export function planeLayout(boxes, areas = []) {
-  const by = new Map(boxes.map((b) => [b.id, b]));
-  const kids = new Map();
-  const out = new Map();
-  const loose = {};
-  const looseAreas = {};
-  const rects = new Map();
-  const org = new Map();
-  const known = new Set(areas.map((a) => a.id));
-  const rootOf = (b) => !b.up || !by.has(b.up);
-  for (const b of boxes) if (!rootOf(b)) kids.set(b.up, [...(kids.get(b.up) || []), b]);
-  const sticks = (b) => (kids.get(b.id) || []).filter((k) => k.side === 'under' && !k.at); // these go along as one block
-  const block = (b) => {
-    const l = [[b, 0]];
-    let h = b.h;
-    for (const k of sticks(b)) {
-      const x = block(k);
-      for (const [y, d] of x.l) l.push([y, h + PLANE.under + d]);
-      h += PLANE.under + x.h;
+const lowest = (taken) => Math.max(...taken.map((t) => t.y + t.h));
+const leftmost = (taken) => Math.min(...taken.map((t) => t.x));
+const roundAt = (p) => [Math.round(p.x), Math.round(p.y)];
+
+/* A box with everything that hangs right under it, which goes along as one block */
+function blockOf(b, kids) {
+  const l = [[b, 0]];
+  let h = b.h;
+  for (const k of kids.get(b.id) || []) {
+    if (k.side !== 'under' || k.at) continue;
+    const x = blockOf(k, kids);
+    for (const [y, d] of x.l) l.push([y, h + PLANE.under + d]);
+    h += PLANE.under + x.h;
+  }
+  return { l, h, w: Math.max(...l.map(([y]) => y.w)) };
+}
+
+/* Puts things down from top to bottom, each on the first free ground. todo: boxes (b) and whole areas (solid). */
+function putDown(todo, taken, put, kids) {
+  while (todo.length) {
+    let i = 0;
+    todo.forEach((t, k) => {
+      if (t.y < todo[i].y || (t.y === todo[i].y && t.x < todo[i].x)) i = k;
+    });
+    const [t] = todo.splice(i, 1);
+    const k = t.solid ? t : blockOf(t.b, kids);
+    const r = (t.solid || t.root ? planeAway : planeDown)({ x: t.x, y: t.y, w: k.w, h: k.h }, taken);
+    taken.push(r);
+    if (t.solid) {
+      t.solid(r);
+      continue;
     }
-    return { l, h, w: Math.max(...l.map(([y]) => y.w)) };
-  };
-  const run = (todo, taken, put) => {
-    while (todo.length) {
-      let i = 0;
-      todo.forEach((t, k) => {
-        if (t.y < todo[i].y || (t.y === todo[i].y && t.x < todo[i].x)) i = k;
-      });
-      const [t] = todo.splice(i, 1);
-      if (t.solid) {
-        const r = planeAway({ x: t.x, y: t.y, w: t.w, h: t.h }, taken);
-        taken.push(r);
-        t.solid(r);
-        continue;
-      }
-      const k = block(t.b);
-      const r = (t.root ? planeAway : planeDown)({ x: t.x, y: t.y, w: k.w, h: k.h }, taken);
-      taken.push(r);
-      for (const [b, d] of k.l) {
-        const p = { x: r.x, y: r.y + d, w: b.w, h: b.h };
-        put.set(b.id, p);
-        for (const c of kids.get(b.id) || [])
-          if (c.side !== 'under' || c.at)
-            todo.push({ b: c, x: p.x + (c.at ? c.at[0] : b.w + PLANE.gx), y: p.y + (c.at ? c.at[1] : 0) });
-      }
+    for (const [b, d] of k.l) {
+      const p = { x: r.x, y: r.y + d, w: b.w, h: b.h };
+      put.set(b.id, p);
+      for (const c of kids.get(b.id) || [])
+        if (c.side !== 'under' || c.at)
+          todo.push({ b: c, x: p.x + (c.at ? c.at[0] : b.w + PLANE.gx), y: p.y + (c.at ? c.at[1] : 0) });
     }
-  };
-  const low = (taken) => Math.max(...taken.map((t) => t.y + t.h));
-  const left = (taken) => Math.min(...taken.map((t) => t.x));
-  const start = (l) => l.map((b) => ({ b, root: true, x: b.at[0], y: b.at[1] }));
-  const all = boxes.filter(rootOf);
-  const inside = (b) => b.area && known.has(b.area);
-  const solids = areas.map((a) => {
-    const mine = all.filter((b) => b.area === a.id);
-    const taken = [];
-    const at = new Map();
-    run(start(mine.filter((b) => b.at)), taken, at);
-    for (const b of mine.filter((x) => !x.at)) {
-      run(
-        [
-          {
-            b,
-            root: true,
-            x: taken.length ? left(taken) : PLANE.side,
-            y: taken.length ? low(taken) + PLANE.gy * 3 : PLANE.top,
-          },
-        ],
-        taken,
-        at,
-      );
-      const p = at.get(b.id);
-      loose[b.id] = [Math.round(p.x), Math.round(p.y)];
-    }
-    const x0 = Math.min(0, ...taken.map((t) => t.x - PLANE.side));
-    const y0 = Math.min(0, ...taken.map((t) => t.y - PLANE.top));
-    const x1 = Math.max(a.w || 0, 240, ...taken.map((t) => t.x + t.w + PLANE.side));
-    const y1 = Math.max(a.h || 0, PLANE.top + 60, ...taken.map((t) => t.y + t.h + PLANE.side));
-    return {
-      a,
-      x0,
-      y0,
-      w: x1 - x0,
-      h: y1 - y0,
-      solid(r) {
-        rects.set(a.id, r);
-        org.set(a.id, [r.x - x0, r.y - y0]);
-        for (const [id, p] of at) out.set(id, { ...p, x: p.x + r.x - x0, y: p.y + r.y - y0 });
-      },
-    };
-  });
+  }
+}
+
+/* What has no place yet goes below the rest */
+const below = (taken, x = 0, y = 0) => ({
+  x: taken.length ? leftmost(taken) : x,
+  y: taken.length ? lowest(taken) + PLANE.gy * 3 : y,
+});
+const startAt = (b) => ({ b, root: true, x: b.at[0], y: b.at[1] });
+
+/* An area as one solid thing: its boxes are laid out inside it first, and it is as big as they need */
+function solidArea(a, mine, L) {
   const taken = [];
-  const free = all.filter((b) => !inside(b));
-  run(
-    [
-      ...start(free.filter((b) => b.at)),
-      ...solids.filter((s) => s.a.at).map((s) => ({ ...s, x: s.a.at[0] + s.x0, y: s.a.at[1] + s.y0 })),
-    ],
-    taken,
-    out,
+  const at = new Map();
+  putDown(mine.filter((b) => b.at).map(startAt), taken, at, L.kids);
+  for (const b of mine.filter((x) => !x.at)) {
+    putDown([{ b, root: true, ...below(taken, PLANE.side, PLANE.top) }], taken, at, L.kids);
+    L.loose[b.id] = roundAt(at.get(b.id));
+  }
+  const x0 = Math.min(0, ...taken.map((t) => t.x - PLANE.side));
+  const y0 = Math.min(0, ...taken.map((t) => t.y - PLANE.top));
+  const x1 = Math.max(a.w || 0, 240, ...taken.map((t) => t.x + t.w + PLANE.side));
+  const y1 = Math.max(a.h || 0, PLANE.top + 60, ...taken.map((t) => t.y + t.h + PLANE.side));
+  return {
+    a,
+    x0,
+    y0,
+    w: x1 - x0,
+    h: y1 - y0,
+    solid(r) {
+      L.area.set(a.id, r);
+      L.org.set(a.id, [r.x - x0, r.y - y0]);
+      for (const [id, p] of at) L.box.set(id, { ...p, x: p.x + r.x - x0, y: p.y + r.y - y0 });
+    },
+  };
+}
+
+/* Boxes with their size (w, h), and areas -> where each goes. Nothing ever covers anything: a box that grew pushes what is below it down, and gives the room back when it shrinks. An area grows with what is in it, and pushes in the same way.
+   box, area: id -> where. org: the corner that boxes in an area count from.
+   loose, looseAreas: lines and areas that have no place yet. They're stacked below the rest, and the caller should keep where they went. */
+export function planeLayout(boxes, areas = []) {
+  const ids = new Set(boxes.map((b) => b.id));
+  const known = new Set(areas.map((a) => a.id));
+  const L = { box: new Map(), area: new Map(), org: new Map(), loose: {}, looseAreas: {}, kids: new Map() };
+  const roots = [];
+  for (const b of boxes)
+    if (b.up && ids.has(b.up)) L.kids.set(b.up, [...(L.kids.get(b.up) || []), b]);
+    else roots.push(b);
+  const solids = areas.map((a) =>
+    solidArea(
+      a,
+      roots.filter((b) => b.area === a.id),
+      L,
+    ),
   );
+  const free = roots.filter((b) => !(b.area && known.has(b.area)));
+  const taken = [];
+  const fixed = solids.filter((s) => s.a.at).map((s) => ({ ...s, x: s.a.at[0] + s.x0, y: s.a.at[1] + s.y0 }));
+  putDown([...free.filter((b) => b.at).map(startAt), ...fixed], taken, L.box, L.kids);
   for (const s of solids.filter((x) => !x.a.at)) {
-    run(
-      [{ ...s, x: taken.length ? left(taken) : 0, y: taken.length ? low(taken) + PLANE.gy * 3 : 0 }],
-      taken,
-      out,
-    );
-    looseAreas[s.a.id] = org.get(s.a.id).map(Math.round);
+    putDown([{ ...s, ...below(taken) }], taken, L.box, L.kids);
+    L.looseAreas[s.a.id] = L.org.get(s.a.id).map(Math.round);
   }
   for (const b of free.filter((x) => !x.at)) {
-    run(
-      [{ b, root: true, x: taken.length ? left(taken) : 0, y: taken.length ? low(taken) + PLANE.gy * 3 : 0 }],
-      taken,
-      out,
-    );
-    const p = out.get(b.id);
-    loose[b.id] = [Math.round(p.x), Math.round(p.y)];
+    putDown([{ b, root: true, ...below(taken) }], taken, L.box, L.kids);
+    L.loose[b.id] = roundAt(L.box.get(b.id));
   }
-  return { box: out, area: rects, org, loose, looseAreas, kids };
+  return L;
 }
 
 /* The line from a box to one that hangs on it: out of the side that faces it */

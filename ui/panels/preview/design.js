@@ -69,6 +69,36 @@ export function showDesign(ref) {
   seeVersion(sid, v);
 }
 
+const iconBtn = (what, icon, word, on = true) =>
+  `<button data-ds="${what}" aria-label="${w(word)}" title="${w(word)}"${on ? '' : ' disabled'}>${icon}</button>`;
+
+/* Which version you see, and the ones beside it from the same take */
+function versionPick(s, v) {
+  const same = s.versions.filter((x) => x.take === v.take);
+  const at = same.indexOf(v);
+  const pick = (more) =>
+    `<button class="pick1" data-ds="versions" title="${w('ds_versions')}">${v.id}${more}</button>`;
+  if (same.length < 2) return pick('');
+  return (
+    iconBtn('prev', '&lt;', 'ds_prev', at > 0) +
+    pick(` <span class="dim">${at + 1} / ${same.length}</span>`) +
+    iconBtn('next', '&gt;', 'ds_next', at < same.length - 1)
+  );
+}
+
+function designTop(s, v, busy) {
+  const takes = s ? [...new Set(s.versions.map((x) => x.take))] : [];
+  const off = busy ? ' disabled' : '';
+  const take = (x) => `<button data-ds="take" data-take="${x}" aria-pressed="${x === v.take}">${x}</button>`;
+  return `<div class="fbar"><button class="pick1 big" data-ds="screens" title="${w('ds_screens')}"><span>${esc(s ? screenName(s) : w('ds_new'))}</span> v</button>${takes.length > 1 ? `<div class="seg" role="group" aria-label="${w('ds_takes')}">${takes.map(take).join('')}</div>` : ''}<span class="gap"></span>${v ? versionPick(s, v) + iconBtn('more', '...', 'f_more') : ''}</div>${v ? `<div class="fbar">${sizeSeg('design')}<span class="gap"></span>${pickBtn('design')}<button data-ds="another"${off}>+ ${w('ds_another')}</button><button class="main" data-ds="use"${off}>${w('ds_use')}</button></div>` : ''}`;
+}
+
+/* Nothing drawn yet: what is being drawn, or how to start */
+const designNote = (mine) =>
+  mine
+    ? `<div class="blank"><p class="hi">${esc(mine.text)}</p>${doing(mine.doing || { k: 'draw' }, mine.at, mine.id)}</div>`
+    : `<div class="blank">${smallLogo()}<p class="hi">${w('ds_empty')}</p><ol class="how">${[1, 2, 3].map((n) => `<li>${w('ds_how' + n)}</li>`).join('')}</ol><div class="acts"><button class="main" data-mode="design">${w('ds_describe')}</button></div></div>`;
+
 export function drawDesign() {
   if (!P || !bodyOf('design')) return;
   if (!Tiles.has(S.tree, 'design')) {
@@ -84,54 +114,33 @@ export function drawDesign() {
   }
   const s = screenNow();
   const v = verNow(s);
-  const all = screens();
   const t = drawing();
   const mine = t && s && t.design.screen === s.id ? t : null;
-  const takes = s ? [...new Set(s.versions.map((x) => x.take))] : [];
-  const same = v ? s.versions.filter((x) => x.take === v.take) : [];
-  const at = same.indexOf(v);
-  f.top.hidden = !s && !all.length;
-  f.box.hidden = !v;
+  f.top.hidden = !s && !screens().length;
+  f.box.hidden = f.foot.hidden = !v;
   f.note.hidden = !!v;
-  if (!f.top.hidden)
-    put(
-      f.top,
-      `<div class="fbar"><button class="pick1 big" data-ds="screens" title="${w('ds_screens')}"><span>${esc(s ? screenName(s) : w('ds_new'))}</span> v</button>${takes.length > 1 ? `<div class="seg" role="group" aria-label="${w('ds_takes')}">${takes.map((x) => `<button data-ds="take" data-take="${x}" aria-pressed="${x === v.take}">${x}</button>`).join('')}</div>` : ''}<span class="gap"></span>${v && same.length < 2 ? `<button class="pick1" data-ds="versions" title="${w('ds_versions')}">${v.id}</button>` : v ? `<button data-ds="prev" aria-label="${w('ds_prev')}" title="${w('ds_prev')}"${at ? '' : ' disabled'}>&lt;</button><button class="pick1" data-ds="versions" title="${w('ds_versions')}">${v.id} <span class="dim">${at + 1} / ${same.length}</span></button><button data-ds="next" aria-label="${w('ds_next')}" title="${w('ds_next')}"${at < same.length - 1 ? '' : ' disabled'}>&gt;</button>` : ''}${v ? `<button data-ds="more" aria-label="${w('f_more')}" title="${w('f_more')}">...</button>` : ''}</div>${v ? `<div class="fbar">${sizeSeg('design')}<span class="gap"></span>${pickBtn('design')}<button data-ds="another"${t ? ' disabled' : ''}>+ ${w('ds_another')}</button><button class="main" data-ds="use"${t ? ' disabled' : ''}>${w('ds_use')}</button></div>` : ''}`,
-    );
-  if (v) {
-    const url = `${D.d.origin}/__pl0t/m/${s.id}/${v.id}`;
-    if (f.src !== url) {
-      showIn('design', url);
-      fitFrame('design');
-    }
-  } else {
+  if (!f.top.hidden) put(f.top, designTop(s, v, !!t));
+  if (!v) {
     showIn('design', '');
-    put(
-      f.note,
-      mine
-        ? `<div class="blank"><p class="hi">${esc(mine.text)}</p>${doing(mine.doing || { k: 'draw' }, mine.at, mine.id)}</div>`
-        : `<div class="blank">${smallLogo()}<p class="hi">${w('ds_empty')}</p><ol class="how">${[1, 2, 3].map((n) => `<li>${w('ds_how' + n)}</li>`).join('')}</ol><div class="acts"><button class="main" data-mode="design">${w('ds_describe')}</button></div></div>`,
-    );
+    put(f.note, designNote(mine));
+    return;
   }
-  f.foot.hidden = !v;
-  if (v)
-    put(
-      f.foot,
-      mine
-        ? doing(mine.doing || { k: 'draw' }, mine.at, mine.id)
-        : `<div class="dim two">${v.id}: ${esc(v.ask)}</div>`,
-    );
+  const url = `${D.d.origin}/__pl0t/m/${s.id}/${v.id}`;
+  if (f.src !== url) {
+    showIn('design', url);
+    fitFrame('design');
+  }
+  put(
+    f.foot,
+    mine
+      ? doing(mine.doing || { k: 'draw' }, mine.at, mine.id)
+      : `<div class="dim two">${v.id}: ${esc(v.ask)}</div>`,
+  );
 }
 
-export function designClick(d, menu) {
-  const s = screenNow();
-  const v = verNow(s);
-  const step1 = (n) => {
-    const l = s.versions.filter((x) => x.take === v.take);
-    const to = l[l.indexOf(v) + n];
-    if (to) seeVersion(s.id, to.id);
-  };
-  if (d.ds === 'screens')
+/* What the buttons in Design do, by the word in data-ds. s: the screen, v: the version you see */
+const BUTTONS = {
+  screens: ({ menu, s }) =>
     menu([
       ...screens().map((x) => [
         '',
@@ -147,8 +156,8 @@ export function designClick(d, menu) {
           setMode('design');
         },
       ],
-    ]);
-  else if (d.ds === 'versions')
+    ]),
+  versions: ({ menu, s, v }) =>
     menu(
       [...s.versions]
         .reverse()
@@ -159,16 +168,16 @@ export function designClick(d, menu) {
           '',
           `${x === v ? '&gt;' : '&nbsp;'} ${x.id} <small>${esc(x.ask.slice(0, 60))}</small>`,
         ]),
-    );
-  else if (d.ds === 'take') seeVersion(s.id, s.versions.filter((x) => x.take === d.take).at(-1).id);
-  else if (d.ds === 'prev') step1(-1);
-  else if (d.ds === 'next') step1(1);
-  else if (d.ds === 'another')
+    ),
+  take: ({ s, d }) => seeVersion(s.id, s.versions.filter((x) => x.take === d.take).at(-1).id),
+  prev: ({ step1 }) => step1(-1),
+  next: ({ step1 }) => step1(1),
+  another: ({ s, v }) =>
     askFor(w('ds_another'), [{ hint: w('ds_anotherHint'), free: true }], w('ds_draw')).then((x) => {
       if (x)
         sendDesign({ text: x[0].trim() || 'Another version.', screen: s.id, version: v.id, fresh: true });
-    });
-  else if (d.ds === 'more')
+    }),
+  more: ({ menu, s, v }) =>
     menu([
       ['pv_browser', () => openPage(`${D.d.origin}/__pl0t/m/${s.id}/${v.id}`)],
       [
@@ -189,8 +198,8 @@ export function designClick(d, menu) {
           }
         },
       ],
-    ]);
-  else if (d.ds === 'use') {
+    ]),
+  use: ({ s, v, menu }) => {
     const c = chatNow();
     const left = c?.plan?.steps.map((x, i) => [x, i]).filter(([x]) => !x.done) || [];
     if (!left.length) return useDesign(s, v, null);
@@ -201,7 +210,18 @@ export function designClick(d, menu) {
       null,
       ['', () => useDesign(s, v, null), '', `+ ${esc(w('ds_newStep'))} ${esc(screenName(s))}`],
     ]);
-  }
+  },
+};
+
+export function designClick(d, menu) {
+  const s = screenNow();
+  const v = verNow(s);
+  const step1 = (n) => {
+    const l = s.versions.filter((x) => x.take === v.take);
+    const to = l[l.indexOf(v) + n];
+    if (to) seeVersion(s.id, to.id);
+  };
+  return BUTTONS[d.ds]?.({ menu, s, v, d, step1 });
 }
 
 async function useDesign(s, v, step) {

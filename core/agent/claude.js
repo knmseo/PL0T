@@ -3,6 +3,7 @@ import path from 'path';
 import { FREE, NEVER, ROOT, TOOLS } from '../config.js';
 import { writeText } from '../shared/disk.js';
 import { list, str } from '../shared/values.js';
+import { soFar } from './reply.js';
 import { inProject, result, runAgent } from './run-agent.js';
 
 const MODEL = /^[a-z0-9][\w.:/@[\]-]{0,120}$/i; // a name, never something that could be read as another option
@@ -63,6 +64,7 @@ function argsFor(dir, mode, rules, { session, fork, allow, options }) {
     '--output-format',
     'stream-json',
     '--verbose',
+    ...(mode === 'design' ? [] : ['--include-partial-messages']), // a mockup is a page of code, nothing to read along
     '--permission-prompts',
     'none',
     '--append-system-prompt-file',
@@ -120,14 +122,21 @@ export function run(agent, key, mode, prompt, { session, fork, allow = [], optio
   const out = result();
   let said = '';
 
+  /* The words as they are written. They stay while it uses a tool, until it starts a new text. */
+  let live = '';
+  const tell = (k, what) => on({ k, t: what, ...(live ? { live: soFar(live) } : {}) });
+  const writes = ({ type, content_block: block, delta }) => {
+    if (type === 'content_block_start' && block?.type === 'text') live = '';
+    if (type !== 'content_block_delta' || delta?.type !== 'text_delta') return;
+    live = (live + str(delta.text, 100_000)).slice(0, 200_000);
+    tell('said', '');
+  };
+
   const usesTool = ({ name, input }) => {
     const i = input || {};
     const file = inProject(agent.root, i.file_path || i.notebook_path || i.path);
     if (file && EDIT.test(name)) out.touched.push(file);
-    on({
-      k: kindOf(name),
-      t: str(file || i.command || i.pattern || i.query || i.url || i.description || name, 160),
-    });
+    tell(kindOf(name), str(file || i.command || i.pattern || i.query || i.url || i.description || name, 160));
   };
 
   const speaks = (event) => {
@@ -138,7 +147,8 @@ export function run(agent, key, mode, prompt, { session, fork, allow = [], optio
       if (block.type === 'text' && block.text?.trim() && !event.error) {
         said = block.text;
         out.all += block.text + '\n';
-        on({ k: 'said', t: agent.plain(block.text).slice(0, 200) });
+        if (mode !== 'design') live = block.text;
+        tell('said', agent.plain(block.text).slice(0, 200));
       }
       if (block.type === 'tool_use') usesTool(block);
     }
@@ -168,6 +178,7 @@ export function run(agent, key, mode, prompt, { session, fork, allow = [], optio
     read(event) {
       if (event.session_id) out.session = event.session_id;
       if (event.type === 'assistant' && !event.parent_tool_use_id) speaks(event);
+      if (event.type === 'stream_event' && !event.parent_tool_use_id) writes(event.event || {});
       if (event.type === 'user' && mode === 'design') on({ k: 'draw', t: '' }); // it has read something and goes on
       if (event.type === 'result') ends(event);
     },

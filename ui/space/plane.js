@@ -10,6 +10,7 @@
      far    what it says when you're too far away to read the rest
      area   the area it sits in, for a box that hangs on nothing. What hangs on it goes along, and 'at' counts from the area's corner
      also   other boxes it's joined to, drawn as a thin line
+     wide   how wide it is, when it isn't as wide as the others
    An area: { id, at, w, h, head }. It's always big enough for what is in it, and w and h are the least it may be. Areas never touch, and nothing that isn't in one is ever drawn inside it. */
 import {
   planeAddArea,
@@ -24,6 +25,7 @@ import { planeAsk, planeFreeSpot, planeHideAsk, planeShowAsk, planeSource } from
 import { planeDraw, planeLay, planeLines, planeMark } from './draw.js';
 import { planeListen, planePress, planeSketch } from './hand.js';
 import { PLANE } from './layout.js';
+import { drawMini, listenToMini } from './minimap.js';
 import { spotUnder, stepInto, zoomView } from './zoom.js';
 
 export class Plane {
@@ -35,6 +37,9 @@ export class Plane {
        link(from, to)                a line was drawn from one box to another
        area(id)                      an area was picked, or none
        pick(id), drop(id), menu(id, x, y), areaMenu(id, x, y), keep(state), kept(key)
+       many(id)                      a box was clicked with Shift or Ctrl. Leave it out if there is nothing to do with several
+       tap(id)                       a box was clicked. true: you did something with it, so don't ask from it
+       press(combo, plane)           a key of your own. true: it was one
        wheel()                       'scroll', 'zoom' or 'auto'
        words                         { more, less, ask } for the few buttons it has itself */
   constructor(host, on) {
@@ -58,9 +63,9 @@ export class Plane {
     });
     host.classList.add('plane');
     host.innerHTML =
-      '<div class="pview" tabindex="0"><div class="pworld"><div class="pareas"></div><svg class="plines"></svg><div class="pall"></div><div class="pghost" hidden></div></div><button class="pask" tabindex="-1" hidden></button></div>';
+      '<div class="pview" tabindex="0"><div class="pworld"><div class="pareas"></div><svg class="plines"></svg><div class="pall"></div><div class="pghost" hidden></div></div><button class="pask" tabindex="-1" hidden></button><div class="pmini" aria-hidden="true" hidden></div></div>';
     this.pane = host.firstChild;
-    [this.world, this.askBtn] = this.pane.children;
+    [this.world, this.askBtn, this.mini] = this.pane.children;
     [this.zones, this.svg, this.all, this.ghost] = this.world.children;
     this.sizes = new ResizeObserver(() => {
       cancelAnimationFrame(this.soon);
@@ -80,6 +85,7 @@ export class Plane {
     });
     this.panes.observe(this.pane);
     planeListen(this);
+    listenToMini(this);
   }
 
   get(id) {
@@ -131,11 +137,18 @@ export class Plane {
     const s = z < 0.5 ? 96 : z > 1.4 ? 24 : 48;
     this.pane.style.backgroundSize = `${s * z}px ${s * z}px`;
     planeHideAsk(this);
+    this.overview();
     clearTimeout(this.later);
     this.later = setTimeout(() => {
       this.keep();
       planeShowAsk(this);
     }, 300);
+  }
+
+  /* Drawn once for everything that changed at the same time */
+  overview() {
+    cancelAnimationFrame(this.minis);
+    this.minis = requestAnimationFrame(() => drawMini(this));
   }
 
   keep() {

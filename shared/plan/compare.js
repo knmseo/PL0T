@@ -18,6 +18,21 @@ const sameStep = (a, b) =>
   list(a.blocks).length === list(b.blocks).length &&
   list(a.blocks).every((x, i) => x.id === b.blocks[i].id && sameAct(x, b.blocks[i]));
 
+/* The same for one step: its title, then its actions */
+function stepDiff(old, s) {
+  const of = (b) => ({ act: b.kind, t: b.fn ? `${b.target} ${b.fn}` : b.target });
+  const out = [{ k: '~', t: s.title, was: old.title === s.title ? '' : old.title }];
+  const was = new Map(list(old.blocks).map((x) => [x.id, x]));
+  const now = new Set(list(s.blocks).map((x) => x.id));
+  for (const x of list(s.blocks)) {
+    const y = was.get(x.id);
+    if (!y) out.push({ k: '+', ...of(x) });
+    else if (!sameAct(y, x)) out.push({ k: '~', ...of(x) });
+  }
+  for (const x of was.values()) if (!now.has(x.id)) out.push({ k: '-', ...of(x) });
+  return out;
+}
+
 /* What differs between two plans, as lines for the history */
 export function diff(a, b) {
   const out = [];
@@ -25,7 +40,6 @@ export function diff(a, b) {
   const B = new Map(stepsOf(b).map((s) => [s.id, s]));
   const PA = new Map(a.parts.map((p) => [p.id, p]));
   const PB = new Map(b.parts.map((p) => [p.id, p]));
-  const of = (b1) => ({ act: b1.kind, t: b1.fn ? `${b1.target} ${b1.fn}` : b1.target });
   if (a.goal !== b.goal) out.push({ k: '~', t: b.goal, was: a.goal, goal: true });
   for (const p of b.parts) {
     if (!PA.has(p.id)) {
@@ -38,16 +52,7 @@ export function diff(a, b) {
         out.push({ k: '+', t: s.title });
         continue;
       }
-      if (sameStep(o, s)) continue;
-      out.push({ k: '~', t: s.title, was: o.title === s.title ? '' : o.title });
-      const was = new Map(list(o.blocks).map((x) => [x.id, x]));
-      const now = new Set(list(s.blocks).map((x) => x.id));
-      for (const x of list(s.blocks)) {
-        const y = was.get(x.id);
-        if (!y) out.push({ k: '+', ...of(x) });
-        else if (!sameAct(y, x)) out.push({ k: '~', ...of(x) });
-      }
-      for (const x of was.values()) if (!now.has(x.id)) out.push({ k: '-', ...of(x) });
+      if (!sameStep(o, s)) out.push(...stepDiff(o, s));
     }
   }
   for (const p of a.parts) {

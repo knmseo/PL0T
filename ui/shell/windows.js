@@ -1,5 +1,6 @@
 /* Any panel can move to a window of its own, for a second screen: also Prep's open space (prep:project:space) or its plan (prep:project:plan). It's the same app showing one panel (?panel=...), and closing it brings the panel back.
    A panel is only ever in one place. The windows tell each other what you pick, open and type through a channel that only PL0T's own pages can hear. */
+import { keepMemo } from '../prep/memos.js';
 import { BP } from '../panels/blueprint/show.js';
 import { T } from '../panels/chat/state.js';
 import { codeDoc } from '../panels/file/code.js';
@@ -102,6 +103,7 @@ export function popPrep(part) {
   const r = $(part === 'plan' ? 'prepPlan' : 'prepSpace')?.getBoundingClientRect();
   if (
     SOLO ||
+    keepMemo() ||
     !r?.width ||
     OUT.has(prepWhat(part === 'plan' ? 'space' : 'plan')) ||
     !openOut(prepWhat(part), { x: r.x, y: r.y, w: r.width, h: r.height })
@@ -127,47 +129,66 @@ const gather = () => ({
   screen: D.screen,
   turn: BP.turn,
   blanks: R.blanks,
+  queue: T.queue,
+  held: T.held,
 });
+
+/* The drafts that belong to this panel come from the other window, the rest stays */
+function takeDrafts(draft, mine) {
+  for (const k of Object.keys(T.draft)) if (mine(k)) delete T.draft[k];
+  for (const [k, v] of Object.entries(draft)) if (mine(k)) T.draft[k] = v;
+}
+
+const forget = (what) => {
+  for (const e of document.querySelectorAll(what)) e.last = null;
+};
+
+/* What each panel takes over from the window it was in */
+const TAKES = {
+  chat(x) {
+    takeDrafts(x.draft, (k) => !ASKING.test(k));
+    T.refs.chat = x.refs.chat;
+    T.picks = x.picks;
+    T.chat = x.chat;
+    T.queue = x.queue || [];
+    T.held = !!x.held;
+    S.mode = x.mode;
+  },
+  ask(x) {
+    takeDrafts(x.draft, (k) => ASKING.test(k));
+    T.refs.ask = x.refs.ask;
+    T.post = x.post;
+    T.writing = x.writing;
+  },
+  preview(x) {
+    PV.at = x.at;
+    if (FR.preview) FR.preview.src = '';
+  },
+  blueprint(x) {
+    T.chat = x.chat;
+    BP.turn = x.turn;
+  },
+  map() {
+    setShutFolders(new Set(store.get('closed:' + here(), [...shutFolders])));
+    setSpots(new Map(Object.entries(store.get('spots:' + here(), Object.fromEntries(spots)))));
+  },
+};
+const ASKING = /^(title$|body$|findpost$|reply:)/;
+
+function adoptPrep(part, x) {
+  takeDrafts(x.draft, (k) => (part === 'plan' ? k.startsWith('note:') : /^(prep|answer):/.test(k)));
+  Object.assign(T.picks, x.picks);
+  if (part === 'space') R.blanks = x.blanks || [];
+  forget('#prep :is(.r3,.scroll,.pbb,.pbf)');
+}
 
 export function adopt(what, x) {
   if (!x) return;
-  if (what.startsWith('prep:')) {
-    const k = what.split(':')[2];
-    const mine = (y) => (k === 'plan' ? y.startsWith('note:') : /^(prep|answer):/.test(y));
-    for (const y of Object.keys(T.draft)) if (mine(y)) delete T.draft[y];
-    for (const [y, v] of Object.entries(x.draft)) if (mine(y)) T.draft[y] = v;
-    Object.assign(T.picks, x.picks);
-    if (k === 'space') R.blanks = x.blanks || [];
-    for (const e of document.querySelectorAll('#prep :is(.r3,.scroll,.pbb,.pbf)')) e.last = null;
-    return;
-  }
-  if (what === 'chat' || what === 'ask') {
-    const mine = (k) => (what === 'ask') === /^(title$|body$|findpost$|reply:)/.test(k);
-    for (const k of Object.keys(T.draft)) if (mine(k)) delete T.draft[k];
-    for (const [k, v] of Object.entries(x.draft)) if (mine(k)) T.draft[k] = v;
-    T.refs[what] = x.refs[what];
-  }
-  if (what === 'chat') {
-    T.picks = x.picks;
-    T.chat = x.chat;
-    S.mode = x.mode;
-  } else if (what === 'ask') {
-    T.post = x.post;
-    T.writing = x.writing;
-  } else if (what === 'preview') {
-    PV.at = x.at;
-  } else if (what === 'blueprint') {
-    T.chat = x.chat;
-    BP.turn = x.turn;
-  }
-  if (what === 'map') {
-    setShutFolders(new Set(store.get('closed:' + here(), [...shutFolders])));
-    setSpots(new Map(Object.entries(store.get('spots:' + here(), Object.fromEntries(spots)))));
-  }
+  if (what.startsWith('prep:')) return adoptPrep(what.split(':')[2], x);
+  if (Object.hasOwn(TAKES, what)) TAKES[what](x);
   D.screen = x.screen;
   if (SOLO && x.pick && (files.has(x.pick) || x.pick.endsWith('/'))) S.pick = x.pick;
-  for (const e of document.querySelectorAll('.pane .t4,.pane .scroll,.pane .t1')) e.last = null;
-  if (what === 'preview' && FR.preview) FR.preview.src = '';
+  forget('.pane .t4,.pane .scroll,.pane .t1');
 }
 
 export function comeBack(what) {

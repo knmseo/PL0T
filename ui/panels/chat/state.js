@@ -20,6 +20,8 @@ export const T = {
   more: new Set(),
   draft: {},
   picks: {},
+  queue: [], // messages that wait until the answer before them is there
+  held: false, // they wait for you
   stick: true,
 };
 

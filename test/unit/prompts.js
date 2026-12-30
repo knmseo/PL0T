@@ -131,7 +131,43 @@ async function main() {
     prep.say({ prep: id, from: null, text: 'Where do tickets live?', key: 'third0001' }),
   );
   await scene('prep-plan', () =>
-    prep.say({ prep: id, from: 'second001', text: 'Make a plan', mode: 'plan', key: 'fourth001' }),
+    prep.say({ prep: id, from: 'second001', text: 'Please make a plan', key: 'fourth001' }),
+  );
+
+  prep.edit({ prep: id, plan: { ...prep.get(id).plans[0].plan, goal: 'A shop you change yourself' } });
+  await scene('prep-plan-goes-on', () =>
+    prep.say({ prep: id, from: 'fourth001', text: 'Is that everything?', key: 'fifth0001' }),
+  );
+  await scene('prep-tickets', () =>
+    prep.say({ prep: id, from: null, text: 'How to sell tickets?', key: 'sixth0001' }),
+  );
+  prep.mark({ prep: id, turn: 'sixth0001', idea: '1', as: 'decision' });
+  await scene('prep-idea', () =>
+    prep.say({ prep: id, from: 'sixth0001', idea: '1.1', text: 'How do others do it?', key: 'seventh01' }),
+  );
+  await scene('prep-picked', () =>
+    prep.say({
+      prep: id,
+      from: null,
+      text: 'Do these two fit together?',
+      about: [{ turn: 'sixth0001', idea: '2' }, { turn: 'third0001' }],
+      key: 'eighth001',
+    }),
+  );
+  prep.place({
+    prep: id,
+    regions: { selling01: { pos: [0, 0], size: [900, 500], name: 'Selling' } },
+    into: { sixth0001: 'selling01', third0001: 'selling01' },
+  });
+  await scene('prep-region-plan', () =>
+    prep.say({
+      prep: id,
+      from: null,
+      text: 'Please make a plan from this region',
+      region: 'selling01',
+      make: 'region',
+      key: 'ninth0001',
+    }),
   );
 
   await scene('codex-plan', () =>

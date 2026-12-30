@@ -29,6 +29,12 @@ const habits = {
   ],
 };
 
+/* A function that does too much is hard to follow, for people and for agents. Tests may tell a long story. */
+const small = {
+  complexity: ['error', 25],
+  'max-lines-per-function': ['error', { max: 100, skipBlankLines: true, skipComments: true }],
+};
+
 export default [
   { ignores: ['vendor/**', 'node_modules/**', 'test/sample/**', 'test/fixtures/**'] },
   {
@@ -36,6 +42,7 @@ export default [
     languageOptions: { sourceType: 'module', ecmaVersion: 2024 },
     rules: habits,
   },
+  { files: ['core/**/*.js', 'desktop/**/*.js', 'shared/**/*.js', 'ui/**/*.js'], rules: small },
   {
     files: ['core/**/*.js', 'desktop/**/*.js'],
     languageOptions: { globals: known(globals.node) },

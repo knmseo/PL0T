@@ -60,6 +60,20 @@ const end = (result, extra) =>
     permission_denials: [],
     ...extra,
   });
+/* The words while they are written, as Claude Code sends them with --include-partial-messages */
+const write = async (text, ms) => {
+  if (!has('--include-partial-messages')) return;
+  const event = (e) => say({ type: 'stream_event', parent_tool_use_id: null, event: e });
+  event({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+  for (let i = 0; i < text.length; i += 30) {
+    event({
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text: text.slice(i, i + 30) },
+    });
+    if (ms) await wait(ms);
+  }
+};
 const report = (o) => '\n```report\n' + JSON.stringify(o) + '\n```\n';
 const mem = require('path').join(require('os').tmpdir(), 'fakeplan-');
 const lines = (t) => {
@@ -131,7 +145,7 @@ pass a1.count > a3.count`;
   if (/PREP mode/.test(fs.readFileSync(val('--append-system-prompt-file'), 'utf8'))) {
     const ask1 = q.split('---\n\n').pop();
     await wait(/take long/.test(ask1) ? 700 : 60);
-    if (/make a plan/.test(ask1))
+    if (/make a plan/i.test(ask1))
       return end(
         '## A plan\n\nTwo parts. The first ends in something you can run.' +
           lines(PREP1) +
@@ -151,6 +165,18 @@ pass a1.count > a3.count`;
           ) +
           report({ title: 'Undo', gist: 'Added an undo step.', change: 'Add undo, drop loading', asks: [] }),
       );
+    if (/sell tickets/.test(ask1)) {
+      const text =
+        'Sell them on your own page, with a payment service behind it.\n\n## option: Your own page\nYou keep the price of the ticket, and the list of who comes.\n\n### worry: Refunds are yours\nYou answer the mail when somebody can’t come.\n\n## option: A ticket service\nReady in an hour. It takes about ten percent.\n\n## reason: People buy on a phone\nSo the page has to work on a small screen first:\n\n| Step | Taps |\n| --- | --- |\n| Pick a day | 1 |\n| Pay | 2 |\n\n## todo: Ask the hall about the door\nThey may want a list on paper.' +
+        report({
+          title: /long name/.test(ask1) ? 'Learn git from the objects up, first' : 'Selling tickets',
+          gist: 'Own page with a payment service, or a ticket service that takes ten percent.',
+          notes: [{ text: 'Ticket services take about ten percent', kind: 'found' }],
+          asks: [],
+        });
+      await write(text, /take long/.test(ask1) ? 60 : 0);
+      return end(text);
+    }
     if (/which way/.test(ask1))
       return end(
         'It depends.' +
@@ -302,7 +328,8 @@ pass a1.count > a3.count`;
   fs.appendFileSync('page.js', '// edited\n');
   fs.writeFileSync('extra.js', 'const extra = 1;\n');
   tool('Edit', { file_path: process.cwd() + '/page.js' });
-  await wait(120);
+  await wait(/take long/.test(ask) ? 1500 : 120);
+  if (/then break/.test(ask)) process.exit(3);
   /* Asks the hook PL0T gave it, as the real one does before every command */
   const wants = /joined/.test(q) ? 'which psql node; ls 2>/dev/null | tail -1' : 'npm install left-pad';
   const hook =
@@ -315,7 +342,8 @@ pass a1.count > a3.count`;
     }).stdout;
   const allowed =
     (yes && JSON.parse(yes).hookSpecificOutput.permissionDecision === 'allow') ||
-    (/Build step/.test(ask) && !/blocked/.test(ask));
+    (/Build step/.test(ask) && !/blocked/.test(ask)) ||
+    /quietly/.test(ask);
   end(
     'Done, the count is shown.' +
       report({

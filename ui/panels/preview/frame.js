@@ -122,59 +122,68 @@ export const frameTitle = (id) =>
       ? screenName(screenNow())
       : '';
 
+const cutText = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
+
+/* What a page inside a frame can tell PL0T, by the word in k. Nothing it says is trusted: only text, and cut short. */
+const HEARD = {
+  ready(id) {
+    if (id === 'preview' && PV.errs.length) {
+      PV.errs = [];
+      drawPreview();
+    }
+    if (FR[id].pick) tellFrame(id, { do: 'pick', on: true });
+  },
+  at(id, m) {
+    if (id !== 'preview' || !/^\//.test(m.at)) return;
+    const was = PV.at;
+    PV.title = cutText(m.title, 120);
+    PV.at = cutText(m.at, 500);
+    if (was !== PV.at) {
+      store.set('preview:' + here(), PV.at);
+      drawPreview();
+    }
+    drawTitles();
+  },
+  error(id, m) {
+    if (id !== 'preview') return;
+    const x = { text: cutText(m.text, 600), where: cutText(m.where, 200) };
+    const had = PV.errs.find((y) => y.text === x.text && y.where === x.where);
+    if (had) had.n++;
+    else if (PV.errs.length < 30) PV.errs.push({ ...x, n: 1 });
+    if (!errSoon)
+      errSoon = setTimeout(() => {
+        errSoon = 0;
+        drawPreview();
+      }, 200);
+  },
+  out(id, m) {
+    if (Date.now() - outAt <= 1000 || !/^https?:\/\//.test(m.url)) return;
+    outAt = Date.now();
+    openPage(cutText(m.url, 2000));
+  },
+  key(id, m) {
+    const c = commandFor('Alt+' + (m.shift === true ? 'Shift+' : '') + cutText(m.code, 30));
+    if (c?.group !== 'panes') return;
+    focus();
+    runCommand(c.id);
+  },
+  picked(id, m) {
+    if (!FR[id].pick) return;
+    FR[id].pick = false;
+    $('note').classList.remove('on');
+    id === 'preview' ? drawPreview() : drawDesign();
+    if (!m.el || typeof m.el !== 'object') return;
+    const kept = ['name', 'tag', 'text', 'sel', 'html', 'in', 'look', 'at'];
+    pointed(id, Object.fromEntries(kept.map((k) => [k, cutText(m.el[k], 1200)])));
+  },
+};
+
 export function hearFrames() {
   addEventListener('message', (e) => {
     const id = Object.keys(FR).find((k) => FR[k].el.contentWindow === e.source);
     const m = e.data;
     if (!id || !m || m.pl0t !== 1 || e.origin !== (id === 'preview' ? PV.s?.origin : 'null')) return;
-    const s = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
-    if (m.k === 'ready') {
-      if (id === 'preview' && PV.errs.length) {
-        PV.errs = [];
-        drawPreview();
-      }
-      if (FR[id].pick) tellFrame(id, { do: 'pick', on: true });
-    } else if (m.k === 'at' && id === 'preview' && /^\//.test(m.at)) {
-      PV.title = s(m.title, 120);
-      const was = PV.at;
-      PV.at = s(m.at, 500);
-      if (was !== PV.at) {
-        store.set('preview:' + here(), PV.at);
-        drawPreview();
-      }
-      drawTitles();
-    } else if (m.k === 'error' && id === 'preview') {
-      const x = { text: s(m.text, 600), where: s(m.where, 200) };
-      const had = PV.errs.find((y) => y.text === x.text && y.where === x.where);
-      if (had) had.n++;
-      else if (PV.errs.length < 30) PV.errs.push({ ...x, n: 1 });
-      if (!errSoon)
-        errSoon = setTimeout(() => {
-          errSoon = 0;
-          drawPreview();
-        }, 200);
-    } else if (m.k === 'out' && Date.now() - outAt > 1000 && /^https?:\/\//.test(m.url)) {
-      outAt = Date.now();
-      openPage(s(m.url, 2000));
-    } else if (m.k === 'key') {
-      const c = commandFor('Alt+' + (m.shift === true ? 'Shift+' : '') + s(m.code, 30));
-      if (c?.group === 'panes') {
-        focus();
-        runCommand(c.id);
-      }
-    } else if (m.k === 'picked') {
-      if (!FR[id].pick) return;
-      FR[id].pick = false;
-      $('note').classList.remove('on');
-      id === 'preview' ? drawPreview() : drawDesign();
-      if (m.el && typeof m.el === 'object')
-        pointed(
-          id,
-          Object.fromEntries(
-            ['name', 'tag', 'text', 'sel', 'html', 'in', 'look', 'at'].map((k) => [k, s(m.el[k], 1200)]),
-          ),
-        );
-    }
+    if (Object.hasOwn(HEARD, m.k)) HEARD[m.k](id, m);
   });
   /* A click inside a frame doesn't reach PL0T, but the focus does */
   addEventListener('blur', () =>

@@ -25,50 +25,86 @@ export const spot = (x) =>
     ? x.map(Math.round)
     : null;
 
+/* Its lines and its own notes stay */
+function dropRegion(preps, p, k) {
+  const r = p.regions.find((x) => x.id === k);
+  if (!r) return;
+  preps.spaces?.drop(r);
+  p.regions = p.regions.filter((x) => x !== r);
+  for (const t of [...p.turns, ...p.memos]) if (t.region === k) delete t.region;
+  for (const n of p.notes)
+    if (n.region === k) {
+      delete n.region;
+      n.at = Date.now();
+    }
+}
+
+function placeRegion(p, k, v) {
+  let r = p.regions.find((x) => x.id === k);
+  if (!r) {
+    if (!/^[a-z0-9]{6,16}$/.test(k) || p.regions.length > 60) return;
+    r = { id: k, name: '', pos: null, size: [0, 0] };
+    p.regions.push(r);
+  }
+  if ('pos' in v) r.pos = spot(v.pos);
+  if (spot(v.size)) r.size = spot(v.size).map((n) => Math.max(0, Math.min(20000, n)));
+  if (typeof v.name === 'string') r.name = str(v.name, 80).trim();
+  if (!r.name) r.name = `Region ${p.regions.indexOf(r) + 1}`;
+}
+
+/* A question, an answer, or one of its ideas */
+function placeBox(p, key, at) {
+  const [, letter, tid, idea] = /^([qai])(\w+?)(?:\.([\d.]{1,20}))?$/.exec(key) || [];
+  const t = p.turns.find((x) => x.id === tid);
+  if (!t) return;
+  if (letter === 'i') {
+    const spots = { ...t.ipos };
+    delete spots[idea];
+    if (at && idea) spots[idea] = at;
+    if (Object.keys(spots).length) t.ipos = spots;
+    else delete t.ipos;
+    return;
+  }
+  const what = letter === 'a' ? 'apos' : 'pos';
+  if (at) t[what] = at;
+  else delete t[what];
+}
+
+export function placeMemo(p, k, v) {
+  const m = p.memos.find((x) => x.id === k);
+  if (!m || !v) return;
+  if ('pos' in v) {
+    if (spot(v.pos)) m.pos = spot(v.pos);
+    else delete m.pos;
+  }
+  if (!('region' in v) || m.up) return;
+  if (p.regions.some((r) => r.id === v.region)) m.region = v.region;
+  else delete m.region;
+}
+
 /* Where boxes and regions sit. spots: q and the id for a question, a and the id for an answer. A question counts from the answer it hangs on, from the corner of its region, or from the middle of the space; an answer from its question.
-   into: the first question of a line -> the region it's in now, or null. regions: id -> { pos, size, name }, new ones too, or null to take one away. Without a spot a box goes in the usual place. */
-export function placeAll(preps, { prep, spots, into, regions }) {
+   into: the first question of a line -> the region it's in now, or null. regions: id -> { pos, size, name }, new ones too, or null to take one away. Without a spot a box goes in the usual place.
+   memos: id -> { pos, region }. show: an answer -> true for a box per idea, false for one text */
+export function placeAll(preps, { prep, spots, into, regions, memos, show }) {
   const p = preps.get(prep);
   const all = (x) => (x && typeof x === 'object' ? Object.entries(x) : []);
   if (!p) return;
-  for (const [k, v] of all(regions)) {
-    let r = p.regions.find((x) => x.id === k);
-    if (!v) {
-      if (r) {
-        preps.spaces?.drop(r);
-        p.regions = p.regions.filter((x) => x !== r);
-        for (const t of p.turns) if (t.region === k) delete t.region;
-        for (const n of p.notes)
-          if (n.region === k) {
-            delete n.region;
-            n.at = Date.now();
-          }
-      }
-      continue;
-    }
-    if (!r) {
-      if (!/^[a-z0-9]{6,16}$/.test(k) || p.regions.length > 60) continue;
-      r = { id: k, name: '', pos: null, size: [0, 0] };
-      p.regions.push(r);
-    }
-    if ('pos' in v) r.pos = spot(v.pos);
-    if (spot(v.size)) r.size = spot(v.size).map((n) => Math.max(0, Math.min(20000, n)));
-    if (typeof v.name === 'string') r.name = str(v.name, 80).trim();
-    if (!r.name) r.name = `Region ${p.regions.indexOf(r) + 1}`;
-  }
+  for (const [k, v] of all(regions))
+    if (v) placeRegion(p, k, v);
+    else dropRegion(preps, p, k);
   for (const [k, v] of all(into)) {
     const t = p.turns.find((x) => x.id === k && !x.from);
     if (!t) continue;
     if (v && p.regions.some((r) => r.id === v)) t.region = v;
     else delete t.region;
   }
-  for (const [k, v] of all(spots)) {
-    const t = p.turns.find((x) => x.id === k.slice(1));
-    const at = spot(v);
-    const what = k[0] === 'a' ? 'apos' : 'pos';
+  for (const [k, v] of all(spots)) placeBox(p, k, spot(v));
+  for (const [k, v] of all(memos)) placeMemo(p, k, v);
+  for (const [k, v] of all(show)) {
+    const t = p.turns.find((x) => x.id === k);
     if (!t) continue;
-    if (at) t[what] = at;
-    else delete t[what];
+    if (v) t.split = true;
+    else delete t.split;
   }
   preps.spaces?.sync(p, () => id(2));
   preps.send({ type: 'prep', prep: preps.view(p) });
@@ -94,7 +130,16 @@ export function cutTurn(preps, { prep, turn }) {
   for (const t of p.turns) if (gone.has(t.id)) preps.stop(t);
   p.turns = p.turns.filter((t) => !gone.has(t.id));
   p.links = p.links.filter((l) => !gone.has(l.from) && !gone.has(l.to));
-  p.notes = p.notes.filter((n) => !gone.has(n.line));
+  p.notes = p.notes.filter((n) => !gone.has(n.line) && !(n.idea && gone.has(n.turn)));
+  for (const t of p.turns) {
+    if (t.about) t.about = t.about.filter((x) => !gone.has(x.turn));
+    if (!t.about?.length) delete t.about;
+  }
+  for (const m of p.memos)
+    if (gone.has(/^[qai](\w+)/.exec(m.up)?.[1])) {
+      delete m.up; // your own words stay
+      delete m.pos;
+    }
   preps.tell(p);
   return { gone: gone.size };
 }

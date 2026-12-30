@@ -294,7 +294,7 @@ export default {
     fold: '접기',
     unfold: '펼치기',
     setYou: '옵션',
-    setApp: '코딩 도구 · 프로젝트',
+    setApp: '도구와 프로젝트',
     language: '언어',
     languageWhy: '메뉴에만 적용됩니다. 코드와 계획은 영어로 남습니다.',
     keptHere: '데이터 위치',

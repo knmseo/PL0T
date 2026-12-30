@@ -119,6 +119,52 @@ const cut = (line) => {
 const ID = /^[A-Za-z0-9][\w-]{0,19}$/;
 const ACT = /^[a-z]{1,3}\d{1,5}$/;
 
+/* How each kind of line is read. x: { k, a: what follows the kind, f: the fields after the first |, piped: whether there are any }. Nothing back: it can't be placed. */
+const headed = ({ k, a, f, piped }) => {
+  if (!piped && !ID.test(a)) return;
+  const m = /^(\S*)(?:\s+(done))?$/.exec(a);
+  if (m && (!m[1] || ID.test(m[1])))
+    return { k, id: m[1] === 'done' && !m[2] ? '' : m[1], done: !!m[2] || m[1] === 'done', f, bare: !piped };
+};
+const words = ({ k, a, f, piped }) => {
+  if (!a && piped) return { k, f: [f.join(' | ')] };
+};
+const wired = ({ k, a, piped }) => {
+  const p = a.split(/\s*->?\s*|\s*>\s*/).filter(Boolean);
+  if (!piped && p.length > 1 && p.every((x) => ID.test(x))) return { k, p };
+};
+const passed = ({ k, a, piped }) => {
+  const m = !piped && /^(\w+)(?:\.([^\s>]+))?\s*-?>\s*(\w+)(?:\.([^\s>]+))?$/.exec(a);
+  if (m) return { k, p: [m[1], m[2] || '', m[3], m[4] || m[2] || ''] };
+};
+const READ = {
+  part: headed,
+  step: headed,
+  about: words,
+  check: words,
+  touch: words,
+  wire: wired,
+  unwire: wired,
+  pass: passed,
+  unpass: passed,
+  drop: ({ k, a, piped }) => (!piped && ID.test(a) ? { k, id: a } : null),
+  move: ({ k, a, piped }) => {
+    const m = !piped && /^(\S+)\s*-?>\s*(\S+)$/.exec(a);
+    if (m) return { k, id: m[1], to: m[2] };
+  },
+  note: ({ k, a, f, piped }) => {
+    const m = piped && /^(\S*)(?:\s+(fact|decision|rejected|open))?$/.exec(a);
+    if (m) return { k, id: ID.test(m[1]) ? m[1] : '', kind: m[2] || 'fact', f: [f.join(' | ')] };
+  },
+};
+
+function readAction({ k, a, f, piped }) {
+  const m = /^(\S+)(?:\s+([\s\S]*))?$/.exec(a);
+  const id = m && ACT.test(m[1]) ? m[1] : '';
+  if (id && !m[2] && !piped) return { k, id, bare: true, act: true };
+  if (piped && a) return { k, id, act: true, aim: (id ? m[2] || '' : a).replace(/\\\|/g, '|'), f };
+}
+
 /* Text -> what each line says. Lines it can't place are kept, so nothing written by hand gets lost. */
 export function read(text) {
   const out = { lines: [], odd: [], change: false, version: null, conflict: /^(<{7}|>{7})( |$)/m.test(text) };
@@ -127,43 +173,20 @@ export function read(text) {
     .split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || /^```/.test(line)) continue;
+    if (line === 'change') {
+      out.change = true;
+      continue;
+    }
     const [head, ...rest] = cut(line);
     const h = head.trim();
     const k = /^[a-z0-9]+/.exec(h)?.[0] || '';
-    const a = h.slice(k.length).trim();
-    const f = rest.map(got);
-    const piped = rest.length > 0;
+    const x = { k, a: h.slice(k.length).trim(), f: rest.map(got), piped: rest.length > 0 };
     let r = null;
-    if (k === 'pl0t' && /^\d+$/.test(a) && piped) {
-      out.version = +a;
-      r = { k: 'goal', f };
-    } else if (line === 'change') {
-      out.change = true;
-      continue;
-    } else if ((k === 'part' || k === 'step') && (piped || ID.test(a))) {
-      const m = /^(\S*)(?:\s+(done))?$/.exec(a);
-      if (m && (!m[1] || ID.test(m[1])))
-        r = { k, id: m[1] === 'done' && !m[2] ? '' : m[1], done: !!m[2] || m[1] === 'done', f, bare: !piped };
-    } else if (/^(about|check|touch)$/.test(k) && !a && piped) r = { k, f: [f.join(' | ')] };
-    else if (Object.hasOwn(KINDS, k)) {
-      const m = /^(\S+)(?:\s+([\s\S]*))?$/.exec(a);
-      const id = m && ACT.test(m[1]) ? m[1] : '';
-      if (id && !m[2] && !piped) r = { k, id, bare: true, act: true };
-      else if (piped && a) r = { k, id, act: true, aim: (id ? m[2] || '' : a).replace(/\\\|/g, '|'), f };
-    } else if ((k === 'wire' || k === 'unwire') && !piped) {
-      const p = a.split(/\s*->?\s*|\s*>\s*/).filter(Boolean);
-      if (p.length > 1 && p.every((x) => ID.test(x))) r = { k, p };
-    } else if ((k === 'pass' || k === 'unpass') && !piped) {
-      const m = /^(\w+)(?:\.([^\s>]+))?\s*-?>\s*(\w+)(?:\.([^\s>]+))?$/.exec(a);
-      if (m) r = { k, p: [m[1], m[2] || '', m[3], m[4] || m[2] || ''] };
-    } else if (k === 'drop' && !piped && ID.test(a)) r = { k, id: a };
-    else if (k === 'move' && !piped) {
-      const m = /^(\S+)\s*-?>\s*(\S+)$/.exec(a);
-      if (m) r = { k, id: m[1], to: m[2] };
-    } else if (k === 'note' && piped) {
-      const m = /^(\S*)(?:\s+(fact|decision|rejected|open))?$/.exec(a);
-      if (m) r = { k, id: ID.test(m[1]) ? m[1] : '', kind: m[2] || 'fact', f: [f.join(' | ')] };
-    }
+    if (k === 'pl0t' && /^\d+$/.test(x.a) && x.piped) {
+      out.version = +x.a;
+      r = { k: 'goal', f: x.f };
+    } else if (Object.hasOwn(KINDS, k)) r = readAction(x);
+    else if (Object.hasOwn(READ, k)) r = READ[k](x);
     const last = out.lines.at(-1);
     if (r) out.lines.push(r);
     else if (last?.k === 'about' && !out.odd.length) last.f[0] += '\n' + got(line);

@@ -91,13 +91,13 @@ export class Preview {
     const found = commandsOf(this);
     const { web, list } = this.html();
     this.web = web;
-    const kind = this.set.kind || (found.length ? 'run' : list.length ? 'files' : 'none');
-    const cmd = this.set.cmd || found[0]?.cmd || '';
-    const dir = this.set.cmd ? this.set.dir || '' : found[0]?.dir || '';
-    this.kind = kind;
+    const [first] = found;
+    this.kind = this.set.kind || (first ? 'run' : list.length ? 'files' : 'none');
+    const running = this.kind === 'run';
+    const { cmd = '', dir = '' } = (this.set.cmd ? this.set : first) || {};
     return {
-      kind,
-      status: kind === 'files' || kind === 'address' ? 'ready' : kind === 'none' ? 'off' : this.status,
+      kind: this.kind,
+      status: running ? this.status : this.kind === 'none' ? 'off' : 'ready',
       origin: `http://${HOST}:${this.port}`,
       real: this.target || '',
       cmd,
@@ -106,8 +106,8 @@ export class Preview {
       seen: this.seen,
       pages: list.slice(0, 200),
       url: this.set.url || '',
-      bare: kind === 'run' && !!found.find((f) => f.cmd === cmd && f.dir === dir)?.bare,
-      pm: found[0]?.pm || 'npm',
+      bare: running && !!found.find((f) => f.cmd === cmd && f.dir === dir)?.bare,
+      pm: first?.pm || 'npm',
       log: this.log.slice(-200).join('\n'),
       code: this.code ?? null,
     };

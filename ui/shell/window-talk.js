@@ -10,8 +10,8 @@ import { select } from '../panels/map/hand.js';
 import { fit } from '../panels/map/map.js';
 import { pickScreen, sendDesign } from '../panels/preview/design.js';
 import { sayInChat } from '../panels/preview/frame.js';
+import { prepAsk } from '../prep/ask.js';
 import { firstAsk } from '../prep/boxes.js';
-import { prepAsk } from '../prep/clicks.js';
 import { drawPrep } from '../prep/prep.js';
 import { seeTurn } from '../prep/space.js';
 import { R } from '../prep/state.js';
@@ -51,11 +51,17 @@ export const HEAR = {
   }, // the main window opened again, or shows another project
   prepsee: (m) => {
     R.tab = m.tab;
+    if (m.plan) R.plan = m.plan;
+    if (m.step) R.more.add(m.step);
     if (m.v) R.v = m.v;
     if (m.region) R.region = m.region;
     drawPrep();
     if (m.region)
       $('prepPlan').querySelector(`[data-rgsec="${m.region}"]`)?.scrollIntoView({ block: 'nearest' });
+    if (m.step)
+      $('prepPlan')
+        .querySelector(`[data-r="step"][data-id="${m.step}"]`)
+        ?.scrollIntoView({ block: 'center' });
   },
   prepbox: (m) => {
     const pl = R.plane;
@@ -64,7 +70,7 @@ export const HEAR = {
     else pl.choose(m.id);
     pl.show(m.id, 200);
   },
-  prepask: (m) => prepAsk(m.text || ''),
+  prepask: (m) => prepAsk(m.text || '', m.plan),
   prepturn: (m) => seeTurn(m.id),
   hello: (m) => {
     if (SOLO) return;

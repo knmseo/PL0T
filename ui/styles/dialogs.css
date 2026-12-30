@@ -116,7 +116,7 @@
 .box {
   position: relative;
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-columns: minmax(190px, max-content) minmax(0, 1fr);
   width: min(980px, 100%);
   height: min(680px, 100%);
   background: var(--bg);
@@ -139,6 +139,7 @@
 }
 .box nav button {
   display: block;
+  white-space: nowrap;
   width: 100%;
   text-align: left;
   padding: 5px 9px;

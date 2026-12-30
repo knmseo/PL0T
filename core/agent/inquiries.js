@@ -88,7 +88,7 @@ async function answer(agent, p, parent, prompt, options, chat) {
   };
   p.comments.push(c);
   agent.tell('post', p);
-  const on = progress(c, () => agent.tell('post', p));
+  const on = progress(c, () => agent.send({ type: 'doing', turn: c.id, doing: c.doing }));
   const first = (said) => {
     const b = brief({ chats: agent.data.chats, chat, told });
     c.told = b.told;

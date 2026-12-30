@@ -19,6 +19,8 @@ process.env.PATH = bin + path.delimiter + process.env.PATH;
 const { Agent } = await import('../../core/agent/agent.js');
 const { Prep } = await import('../../core/prep/prep.js');
 const { tidyPlan } = await import('../../core/prep/plan.js');
+const { planOn } = await import('../../core/prep/plans.js');
+const { ideaLine, ideasOf, piecesOf } = await import('../../shared/ideas.js');
 const { diff, merge } = await import('../../shared/plan/compare.js');
 const desk = await import('../../core/server/desk.js');
 const heard = [];
@@ -44,6 +46,7 @@ let one;
 let two;
 const say = (text, from, more) => R.say({ prep: p.id, from: from?.id || null, text, ...more });
 const last = () => p.turns.at(-1);
+const X = () => p.plans[0]; // the first plan
 const tests = {
   async 'a general question: no files, may search the web, keeps a note and leaves the plan alone'() {
     p = R.get(R.make({ title: '' }).prep);
@@ -61,7 +64,7 @@ const tests = {
     assert.doesNotMatch(one.full, /```report/);
     assert.equal(p.notes[0].text, 'Folders by kind: src, assets, levels');
     assert(one.notes.length && one.notes.every((n) => p.notes.some((x) => x.id === n))); // the box counts these
-    assert.equal(p.log.length, 0);
+    assert.equal(p.plans.length, 0);
   },
   async 'a question on its own knows the notes for everyone, and nothing of other lines'() {
     assert.equal(p.notes[0].line, one.id);
@@ -76,26 +79,32 @@ const tests = {
     assert.match(q.prompt, /make a plan$/);
   },
   async 'the plan becomes version 1, with parts, details and checks'() {
-    assert.equal(p.log.length, 1);
+    assert.equal(p.plans.length, 1);
+    assert.equal(two.plan, X().id);
+    assert.equal(X().log.length, 1);
     assert.deepEqual(
-      [p.log[0].v, p.log[0].by, p.log[0].message, p.log[0].turn],
+      [X().log[0].v, X().log[0].by, X().log[0].message, X().log[0].turn],
       [1, 'claude', 'First plan, in two parts', two.id],
     );
     assert.equal(
-      names(p.plan),
+      names(X().plan),
       'Foundations:Choose where data lives,Load it on start | The page:Show the cart count',
     );
-    assert.equal(p.plan.parts[0].steps[0].check, 'Reloading keeps the cart');
+    assert.equal(X().plan.parts[0].steps[0].check, 'Reloading keeps the cart');
     assert.equal(two.v, 1);
     assert.equal(p.title, 'A shop that remembers the cart');
   },
-  async 'the other line hears about the plan, once'() {
+  async 'the other line never hears of that plan, until you say it knows it. Then once'() {
     await say('and sounds?', one);
     let q = lastPrompt();
     assert.equal(q.resumed, one.session);
+    assert.doesNotMatch(q.prompt, /THE PLAN/);
+    assert.match(q.prompt, /DECIDED: Two players/);
+    R.know({ prep: p.id, turn: one.id, of: X().id });
+    await say('and drums?', last());
+    q = lastPrompt();
     assert.match(q.prompt, /THE PLAN NOW \(version 1, use these ids/);
     assert.match(q.prompt, /check \| Reloading keeps the cart\nnew a1 data.json/);
-    assert.match(q.prompt, /DECIDED: Two players/);
     assert.doesNotMatch(q.prompt, /DECIDED: Data lives/);
     await say('and music?', last());
     q = lastPrompt();
@@ -167,55 +176,55 @@ const tests = {
     const n = p.turns.length;
     const from = p.turns.find((t) => t.text === 'and sounds?');
     const r = R.cut({ prep: p.id, turn: from.id });
-    assert.equal(r.gone, 3);
-    assert.equal(p.turns.length, n - 3);
+    assert.equal(r.gone, 4);
+    assert.equal(p.turns.length, n - 4);
     assert(p.turns.every((t) => !t.from || p.turns.some((x) => x.id === t.from)));
-    assert.equal(p.log.length, 1);
+    assert.equal(X().log.length, 1);
   },
   async 'a change is a new version, and steps keep their identity'() {
-    const id = p.plan.parts[0].steps[0].id;
+    const id = X().plan.parts[0].steps[0].id;
     await say('add a step', two);
     two = last();
-    assert.equal(p.log.length, 2);
-    assert.equal(p.plan.parts[0].steps[0].id, id);
-    const d = R.view(p).log[1].diff.map((x) => x.k + x.t);
+    assert.equal(X().log.length, 2);
+    assert.equal(X().plan.parts[0].steps[0].id, id);
+    const d = R.view(p).plans[0].log[1].diff.map((x) => x.k + x.t);
     assert.deepEqual(d, ['+Undo the last change', '-Load it on start']);
   },
   async 'your own edits count as one version until an answer has seen them'() {
-    const e = structuredClone(p.plan);
+    const e = structuredClone(X().plan);
     e.parts[1].title = 'The cart page';
     R.edit({ prep: p.id, plan: e });
-    const f = structuredClone(p.plan);
+    const f = structuredClone(X().plan);
     f.parts[1].steps[0].title = 'Show the count';
     R.edit({ prep: p.id, plan: f });
-    assert.equal(p.log.length, 3);
-    assert.equal(p.log[2].by, 'you');
+    assert.equal(X().log.length, 3);
+    assert.equal(X().log[2].by, 'you');
     await say('ok?', two);
     assert.match(lastPrompt().prompt, /part p2 \| The cart page/);
     f.parts[1].title = 'Cart';
     R.edit({ prep: p.id, plan: f });
-    assert.equal(p.log.length, 4);
+    assert.equal(X().log.length, 4);
   },
   async 'any version can come back, as a new one'() {
     R.back({ prep: p.id, v: 1 });
     assert.equal(
-      names(p.plan),
+      names(X().plan),
       'Foundations:Choose where data lives,Load it on start | The page:Show the cart count',
     );
-    assert.equal(p.log.at(-1).message, 'Go back to version 1');
-    assert.equal(p.log.length, 5);
+    assert.equal(X().log.at(-1).message, 'Go back to version 1');
+    assert.equal(X().log.length, 5);
   },
   async 'you and an answer at once: neither change is lost'() {
     const go = say('add a step, take long', one);
     await new Promise((r) => setTimeout(r, 250));
     assert.equal(R.busy, true);
     assert.deepEqual(await say('too soon', last()), { busy: true });
-    const e = structuredClone(p.plan);
+    const e = structuredClone(X().plan);
     e.parts[1].steps.push({ title: 'Mine', files: [] });
     R.edit({ prep: p.id, plan: e });
     await go;
     assert.equal(
-      names(p.plan),
+      names(X().plan),
       'Foundations:Choose where data lives,Undo the last change | The page:Show the cart count,Mine',
     );
     assert.equal(R.busy, false);
@@ -270,7 +279,7 @@ const tests = {
     assert.match(q, /NEW NOTES:[\s\S]*Use tabs/);
   },
   async 'Dev takes a part of the plan, with its details'() {
-    const r = A.take(p, { parts: [p.plan.parts[0].id] });
+    const r = A.take(p, { parts: [X().plan.parts[0].id] });
     const c = A.data.chats.find((x) => x.id === r.chat);
     assert.deepEqual(
       c.plan.steps.map((s) => [s.title, s.part, s.done]),
@@ -292,7 +301,7 @@ const tests = {
   },
   async 'taking it again brings changes and keeps what is done'() {
     const c = A.data.chats[0];
-    const e = structuredClone(p.plan);
+    const e = structuredClone(X().plan);
     e.parts[0].steps[1].title = 'Undo ten times';
     R.edit({ prep: p.id, plan: e });
     A.take(p, { chat: c.id, parts: [] });
@@ -312,9 +321,9 @@ const tests = {
     R.flush();
     const B = new Prep(new Agent(shop, () => {}), () => {});
     assert.equal(B.data.preps[0].turns.length, p.turns.length);
-    assert.equal(B.data.preps[0].log.length, p.log.length);
+    assert.equal(B.data.preps[0].plans[0].log.length, X().log.length);
     assert.equal(JSON.stringify(B.all()).includes('session'), false);
-    assert.equal('plan' in B.all().preps[0].log[0], false);
+    assert.equal('plan' in B.all().preps[0].plans[0].log[0], false);
   },
   async 'a project from before regions still opens, and its notes find their line'() {
     const turn = (n, more) => ({
@@ -332,10 +341,10 @@ const tests = {
       title: 'Old shop',
       at: 1,
       active: 1,
-      plan: structuredClone(p.plan),
+      plan: structuredClone(X().plan),
       notes: [{ id: 'n1', kind: 'fact', text: 'Tickets sell out', by: 'claude' }],
-      log: [],
-      turns: [turn(1), turn(2, { from: 'old1', notes: ['n1'] })],
+      log: [{ v: 1, at: 1, by: 'claude', turn: 'old2', message: 'First', plan: structuredClone(X().plan) }],
+      turns: [turn(1), turn(2, { from: 'old1', notes: ['n1'], v: 1 }), turn(3)],
     };
     const elsewhere = path.join(tmp, 'elsewhere');
     fs.mkdirSync(elsewhere);
@@ -345,6 +354,12 @@ const tests = {
     const o = new Prep(B, () => {}).data.preps[0];
     assert.deepEqual([o.regions, o.links], [[], []]);
     assert.deepEqual([o.notes[0].turn, o.notes[0].line], ['old2', 'old1']);
+    /* Its plan is the first of several now. The lines there were still know it; one you start now doesn't. */
+    const [x] = o.plans;
+    assert.equal('plan' in o || 'log' in o, false);
+    assert.deepEqual([x.log.length, o.turns[0].plan, o.turns[2].plan], [1, x.id, x.id]);
+    assert.equal(planOn(o, [o.turns[0], o.turns[1]]), x);
+    assert.equal(planOn(o, [turn(4)]), null);
   },
   async 'a region is one file, and its lines know each other’s notes'() {
     const root = path.join(tmp, 'g');
@@ -464,6 +479,197 @@ const tests = {
     R.cut({ prep: m.id, turn: a.id });
     assert.equal(m.links.length, 0);
     assert(!m.notes.some((n) => n.line === a.id));
+    R.drop({ prep: m.id });
+  },
+  async 'a plan belongs to the line that made it: branches and other lines have their own'() {
+    const m = R.get(R.make({ title: 'Plans' }).prep);
+    const ask = async (text, from, more) => {
+      await R.say({ prep: m.id, from: from?.id || null, text, ...more });
+      return m.turns.at(-1);
+    };
+    const heard = () => lastPrompt().prompt;
+    const a = await ask('How are game files usually structured?');
+    const made = await ask('Please make a plan from this', a, { make: 'line' });
+    assert.match(
+      heard(),
+      /Please make a plan from this\n\nWrite a new plan from this line up to here, whole/,
+    );
+    assert.equal(m.plans.length, 1);
+    assert.deepEqual([made.plan, made.of, made.v], [m.plans[0].id, m.plans[0].id, 1]);
+    await ask('go on', made);
+    assert.doesNotMatch(heard(), /THE PLAN/); // it wrote it itself
+    await ask('another direction', a);
+    assert.doesNotMatch(heard(), /THE PLAN/);
+    const other = await ask('Now make a plan too');
+    assert.equal(m.plans.length, 2);
+    assert.notEqual(other.plan, made.plan);
+    await ask('add a step', other);
+    assert.deepEqual([m.plans[0].log.length, m.plans[1].log.length], [1, 2]);
+    /* a second plan from a line that has one leaves the first alone */
+    const again = await ask('make a plan again', made, { make: 'line' });
+    assert.doesNotMatch(heard(), /THE PLAN/);
+    assert.equal(m.plans.length, 3);
+    assert.equal(again.plan, m.plans[2].id);
+    /* a new line can start with one */
+    await ask('about this plan', null, { plan: m.plans[0].id });
+    assert.match(heard(), /THE PLAN NOW \(version 1\)/);
+    R.renamePlan({ prep: m.id, of: m.plans[1].id, name: 'The other' });
+    assert.equal(m.plans[1].name, 'The other');
+    R.dropPlan({ prep: m.id, of: made.plan });
+    assert.equal(m.plans.length, 2);
+    await ask(
+      'still?',
+      m.turns.find((t) => t.text === 'go on'),
+    );
+    assert.match(heard(), /THIS LINE HAS NO PLAN ANY MORE/);
+    R.drop({ prep: m.id });
+  },
+  async 'a region’s plan is known by every line in it, and Dev gets the notes that belong to it'() {
+    const m = R.get(R.make({ title: 'Region plan' }).prep);
+    const ask = async (text, from, more) => {
+      await R.say({ prep: m.id, from: from?.id || null, text, ...more });
+      return m.turns.at(-1);
+    };
+    const a = await ask('How are game files usually structured?');
+    const far = await ask('how to sell tickets');
+    R.place({
+      prep: m.id,
+      regions: { region02: { pos: [0, 0], size: [900, 500], name: 'Files' } },
+      into: { [a.id]: 'region02' },
+    });
+    const made = await ask('make a plan from this region', null, { region: 'region02', make: 'region' });
+    assert.match(lastPrompt().prompt, /Folders by kind[\s\S]*the lines of this region decided, whole/);
+    assert.equal(m.regions[0].plan, m.plans[0].id);
+    assert.equal(made.plan, undefined);
+    await ask('and now?', a);
+    assert.match(lastPrompt().prompt, /THE PLAN NOW/);
+    await ask('and there?', far);
+    assert.doesNotMatch(lastPrompt().prompt, /THE PLAN|Folders by kind/);
+    const { chat } = A.take(m, { plan: m.plans[0].id });
+    const c = A.data.chats.find((x) => x.id === chat);
+    assert.deepEqual(c.plan.notes.map((n) => n.text).sort(), [
+      'Data lives in one JSON file',
+      'Folders by kind: src, assets, levels',
+    ]);
+    assert.equal(c.from.plan, m.plans[0].id);
+    R.drop({ prep: m.id });
+  },
+  async 'an answer comes in ideas: each can be gone on from, decided on or dropped'() {
+    const m = R.get(R.make({ title: 'Ideas' }).prep);
+    const ask = async (text, from, more) => {
+      await R.say({ prep: m.id, from: from?.id || null, text, ...more });
+      return m.turns.at(-1);
+    };
+    const heard = () => lastPrompt().prompt;
+    const t = await ask('how to sell tickets');
+    assert.equal(t.split, true);
+    const { lead, ideas } = ideasOf(t.full);
+    assert.match(lead, /^Sell them on your own page/);
+    assert.deepEqual(
+      ideas.map((x) => [x.id, x.kind, x.title, x.up]),
+      [
+        ['1', 'option', 'Your own page', null],
+        ['1.1', 'worry', 'Refunds are yours', '1'],
+        ['2', 'option', 'A ticket service', null],
+        ['3', 'reason', 'People buy on a phone', null],
+        ['4', 'todo', 'Ask the hall about the door', null],
+      ],
+    );
+    const go = await ask('how much is that?', t, { idea: '2' });
+    assert.equal(go.idea, '2');
+    assert.match(heard(), /About this part of your answer: "A ticket service"\n\nhow much is that\?$/);
+    R.mark({ prep: m.id, turn: t.id, idea: '1', as: 'decision' });
+    R.mark({ prep: m.id, turn: t.id, idea: '2', as: 'rejected' });
+    R.mark({ prep: m.id, turn: t.id, idea: 'nope', as: 'rejected' });
+    await ask('so?', go);
+    assert.match(
+      heard(),
+      /DECIDED: Your own page: You keep the price of the ticket, and the list of who comes\./,
+    );
+    assert.match(heard(), /REJECTED: A ticket service: Ready in an hour\./);
+    R.mark({ prep: m.id, turn: t.id, idea: '2', as: null });
+    await ask('and?', m.turns.at(-1));
+    assert.match(heard(), /NOTES THE USER REMOVED[^\n]*\n- A ticket service/);
+    /* several at once, from different lines */
+    const b = await ask('How are game files usually structured?');
+    const both = await ask('do these fit?', null, {
+      about: [{ turn: t.id, idea: '1' }, { turn: b.id }, { turn: 'nope' }, { turn: t.id, idea: '9' }],
+    });
+    assert.equal(both.about.length, 2);
+    assert.match(
+      heard(),
+      /asks about them together:\n- From the answer to "how to sell tickets":\n> Your own page\n> You keep[^\n]*\n> \n> Refunds are yours[\s\S]*- From the answer to "How are game files[\s\S]*do these fit\?$/,
+    );
+    R.place({ prep: m.id, spots: { ['i' + t.id + '.1.1']: [5, 6] }, show: { [t.id]: false } });
+    assert.deepEqual([t.ipos, t.split], [{ 1.1: [5, 6] }, undefined]);
+    R.drop({ prep: m.id });
+  },
+  async 'answers without headings can still be taken apart, and code never counts as a heading'() {
+    assert.deepEqual(
+      piecesOf('Two ways.\n\n- **SQL**: for tables\n- Files: for one shop\n\nI would start small.').ideas.map(
+        (x) => [x.title, x.text],
+      ),
+      [
+        ['SQL', 'for tables'],
+        ['Files', 'for one shop'],
+        ['I would start small.', ''],
+      ],
+    );
+    const x = ideasOf('Lead\n\n## 이유: 사람이 본다\n```\n# not a heading\n```\n## Risk: It breaks');
+    assert.deepEqual(
+      x.ideas.map((y) => [y.kind, y.title]),
+      [
+        ['point', '이유: 사람이 본다'],
+        ['worry', 'It breaks'],
+      ],
+    );
+    assert.equal(
+      ideaLine({ title: '**Files**', text: 'One is `enough`. More later.' }),
+      'Files: One is enough.',
+    );
+    assert.deepEqual(ideasOf('').ideas, []);
+    assert.deepEqual(piecesOf('Just this.').ideas, []);
+  },
+  async 'memos are yours alone: nothing an agent is told ever holds one'() {
+    const m = R.get(R.make({ title: 'Memos' }).prep);
+    R.memo({ prep: m.id, key: 'memo12345', text: 'SECRET before' });
+    await R.say({ prep: m.id, text: 'How are game files usually structured?' });
+    const t = m.turns[0];
+    R.memo({ prep: m.id, text: 'SECRET beside', up: 'a' + t.id });
+    R.memo({ prep: m.id, id: 'memo12345', text: 'SECRET changed' });
+    R.place({
+      prep: m.id,
+      regions: { region03: { pos: [0, 0], size: [900, 500], name: 'R' } },
+      into: { [t.id]: 'region03' },
+      memos: { memo12345: { pos: [3, 4], region: 'region03' } },
+    });
+    assert.deepEqual([m.memos[0].pos, m.memos[0].region, m.memos[1].up], [[3, 4], 'region03', 'a' + t.id]);
+    await R.say({ prep: m.id, from: t.id, text: 'go on' });
+    await R.say({ prep: m.id, text: 'make a plan', region: 'region03', make: 'region' });
+    A.take(m, { plan: m.plans[0].id });
+    const everything = [
+      fs.readFileSync(process.env.FAKE_LOG, 'utf8'),
+      JSON.stringify(m.plans),
+      JSON.stringify(m.notes),
+      JSON.stringify(A.data.chats),
+    ].join('');
+    assert.doesNotMatch(everything, /SECRET/);
+    R.cut({ prep: m.id, turn: t.id });
+    assert.equal(m.memos.length, 2);
+    assert.equal(m.memos[1].up, undefined); // your words stay when the answer goes
+    R.memo({ prep: m.id, id: 'memo12345', drop: true });
+    assert.equal(m.memos.length, 1);
+    R.drop({ prep: m.id });
+  },
+  async 'an answer can be read while it is written, without its report'() {
+    const m = R.get(R.make({ title: 'Live' }).prep);
+    heard.length = 0;
+    await R.say({ prep: m.id, text: 'how to sell tickets, take long' });
+    const live = heard.filter((x) => x.type === 'prepDoing' && x.doing?.live).map((x) => x.doing.live);
+    assert(live.length > 3);
+    assert(live.at(-1).includes('## todo: Ask the hall'));
+    assert(live.every((x) => !/```|gist/.test(x)));
+    assert(live[0].length < live.at(-1).length);
     R.drop({ prep: m.id });
   },
   async 'Try again still works after a plan file was saved'() {

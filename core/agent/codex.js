@@ -159,7 +159,8 @@ export function run(agent, key, mode, prompt, { session, fork, allow = [], optio
     said = text;
     out.all += text + '\n';
     if (phase === 'final_answer') final = text;
-    on({ k: 'said', t: agent.plain(text).slice(0, 200) });
+    const plain = agent.plain(text);
+    on({ k: 'said', t: plain.slice(0, 200), ...(mode === 'design' ? {} : { live: plain }) });
   };
 
   /* A command that failed because it needs the internet is one you can allow */

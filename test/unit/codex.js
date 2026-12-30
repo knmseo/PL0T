@@ -261,7 +261,7 @@ const tests = {
     let r = last();
     assert.equal(r.set['features.shell_tool'], false);
     assert.equal(r.set.web_search, 'live');
-    assert.equal(p.log[0].by, 'codex');
+    assert.equal(p.plans[0].log[0].by, 'codex');
     assert.equal(JSON.stringify(S.view(p).turns).includes('session'), false);
     await go('and sounds?', C);
     const q = lastC();

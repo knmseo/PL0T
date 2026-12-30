@@ -12,6 +12,7 @@ export const REMEMBERED = {
   wheel: 'auto', // 'zoom' or 'scroll' when it guesses your mouse wrong
   lines: true, // on the map
   updates: true, // say when there is a new version
+  notice: false, // a notice from your computer when an answer is ready
 
   // How you left things
   tokens: false, // the details under an answer
@@ -29,6 +30,7 @@ export const REMEMBERED = {
   'closed:': null, // folders on the map
   'spots:': {}, // where things are on the map
   'chat:': null,
+  'queue:': null, // messages that wait in line
   'preview:': null,
   'design:': null,
   'bp:': {}, // where you put blocks in a blueprint

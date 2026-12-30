@@ -1,4 +1,5 @@
 /* Which files are folded, changed or linked, and how much the map starts with. */
+import { nameWindow } from '../../shell/notice.js';
 import { say } from '../../shared/menu.js';
 import { SOLO, store } from '../../shared/store.js';
 import { dirOf, w } from '../../shared/text.js';
@@ -47,44 +48,54 @@ export function setLevel(n) {
 }
 
 // ---------- project ----------
+const listIn = (map, k) => map.get(k) || map.set(k, []).get(k);
+
+/* Who uses whom, and who calls which function, looked up from both sides */
+function indexLinks() {
+  out = new Map();
+  into = new Map();
+  callers = new Map();
+  for (const l of P.links) {
+    listIn(out, l.from).push(l);
+    listIn(into, l.to).push(l);
+  }
+  for (const f of P.files)
+    for (const [id, flow] of [[null, f.load], ...f.funcs.map((x) => [x.id, x.flow])])
+      for (const i of flow)
+        if (i.to?.[1] != null)
+          listIn(callers, `${i.to[0] || f.path}#${i.to[1]}`).push({ file: f.path, fn: id, line: i.l });
+}
+
+/* The first look at a project: folders closed as they were left, or the quiet ones */
+function firstLook() {
+  defaultClosed = quietFolders(tree, P.links, FOLD[level()]);
+  const kept = store.get('closed:' + here());
+  shutFolders = new Set(kept || defaultClosed);
+  spots = new Map(kept ? Object.entries(store.get('spots:' + here())) : []);
+  startPanes();
+}
+
+/* Files that are gone aren't open or picked any more */
+function letGoOfGone() {
+  if (S.pick && !S.pick.endsWith('/') && !files.has(S.pick)) S.pick = null;
+  S.docs = S.docs.filter((d) => files.has(d.path));
+  if (!doc()) S.act = S.docs[0]?.id ?? null;
+}
+
 export function take(project) {
   const first = !P;
   const before = files;
   setProject(project);
   setFiles(new Map(P.files.map((f) => [f.path, f])));
-  out = new Map();
-  into = new Map();
-  for (const l of P.links) {
-    (out.get(l.from) || out.set(l.from, []).get(l.from)).push(l);
-    (into.get(l.to) || into.set(l.to, []).get(l.to)).push(l);
-  }
-  callers = new Map();
-  for (const f of P.files)
-    for (const [id, flow] of [[null, f.load], ...f.funcs.map((x) => [x.id, x.flow])])
-      for (const i of flow)
-        if (i.to && i.to[1] != null) {
-          const k = (i.to[0] || f.path) + '#' + i.to[1];
-          (callers.get(k) || callers.set(k, []).get(k)).push({ file: f.path, fn: id, line: i.l });
-        }
+  indexLinks();
   setTree(buildTree(P.files));
-  if (first) {
-    defaultClosed = quietFolders(tree, P.links, FOLD[level()]);
-    const kept = store.get('closed:' + here());
-    shutFolders = new Set(kept || defaultClosed);
-    spots = new Map(kept ? Object.entries(store.get('spots:' + here())) : []);
-    startPanes();
-  } else
-    for (const f of P.files) {
-      const o = before.get(f.path);
-      if (!o || o.text !== f.text) S.fresh.add(f.path);
-    }
-  if (S.pick && !S.pick.endsWith('/') && !files.has(S.pick)) S.pick = null;
-  S.docs = S.docs.filter((d) => files.has(d.path));
-  if (!doc()) S.act = S.docs[0]?.id ?? null;
+  if (first) firstLook();
+  else for (const f of P.files) if (before.get(f.path)?.text !== f.text) S.fresh.add(f.path);
+  letGoOfGone();
   if (!first) syncPanes();
   if (SOLO && /^(f1|code)$/.test(PANE) && !S.docs.length) return close();
   if (S.litName === 'changed') S.lit = changedSet().set;
-  document.title = P.name;
+  nameWindow(P.name);
   drawAll();
   if (first) frameMap();
 }

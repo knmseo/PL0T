@@ -17,55 +17,65 @@ import { reveal } from '../map/map.js';
 import { toLine } from './code.js';
 import { drawInside } from './inside.js';
 
-/* here: true follows a link inside the same pane. Otherwise the file gets its own pane, or the one it already has. */
-export function openFile(path, fn = null, line = null, here = false) {
-  if (!files.has(path)) return;
-  if (SOLO && !still && !(here && /^(f1|code)$/.test(PANE)) && !(PANE === 'f1' && path === S.open)) {
-    post({ to: 'main', do: 'open', path, fn, line });
-    opener?.focus();
-    return;
-  } // files open in the main window
-  if (!SOLO && !here && elsewhere('file:' + path, { do: 'open', path, fn, line })) return;
-  const f = files.get(path);
+/* Files open in the main window, unless this window is that file's own. true: another window has it now */
+function openedElsewhere(path, fn, line, here) {
+  const m = { do: 'open', path, fn, line };
+  if (!SOLO) return !here && elsewhere('file:' + path, m);
+  if (still || (here && /^(f1|code)$/.test(PANE)) || (PANE === 'f1' && path === S.open)) return false;
+  post({ to: 'main', ...m });
+  opener?.focus();
+  return true;
+}
+
+/* The doc that will show it: the one it already has, the one you're in, or a new one. -> whether it was open */
+function docFor(path, here) {
   const have = !here && S.docs.find((d) => d.path === path);
   const blank = () => ({ path, fn: null, mark: null, shown: new Set(), q: '', top: 0 });
+  const d = doc();
   if (have) S.act = have.id;
-  else if (here && doc()) {
-    const d = doc();
+  else if (here && d) {
     if (here !== 'back') d.back.push({ path: d.path, fn: d.fn, shown: d.shown, top: bodyOf(d.id).scrollTop });
     if (d.path !== path) Object.assign(d, blank());
   } else {
     let n = 1;
-    while (S.docs.some((d) => d.id === 'f' + n)) n++;
+    while (S.docs.some((x) => x.id === 'f' + n)) n++;
     S.last = S.act;
-    S.docs.push({ id: 'f' + n, back: [], ...blank() });
     S.act = 'f' + n;
+    S.docs.push({ id: S.act, back: [], ...blank() });
   }
-  S.pick = path;
-  S.lit = null;
-  S.litName = '';
-  S.focus = S.act;
-  if (fn != null || !have) S.fn = fn;
-  if (S.full && S.full !== S.act) S.full = null;
-  if (fn != null)
+  return !!have;
+}
+
+/* Unfolds the function you asked for and the ones around it. A file with one big function starts with that one open. */
+function unfold(f, fn, have) {
+  if (fn != null) {
     for (let x = f.funcs.find((k) => k.id === fn); x; x = f.funcs.find((k) => k.id === x.parent))
       S.shown.add(x.id);
-  else if (!have && !S.shown.size) {
+  } else if (!have && !S.shown.size) {
     const big = f.funcs.filter((x) => x.parent == null);
     if (big.length === 1) S.shown.add(big[0].id);
   }
+}
+
+/* here: true follows a link inside the same pane. Otherwise the file gets its own pane, or the one it already has. */
+export function openFile(path, fn = null, line = null, here = false) {
+  if (!files.has(path) || openedElsewhere(path, fn, line, here)) return;
+  const f = files.get(path);
+  const have = docFor(path, here);
+  Object.assign(S, { pick: path, lit: null, litName: '', focus: S.act });
+  if (fn != null || !have) S.fn = fn;
+  if (S.full && S.full !== S.act) S.full = null;
+  unfold(f, fn, have);
   syncPanes();
   drawAll();
   if (S.auto) frameMap();
   else reveal(path);
   const box = bodyOf(S.act);
   if (!have) box.scrollTop = 0;
-  if (fn != null) {
-    const x = f.funcs.find((k) => k.id === fn);
-    const el = box.querySelector(`.fn[data-id="${fn}"]`);
-    if (el) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 14;
-    toLine(line || x.line);
-  } else if (line) toLine(line);
+  const el = fn != null && box.querySelector(`.fn[data-id="${fn}"]`);
+  if (el) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 14;
+  const to = line || f.funcs.find((k) => k.id === fn)?.line;
+  if (to) toLine(to);
   focusPane(S.act);
   follow();
 }

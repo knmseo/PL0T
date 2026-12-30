@@ -1,109 +1,120 @@
 /* What the buttons in Prep do, and its keys. */
-import { T, agentOptions } from '../panels/chat/state.js';
-import { talkKey } from '../panels/chat/talk.js';
+import { nextItem } from '../shared/typing.js';
+import { agentOptions } from '../panels/chat/state.js';
+import { talkKey } from '../panels/chat/talk-keys.js';
+import { prepAsk } from './ask.js';
+import { foldBox, markIdea } from './box-menu.js';
+import { blankKey, typed } from './boxes.js';
+import { planFrom, planOfRegion } from './make.js';
+import { askMany, copyMany, pickNone, planFromMany } from './many.js';
+import { newMemo } from './memos.js';
+import { NOTEKIND } from './notes.js';
+import { findStep, stepCount } from './plan.js';
+import { drawPrep } from './prep.js';
+import { dropBlank, regionNotes, seePlan, seeTurn } from './space.js';
+import { R, keepPrep, nameOfTurn, newPrep, planNow, planTitle, prepDo, prepNow } from './state.js';
 import { $, esc } from '../shared/dom.js';
 import { openMenu, say } from '../shared/menu.js';
-import { askFor, sure, tall } from '../shared/parts.js';
+import { askFor, sure } from '../shared/parts.js';
 import { SOLO } from '../shared/store.js';
-import { ago, w } from '../shared/text.js';
+import { ago, num, w } from '../shared/text.js';
 import { comboOf } from '../shell/commands.js';
+import { showFinder } from '../shell/finder.js';
 import { HEAR } from '../shell/window-talk.js';
 import { PREP, elsewhere, popPrep, post, prepWhat } from '../shell/windows.js';
-import { blankKey, newKey, typed } from './boxes.js';
-import { NOTEKIND, findStep } from './plan.js';
-import { drawPrep } from './prep.js';
-import { dropBlank, focusBlank, regionNotes, seeTurn } from './space.js';
-import { R, keepPrep, nameOfTurn, newPrep, prepDo, prepNow, prepOfTurn } from './state.js';
-
-// ---------- saying something ----------
-/* what: { from, words, pos, key, reply }. True when it's on its way. */
-export async function prepSay(p, text, what = {}) {
-  text = text.trim();
-  if (!p || !text) return false;
-  if (what.from && p.turns.find((t) => t.id === what.from)?.running) {
-    say(w('busy'));
-    return false;
-  }
-  const key = what.key || newKey();
-  if (R.id === p.id) R.next = 'a' + key;
-  const r = await prepDo('say', { prep: p.id, ...what, key, text, options: agentOptions() });
-  const ok = !!(r.started || r.turn || r.gone);
-  if (r.trouble) say(w('pf_' + r.trouble), 6000);
-  else if (r.busy) say(w('busy'));
-  if (!ok && R.next === 'a' + key) R.next = null;
-  return ok;
-}
-
-/* Picked answers go on from the answer that asked */
-export const prepReply = (id, text) => {
-  const p = prepOfTurn(id);
-  return prepSay(p, text, {
-    from: id,
-    reply: true,
-    ...(R.id === p?.id && R.plane?.box.has('a' + id) ? { pos: R.plane.freeSpot('a' + id) } : {}),
-  });
-};
 export const prepEdit = (change) => {
   const p = prepNow();
-  const plan = structuredClone(p.plan);
+  const x = planNow(p);
+  const plan = structuredClone(x.plan);
   if (change(plan) === false) return;
-  p.plan = plan;
-  prepDo('edit', { prep: p.id, plan });
+  x.plan = plan;
+  prepDo('edit', { prep: p.id, of: x.id, plan });
   drawPrep();
 };
 
-/* Puts words in the box you're typing in, or in a new one, in whichever window the space is */
-export function prepAsk(text) {
-  if (PREP?.part === 'plan') return void elsewhere('main', { do: 'prepask', text });
-  if (!SOLO && elsewhere(prepWhat('space'), { do: 'prepask', text })) return;
-  if (!R.blanks.some((x) => !x.sent)) R.plane?.ask();
-  const b = R.blanks.findLast((x) => !x.sent);
-  const k = b && blankKey(b);
-  const f = b && $('prep').querySelector(`[data-keep="${k}"]`);
-  if (!f) return;
-  if (text) {
-    f.value = T.draft[k] = [typed(b), text].filter(Boolean).join('\n');
-    tall(f);
-    keepPrep();
-  }
-  focusBlank(b);
-  f.setSelectionRange(f.value.length, f.value.length);
+/* The menu behind a plan's name: every plan of this project, and what you can do with this one */
+function plansMenu(t, p) {
+  const b = t.getBoundingClientRect();
+  const now = planNow(p);
+  const pick = (x) => [
+    '',
+    () => {
+      Object.assign(R, { plan: x.id, v: null, edit: null });
+      keepPrep();
+      drawPrep();
+    },
+    '',
+    `${x === now ? '&gt;' : '&nbsp;'} ${esc(planTitle(p, x))} <small>${num(stepCount(x.plan), 'stepsN')}</small>`,
+  ];
+  openMenu(b.left, b.bottom + 4, [
+    ...p.plans.map(pick),
+    null,
+    [
+      'pl_rename',
+      async () => {
+        const v = await askFor(w('pl_rename'), [{ value: planTitle(p, now) }], w('r_save'));
+        if (v) prepDo('renamePlan', { prep: p.id, of: now.id, name: v[0] });
+      },
+    ],
+    ['pl_ask', () => prepAsk('', now.id)],
+    [
+      'pl_drop',
+      async () => {
+        if (await sure(`${planTitle(p, now)}: ${w('pl_dropSure')}`, w('g_drop')))
+          prepDo('dropPlan', { prep: p.id, of: now.id });
+      },
+    ],
+  ]);
 }
 
-export async function prepClick(what, d, p, t) {
-  const pl = R.plane;
-  if (what === 'newask') return pl.ask();
-  if (what === 'zin' || what === 'zout') return pl.zoom(what === 'zin' ? 1.25 : 0.8);
-  if (what === 'fit') return pl.fit();
-  if (what === 'tidy') return pl.tidy();
-  if (what === 'newregion') return pl.sketch();
-  if (what === 'regionnotes') return regionNotes(d.id);
-  if (what === 'regionmenu') {
+const boxAt = (t) => t.closest('[data-box]').dataset.box;
+
+/* What the buttons in Prep do, by the word in data-r. p: the project, pl: the open space, t: the button */
+const BUTTONS = {
+  newask: ({ pl }) => pl.ask(),
+  newmemo: ({ pl }) => newMemo(pl.pick),
+  planhere: ({ pl }) => (pl.zone ? planOfRegion(pl.zone) : planFrom(pl.pick)),
+  regionplan: ({ d }) => planOfRegion(d.id),
+  plans: ({ t, p }) => plansMenu(t, p),
+  seeplan: ({ d }) => seePlan(d.id),
+  find: () => showFinder(),
+  mark: ({ t, d }) => markIdea(boxAt(t), d.as),
+  unfold: ({ t }) => foldBox(boxAt(t)),
+  askmany: () => askMany(),
+  planmany: () => planFromMany(),
+  copymany: () => copyMany(),
+  nomany: () => pickNone(),
+  zin: ({ pl, what }) => pl.zoom(what === 'zin' ? 1.25 : 0.8),
+  fit: ({ pl }) => pl.fit(),
+  tidy: ({ pl }) => pl.tidy(),
+  newregion: ({ pl }) => pl.sketch(),
+  regionnotes: ({ d }) => regionNotes(d.id),
+  regionmenu: ({ t, pl, d }) => {
     const b = t.getBoundingClientRect();
     pl.chooseArea(d.id);
     return pl.on.areaMenu(d.id, b.left, b.bottom + 4);
-  }
-  if (what === 'toregion' || what === 'toline') {
+  },
+  toregion: ({ what, d }) => {
     const see = { do: 'prepbox', id: what === 'toline' ? 'q' + d.id : d.id };
     return elsewhere(PREP?.part === 'plan' ? 'main' : prepWhat('space'), see) ? undefined : HEAR.prepbox(see);
-  }
-  if (what === 'notekind') {
+  },
+  notekind: ({ t, p, d }) => {
     const b = t.getBoundingClientRect();
     return openMenu(
       b.left,
       b.bottom + 4,
       Object.entries(NOTEKIND).map(([k, v]) => [v, () => prepDo('note', { prep: p.id, id: d.id, kind: k })]),
     );
-  }
-  if (what === 'goturn') return seeTurn(d.id);
-  if (what === 'showspace') return elsewhere(prepWhat('space'), { do: 'prepask' });
-  if (what === 'boxmenu') {
+  },
+  goturn: ({ d }) => seeTurn(d.id),
+  showspace: () => elsewhere(prepWhat('space'), { do: 'prepask' }),
+  boxmenu: ({ t, pl }) => {
     const b = t.getBoundingClientRect();
     const id = t.closest('[data-box]').dataset.box;
     pl.choose(id);
     return pl.on.menu(id, b.left, b.bottom + 4);
-  }
-  if (what === 'lines') {
+  },
+  lines: ({ t, p, pl }) => {
     const b = t.getBoundingClientRect();
     openMenu(
       b.left,
@@ -124,28 +135,31 @@ export async function prepClick(what, d, p, t) {
     );
     $('menu').style.top = Math.max(6, b.top - $('menu').offsetHeight - 4) + 'px';
     return;
-  }
-  if (what === 'popout') popPrep(d.id);
-  else if (what === 'comeback') close();
-  else if (what === 'showplan') elsewhere(prepWhat('plan'), { do: 'prepsee', tab: R.tab });
-  else if (what === 'step') {
+  },
+  popout: ({ d }) => popPrep(d.id),
+  comeback: () => close(),
+  showplan: () => elsewhere(prepWhat('plan'), { do: 'prepsee', tab: R.tab }),
+  step: ({ d }) => {
     R.more.has(d.id) ? R.more.delete(d.id) : R.more.add(d.id);
     if (R.edit?.id === d.id) R.edit = null;
     drawPrep();
-  } else if (what === 'edit') {
+  },
+  edit: ({ d }) => {
     R.edit = { id: d.id };
     drawPrep();
     $('prepPlan').querySelector('.gform input')?.focus();
-  } else if (what === 'noedit') {
+  },
+  noedit: () => {
     R.edit = null;
     document.activeElement.blur();
     drawPrep();
-  } else if (what === 'cut')
+  },
+  cut: ({ d }) =>
     prepEdit((x) => {
       const [a, i] = findStep(x, d.id);
       a.steps.splice(i, 1);
-    });
-  else if (what === 'up' || what === 'down')
+    }),
+  up: ({ d, what }) =>
     prepEdit((x) => {
       const [a, i] = findStep(x, d.id);
       const k = x.parts.indexOf(a);
@@ -157,8 +171,8 @@ export async function prepClick(what, d, p, t) {
         if (!b) return false;
         what === 'up' ? b.steps.push(s) : b.steps.unshift(s);
       }
-    });
-  else if (what === 'addstep') {
+    }),
+  addstep: async ({ d }) => {
     const v = await askFor(
       w('r_newstep'),
       [{ label: w('r_title') }, { label: w('r_detail'), tall: true, free: true }],
@@ -168,33 +182,41 @@ export async function prepClick(what, d, p, t) {
       prepEdit((x) => {
         x.parts.find((y) => y.id === d.id).steps.push({ title: v[0], detail: v[1], check: '', files: [] });
       });
-  } else if (what === 'addpart') {
+  },
+  addpart: async () => {
     const v = await askFor(w('r_newpart'), [{ label: w('r_title') }], w('r_add'));
     if (v?.[0].trim())
       prepEdit((x) => {
         x.parts.push({ title: v[0], steps: [] });
       });
-  } else if (what === 'about') {
-    const [a, i] = findStep(p.plan, d.id);
-    prepAsk(`${w('r_aboutText')} "${a.steps[i].title}": `);
-  } else if (what === 'version') {
+  },
+  about: ({ p, d }) => {
+    const x = planNow(p);
+    const [a, i] = findStep(x.plan, d.id);
+    prepAsk(`${w('r_aboutText')} "${a.steps[i].title}": `, x.id);
+  },
+  version: ({ d }) => {
     R.v = R.v === +d.v ? null : +d.v;
     drawPrep();
-  } else if (what === 'see' || what === 'seenotes') {
-    const m = { do: 'prepsee', tab: what === 'see' ? 'log' : 'notes', v: +d.v || 0 };
+  },
+  see: ({ what, d }) => {
+    const m = { do: 'prepsee', tab: what === 'see' ? 'log' : 'notes', plan: d.id, v: +d.v || 0 };
     if (!elsewhere(prepWhat('plan'), m)) HEAR.prepsee(m);
-  } else if (what === 'back') {
+  },
+  back: async ({ d, p }) => {
     if (await sure(`${w('r_backSure')} ${d.v}?`, w('r_back'))) {
       R.tab = 'plan';
-      prepDo('back', { prep: p.id, v: +d.v });
+      prepDo('back', { prep: p.id, of: planNow(p).id, v: +d.v });
     }
-  } else if (what === 'dropnote') prepDo('note', { prep: p.id, id: d.id, drop: true });
-  else if (what === 'again') {
+  },
+  dropnote: ({ p, d }) => prepDo('note', { prep: p.id, id: d.id, drop: true }),
+  again: ({ p, d }) => {
     prepDo('again', { prep: p.id, turn: d.id, options: agentOptions() }).then((x) => {
       if (x.trouble) say(w('pf_' + x.trouble), 6000);
     });
-  } else if (what === 'new') newPrep();
-  else if (what === 'menu') {
+  },
+  new: () => newPrep(),
+  menu: ({ t, p }) => {
     const b = t.getBoundingClientRect();
     openMenu(b.left, b.bottom + 4, [
       ['r_new', () => prepClick('new', {})],
@@ -212,96 +234,103 @@ export async function prepClick(what, d, p, t) {
         },
       ],
     ]);
-  }
+  },
+};
+BUTTONS.zout = BUTTONS.zin;
+BUTTONS.toline = BUTTONS.toregion;
+BUTTONS.down = BUTTONS.up;
+BUTTONS.seenotes = BUTTONS.see;
+
+export async function prepClick(what, d, p, t) {
+  const pl = R.plane;
+  return BUTTONS[what]?.({ pl, what, d, t, p });
 }
 
-export function prepKey(e, cmd, typing, hot) {
-  const done = () => {
-    e.preventDefault();
-    return true;
-  };
-  const c = e.code;
-  const id = cmd?.id;
-  const inPlan = $('prepPlan').contains(document.activeElement);
-  const pl = R.plane;
-  if (id === 'popout' || (SOLO && id === 'close')) {
-    done();
+/* In a field of Prep: a note or a region's name, or a prompt */
+function prepTyping(e, c, done) {
+  const pane = R.plane?.pane;
+  if (e.target.dataset.keep?.startsWith('memo:')) {
+    if (c === 'Enter' && !e.isComposing && nextItem(e.target)) return done();
+    if (c !== 'Escape') return;
+    e.target.blur();
+    pane?.focus({ preventScroll: true });
+    return done();
+  }
+  if (e.target.dataset.note || e.target.dataset.region) {
+    if (c !== 'Escape' && (c !== 'Enter' || e.isComposing)) return;
+    e.target.blur();
+    if (c === 'Escape') pane?.focus({ preventScroll: true });
+    return done();
+  }
+  if (talkKey(e) || c !== 'Escape') return;
+  const b = R.blanks.find((x) => blankKey(x) === e.target.dataset.keep);
+  if (b && !typed(b)) dropBlank(b);
+  else {
+    e.target.blur();
+    if (b) pane.focus({ preventScroll: true });
+  }
+  done();
+}
+
+/* Commands that do something of their own in Prep, by their id */
+const PREP_KEYS = {
+  popout() {
     if (SOLO) close();
-    else popPrep(inPlan ? 'plan' : 'space');
-    return true;
-  }
-  if (SOLO && id === 'projects') {
-    done();
-    post({ to: 'main', do: 'run', id });
-    opener?.focus();
-    return true;
-  }
-  if (typing && !hot) {
-    if (e.target.dataset.note || e.target.dataset.region) {
-      if (c === 'Enter' && !e.isComposing) {
-        e.target.blur();
-        return done();
-      }
-      if (c === 'Escape') {
-        e.target.blur();
-        pl?.pane.focus({ preventScroll: true });
-        return done();
-      }
-      return true;
-    }
-    if (talkKey(e)) return true;
-    if (c === 'Escape') {
-      const b = R.blanks.find((x) => blankKey(x) === e.target.dataset.keep);
-      if (b && !typed(b)) dropBlank(b);
-      else {
-        e.target.blur();
-        if (b) pl.pane.focus({ preventScroll: true });
-      }
-      return done();
-    }
-    return true;
-  }
-  if (['settings', 'projects', 'more', 'less', 'stop'].includes(id)) {
-    done();
-    if (id === 'stop') {
-      const l = prepNow().turns.filter((x) => x.running);
-      const t = l.find((x) => x.id === R.at?.slice(1)) || l.at(-1);
-      if (t) prepDo('stop', { id: t.id });
-    } else cmd.run();
-    return true;
-  }
-  const bp = R.tab === 'blue' && $('prepPlan').querySelector('.bpbox')?.bp;
-  const button = e.target.matches('button,a') && /Enter|Space/.test(c);
-  if (
-    bp &&
-    bp.host.contains(document.activeElement) &&
-    (!hot || comboOf(e) === 'Mod+KeyZ') &&
-    !button &&
-    bp.key1(e, comboOf(e))
-  )
-    return true;
-  if (!prepNow()) return true;
-  if (id === 'focusLeft') {
-    done();
-    (
-      $('prepPlan').querySelector('.bpbox:not([hidden]) .bpview') || $('prepPlan').querySelector('.scroll')
-    ).focus({ preventScroll: true });
-    return true;
-  }
-  if (id === 'focusRight') {
-    done();
-    pl?.pane.focus({ preventScroll: true });
-    return true;
-  }
-  if (id === 'prompt') {
-    done();
-    if (pl?.zone) return (pl.ask(), true);
+    else popPrep($('prepPlan').contains(document.activeElement) ? 'plan' : 'space');
+  },
+  stop() {
+    const l = prepNow().turns.filter((x) => x.running);
+    const t = l.find((x) => x.id === R.at?.slice(1)) || l.at(-1);
+    if (t) prepDo('stop', { id: t.id });
+  },
+  focusLeft() {
+    const plan = $('prepPlan');
+    (plan.querySelector('.bpbox:not([hidden]) .bpview') || plan.querySelector('.scroll')).focus({
+      preventScroll: true,
+    });
+  },
+  focusRight: () => R.plane?.pane.focus({ preventScroll: true }),
+  prompt() {
+    const pl = R.plane;
+    if (pl?.zone) return pl.ask();
     const from = pl?.pick && pl.source(pl.pick);
     if (from) pl.ask({ from });
     else prepAsk('');
-    return true;
-  }
-  if (typing && comboOf(e) === 'Mod+KeyZ') return true;
-  if (pl && !inPlan && !button && (!hot || comboOf(e) === 'Mod+KeyZ')) pl.press(e, comboOf(e));
-  return true;
+  },
+};
+const ALWAYS = new Set(['settings', 'projects', 'more', 'less']);
+
+/* A key for the blueprint, or for the space */
+function prepPanelKey(e, c, hot) {
+  const combo = comboOf(e);
+  const mine = !hot || combo === 'Mod+KeyZ';
+  const button = e.target.matches('button,a') && /Enter|Space/.test(c);
+  if (!mine || button) return;
+  const bp = R.tab === 'blue' && $('prepPlan').querySelector('.bpbox')?.bp;
+  if (bp && bp.host.contains(document.activeElement) && bp.key1(e, combo)) return;
+  if (prepNow() && !$('prepPlan').contains(document.activeElement)) R.plane?.press(e, combo);
+}
+
+export function prepKey(e, cmd, typing, hot) {
+  const c = e.code;
+  const id = cmd?.id;
+  const done = () => e.preventDefault();
+  if (id === 'find' || comboOf(e) === 'Mod+KeyF') {
+    done();
+    showFinder();
+  } else if (id === 'popout' || (SOLO && id === 'close')) {
+    done();
+    PREP_KEYS.popout();
+  } else if (SOLO && id === 'projects') {
+    done();
+    post({ to: 'main', do: 'run', id });
+    opener?.focus();
+  } else if (typing && !hot) prepTyping(e, c, done);
+  else if (ALWAYS.has(id)) {
+    done();
+    cmd.run();
+  } else if (prepNow() && Object.hasOwn(PREP_KEYS, id || '')) {
+    done();
+    PREP_KEYS[id]();
+  } else if (!typing) prepPanelKey(e, c, hot);
 }

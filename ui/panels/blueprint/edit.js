@@ -127,50 +127,58 @@ export function bpSave(bp, f) {
   });
 }
 
-export function bpDo(bp, what, d = {}) {
-  if (what === 'none') bpPick(bp, null);
-  else if (what === 'fit') bp.fit();
-  else if (what === 'in') bp.zoom(1.25);
-  else if (what === 'out') bp.zoom(1 / 1.25);
-  else if (what === 'tidy') {
+/* What the buttons and keys of a blueprint do, by the word in data-bp */
+const DO = {
+  none: ({ bp }) => bpPick(bp, null),
+  fit: ({ bp }) => bp.fit(),
+  in: ({ bp }) => bp.zoom(1.25),
+  out: ({ bp }) => bp.zoom(1 / 1.25),
+  tidy: ({ bp }) => {
     bp.at = {};
     bp.keep();
     bp.cols = bp.fitCols();
     bpPlace(bp);
     bpDrawTools(bp);
-  } else if (what === 'undo') bpTakeBack(bp);
-  else if (what === 'cut') bpCutPicked(bp);
-  else if (what === 'edit') {
+  },
+  undo: ({ bp }) => bpTakeBack(bp),
+  cut: ({ bp }) => bpCutPicked(bp),
+  edit: ({ bp }) => {
     const s = bp.sel;
     if (!bp.can || !s || s.t === 'wire') return;
     bp.edit = { t: s.t, for: s.id + Date.now() };
     bpDrawFoot(bp);
-  } else if (what === 'noedit') {
+  },
+  noedit: ({ bp }) => {
     if (bp.edit?.back) bp.list = 'bad';
     bp.edit = null;
     bpDrawFoot(bp);
     bpDrawTools(bp);
     bp.pane.focus({ preventScroll: true });
-  } else if (what === 'after') {
+  },
+  after: ({ bp }) => {
     if (bp.act) bpAddAction(bp, null, bp.act.id);
     else if (bp.step) bpAddAction(bp, bp.step.id);
-  } else if (what === 'addto') bpAddAction(bp, d.id);
-  else if (what === 'step') {
+  },
+  addto: ({ bp, d }) => bpAddAction(bp, d.id),
+  step: ({ bp }) => {
     const at =
       bp.step?.id ||
       (bp.act && PLAN.stepsOf(bp.doc).find((s) => s.blocks.some((b) => b.id === bp.act.id))?.id);
     bp.sel ||= { t: 'step', id: PLAN.stepsOf(bp.doc).at(-1)?.id };
     bp.edit = { t: 'step', isNew: true, after: at, for: 'new' + Date.now() };
     bpDrawFoot(bp);
-  } else if (what === 'ask') {
+  },
+  ask: ({ bp }) => {
     const b = bp.act;
     const s = bp.step;
     if (b) bp.todo.ask(`${b.id} (${w('k_' + b.kind)} ${PLAN.aimText(b)}): `);
     else if (s) bp.todo.ask(`${s.id} (${s.title}): `);
-  } else if (what === 'layout') {
+  },
+  layout: ({ bp, d }) => {
     const s = PLAN.stepsOf(bp.doc).find((x) => x.id === d.id);
     bp.todo.ask(`Lay out the actions of step ${s.id} (${s.title}).`);
-  } else if (what === 'up' || what === 'down') {
+  },
+  up: ({ bp, what }) => {
     const l = PLAN.stepsOf(bp.doc);
     const i = l.findIndex((s) => s.id === bp.sel.id);
     const o = l[i + (what === 'up' ? -1 : 1)];
@@ -179,20 +187,28 @@ export function bpDo(bp, what, d = {}) {
         t: 'step',
         id: l[i].id,
       }).then(() => bp.revealFrame(bp.sel?.id));
-  } else if (what === 'bad' || what === 'key') {
+  },
+  bad: ({ bp, what }) => {
     bp.edit = null;
     bp.list = bp.list === what ? null : what;
     bpDrawFoot(bp);
     bpDrawTools(bp);
-  } else if (what === 'nolist') {
+  },
+  nolist: ({ bp }) => {
     bp.list = null;
     bp.sel = null;
     bpMark(bp);
     bpDrawFoot(bp);
     bpDrawTools(bp);
     bp.pane.focus({ preventScroll: true });
-  } else if (what === 'mend')
-    bp.todo.mend(`${w('bp_mendSay')}\n${PLAN.problems(bp.doc, bp.s.flags).join('\n')}`);
+  },
+  mend: ({ bp }) => bp.todo.mend(`${w('bp_mendSay')}\n${PLAN.problems(bp.doc, bp.s.flags).join('\n')}`),
+};
+DO.down = DO.up;
+DO.key = DO.bad;
+
+export function bpDo(bp, what, d = {}) {
+  return DO[what]?.({ bp, d, what });
 }
 
 /* From the list: show the block, or go straight to the field that needs it */

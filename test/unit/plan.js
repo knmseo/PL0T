@@ -424,7 +424,7 @@ if (!WIN)
       const m = S.make({ title: 'Shop' });
       const p = S.get(m.prep);
       const go = (text) => S.say({ prep: p.id, from: p.turns.at(-1)?.id || null, text });
-      const at = () => path.join(S.files.dir, p.file);
+      const at = () => path.join(S.files.dir, p.plans[0].file);
       await go('make a plan');
       assert.doesNotMatch(fs.readFileSync(at(), 'utf8'), /^note /m);
       /* what a line noted is its own */ S.data.preps.find((x) => x === p).notes = [];
@@ -435,8 +435,8 @@ if (!WIN)
       );
       await go('add a step');
       assert.doesNotMatch(prompt(), /THE PLAN NOW/);
-      assert.equal(p.log.length, 2);
-      assert.deepEqual(S.view(p).flags, []);
+      assert.equal(p.plans[0].log.length, 2);
+      assert.deepEqual(S.view(p).plans[0].flags, []);
       fs.writeFileSync(
         at(),
         fs
@@ -445,8 +445,8 @@ if (!WIN)
           .replace('Data lives in one JSON file', 'Data lives in SQLite'),
       );
       S.readFiles();
-      assert.equal(p.log.at(-1).message, 'Edited in the plan file');
-      assert.equal(p.plan.parts[1].steps[0].title, 'By hand');
+      assert.equal(p.plans[0].log.at(-1).message, 'Edited in the plan file');
+      assert.equal(p.plans[0].plan.parts[1].steps[0].title, 'By hand');
       {
         const n = p.notes.find((x) => !x.line);
         assert.equal(n.text, 'Data lives in SQLite');
@@ -454,14 +454,14 @@ if (!WIN)
       }
       await go('ok?');
       assert.match(prompt(), /By hand[\s\S]*SQLite/);
-      const e = structuredClone(p.plan);
+      const e = structuredClone(p.plans[0].plan);
       e.parts[1].steps[0].title = 'On the page';
       S.edit({ prep: p.id, plan: e });
-      assert.equal(p.plan.parts[1].steps[0].blocks.length, 2);
-      assert.deepEqual(p.plan.passes, [['a2', 'cart', 'a4', 'items']]);
+      assert.equal(p.plans[0].plan.parts[1].steps[0].blocks.length, 2);
+      assert.deepEqual(p.plans[0].plan.passes, [['a2', 'cart', 'a4', 'items']]);
       fs.writeFileSync(path.join(S.files.dir, 'from-a-friend.md'), T0);
       S.readFiles();
-      const q = S.data.preps.find((x) => x.file === 'from-a-friend.md');
+      const q = S.data.preps.find((x) => x.plans[0]?.file === 'from-a-friend.md');
       assert.equal(q.title, 'Show how many items are in the cart');
       assert.equal(q.notes[0].text, 'Beside the total');
       S.drop({ prep: q.id });
@@ -480,7 +480,7 @@ if (!WIN)
       assert.equal(new Set(d.plan.steps.map((s) => s.id)).size, 4);
       assert.equal(
         new Set(d.plan.steps.flatMap((s) => s.blocks.map((b) => b.id))).size,
-        P.actsOf(p.plan).length + 1,
+        P.actsOf(p.plans[0].plan).length + 1,
       );
       assert.match(fs.readFileSync(file(B, d), 'utf8'), /note \w+ decision \| Data lives in SQLite/);
       clearTimeout(B.timer);

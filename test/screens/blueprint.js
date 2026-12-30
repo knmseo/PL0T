@@ -398,7 +398,7 @@ async function main() {
     await wait(300);
     check(
       'editing there makes a version',
-      (await evaluate(() => prepNow().log.length)) === 2 &&
+      (await evaluate(() => planNow()?.log.length)) === 2 &&
         (await page.innerText('#prepPlan .bpall')).includes('keeps the cart'),
     );
     await page.keyboard.press('Control+z');

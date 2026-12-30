@@ -98,29 +98,37 @@ export async function hubDo(op, b = {}, done = '') {
   return r;
 }
 
+/* Why it can't be merged yet, the most important reason first. -> [how it looks, what it says] */
+function standsAt(p) {
+  const some = (state) => p.checks.some((c) => c.state === state);
+  if (p.draft) return ['dim', 'u_isDraft'];
+  if (p.mergeable === false) return ['warn', 'u_clash'];
+  if (p.no.length) return ['warn', 'u_wants'];
+  if (some('bad')) return ['warn', 'u_red'];
+  if (p.step === 'behind') return ['warn', 'u_behind'];
+  if (some('wait')) return ['dim', 'u_running'];
+  if (p.step === 'blocked') return ['warn', 'u_blocked'];
+  return p.mergeable == null ? ['dim', 'u_unknown'] : ['ok', 'u_ready'];
+}
+
+function overHtml(p) {
+  const merged = p.state === 'merged';
+  const leave =
+    merged && G.s?.head === p.head ? gbtn('leaveMerged', `${w('g_switch')}: ${esc(p.base)}`, 'main') : '';
+  return `<div class="gdo"><span class="${merged ? 'ok' : 'dim'}">${w(merged ? 'u_wasMerged' : 'u_wasClosed')}${p.mergedBy ? ' ' + esc(p.mergedBy) : ''}</span>${leave}</div>`;
+}
+
 /* Where a pull request stands, in one line, and what can be done about it */
 export function standing(p) {
+  if (p.state !== 'open') return overHtml(p);
   const s = Q.s;
-  const b = p.checks.filter((c) => c.state === 'bad').length;
-  const wait = p.checks.some((c) => c.state === 'wait');
-  if (p.state !== 'open')
-    return `<div class="gdo"><span class="${p.state === 'merged' ? 'ok' : 'dim'}">${w(p.state === 'merged' ? 'u_wasMerged' : 'u_wasClosed')}${p.mergedBy ? ' ' + esc(p.mergedBy) : ''}</span>${p.state === 'merged' && G.s?.head === p.head ? gbtn('leaveMerged', `${w('g_switch')}: ${esc(p.base)}`, 'main') : ''}</div>`;
-  const line = p.draft
-    ? ['dim', 'u_isDraft']
-    : p.mergeable === false
-      ? ['warn', 'u_clash']
-      : p.no.length
-        ? ['warn', 'u_wants']
-        : b
-          ? ['warn', 'u_red']
-          : p.step === 'behind'
-            ? ['warn', 'u_behind']
-            : wait
-              ? ['dim', 'u_running']
-              : p.step === 'blocked'
-                ? ['warn', 'u_blocked']
-                : p.mergeable == null
-                  ? ['dim', 'u_unknown']
-                  : ['ok', 'u_ready'];
-  return `<div class="gdo"><span class="${line[0]}">${w(line[1])}${p.no.length && line[1] === 'u_wants' ? ': ' + esc(p.no.join(', ')) : ''}</span><span class="gbs">${p.step === 'behind' ? gbtn('updatePr', w('u_update')) : ''}${p.draft && (p.mine || s?.canPush) ? gbtn('readyPr', w('u_markReady')) : ''}${s?.canMerge && !p.draft ? gbtn('mergePr', w('u_merge'), 'main', p.mergeable === false) : ''}</span></div>${s?.canMerge ? '' : `<p class="dim">${w('u_onlyOwner')} ${esc(s?.base.owner || '')}</p>`}`;
+  const [look, says] = standsAt(p);
+  const who = says === 'u_wants' ? ': ' + esc(p.no.join(', ')) : '';
+  const acts = [
+    p.step === 'behind' ? gbtn('updatePr', w('u_update')) : '',
+    p.draft && (p.mine || s?.canPush) ? gbtn('readyPr', w('u_markReady')) : '',
+    s?.canMerge && !p.draft ? gbtn('mergePr', w('u_merge'), 'main', p.mergeable === false) : '',
+  ].join('');
+  const owner = s?.canMerge ? '' : `<p class="dim">${w('u_onlyOwner')} ${esc(s?.base.owner || '')}</p>`;
+  return `<div class="gdo"><span class="${look}">${w(says)}${who}</span><span class="gbs">${acts}</span></div>${owner}`;
 }

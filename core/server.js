@@ -4,19 +4,147 @@ import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
-import { accounts, installed, signIn, stopSignIn } from './agent/accounts.js';
-import { HOST, MOST, ROOT, WAIT } from './config.js';
-import { download, downloading, repos, stopDownload } from './git/download.js';
+import { stopSignIn } from './agent/accounts.js';
+import { HOST, MOST, ROOT } from './config.js';
+import { downloading } from './git/download.js';
 import { openPrep } from './prep/prep.js';
-import { readProject } from './project/project.js';
+import { actionFor } from './server/actions.js';
 import * as desk from './server/desk.js';
 import { openProject } from './server/open-project.js';
 import { pageFile, startPage } from './server/page.js';
+import { Pages } from './server/pages.js';
+import { questionFor } from './server/questions.js';
 import * as news from './server/update.js';
 import { readJson, startedAs } from './shared/disk.js';
 import { openOut } from './shared/programs.js';
 
 const VERSION = readJson(path.join(ROOT, 'package.json')).version;
+
+/* What is open: Prep always, and one project at most (now). questions.js and actions.js work on this. */
+class App {
+  constructor(restart) {
+    this.restart = restart;
+    this.now = null;
+    this.pages = new Pages();
+    this.send = (msg) => this.pages.send(msg);
+    this.prep = openPrep(this.send);
+  }
+
+  get busy() {
+    const { now } = this;
+    return (
+      downloading() ||
+      this.prep.busy ||
+      (!!now &&
+        (!!now.git.busy ||
+          now.agent.busy ||
+          now.agent.data.posts.some((p) => p.comments.some((c) => c.running))))
+    );
+  }
+
+  /* A project that was closed can still finish something. Its news must not reach the next one. */
+  go(dir) {
+    this.now?.close();
+    const me = {};
+    this.now = me;
+    Object.assign(
+      me,
+      openProject(dir, (msg) => {
+        if (this.now === me) this.send(msg);
+      }),
+    );
+    desk.used(dir);
+  }
+
+  open({ path: p }) {
+    const dir = desk.clean(p);
+    if (!desk.isDir(dir)) return { why: 'nofolder' };
+    if (desk.tooBig(dir)) return { why: 'big' };
+    if (this.now?.dir !== dir) this.go(dir);
+    return { ok: true };
+  }
+
+  close() {
+    this.now?.close();
+    this.now = null;
+  }
+
+  async update() {
+    if (this.busy) return { why: 'busy' };
+    const r = await news.update();
+    if (r.ok && this.restart) {
+      r.restarts = true;
+      setTimeout(this.restart, 300);
+    }
+    return r;
+  }
+
+  stop() {
+    this.now?.close();
+    this.prep.agent.stopAll();
+    this.prep.flush();
+    desk.savePrefs();
+    stopSignIn();
+    for (const res of this.pages.listening) res.end();
+  }
+}
+
+/** The ways to answer one request. */
+function replies(res) {
+  const reply = (code, type, body) => {
+    res.writeHead(code, {
+      'Content-Type': type + '; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      ...(type === 'text/html' ? { 'Content-Security-Policy': `frame-src http://${HOST}:*` } : {}),
+    });
+    res.end(body);
+  };
+  return {
+    reply,
+    no: (code, why) => reply(code, 'text/plain', why),
+    /** Runs something and sends what comes of it. */
+    async run(fn, ...args) {
+      try {
+        reply(200, 'application/json', JSON.stringify((await fn(...args)) ?? null));
+      } catch (e) {
+        reply(500, 'text/plain', String(e.message));
+      }
+    },
+  };
+}
+
+/* Changes only come from this app's own page: right key, right origin, JSON body */
+const fromUs = (req) =>
+  (!req.headers.origin || new URL(req.headers.origin).host === req.headers.host) &&
+  /^application\/json/.test(req.headers['content-type'] || '');
+
+function readBody(req, done) {
+  let body = '';
+  req.setEncoding('utf8');
+  req.on('data', (d) => {
+    body += d;
+    if (body.length > MOST.request) req.destroy();
+  });
+  req.on('end', () => done(body || '{}'));
+}
+
+function act(app, req, name, { no, run }) {
+  if (!fromUs(req)) return no(403, 'Not from the app');
+  readBody(req, (body) => {
+    let b;
+    try {
+      b = JSON.parse(body);
+    } catch {
+      return no(400, 'Bad request');
+    }
+    const fn = actionFor(app, name);
+    if (!fn) return no(404, 'Not found');
+    if (fn === 'closed') return no(409, 'No project is open');
+    run(async () => (await fn(b)) ?? {});
+  });
+}
 
 /* Starts with a project, or without one: then the window opens on the list of projects.
    window: it runs behind its own window instead of a terminal (desktop/open.js); restart: starts it again after an update. */
@@ -28,270 +156,40 @@ export function start(
     root = path.resolve(root);
     if (!fs.statSync(root).isDirectory()) throw Error('Not a folder: ' + root);
   }
-  const listeners = new Set();
-  let now = null;
-  let seen = Date.now();
-  let flying = 0;
-  let coming = Date.now() + WAIT.firstPage; // until then a page is expected to show up
-  /* Pages that are open. One only leaves this list when it says goodbye: a lost connection is not a closed window (a sleeping laptop, a slow project).
-     Panels in windows of their own close with the main one, so its goodbye counts for all: one that crashed never says its own. */
-  const pages = new Set();
-  let newest = ''; // their names start with the time they opened, so an older window that finds its way back can be told to close
-  const busy = () =>
-    downloading() ||
-    prep.busy ||
-    (!!now &&
-      (!!now.git.busy ||
-        now.agent.busy ||
-        now.agent.data.posts.some((p) => p.comments.some((c) => c.running))));
-  const update = async () => {
-    if (busy()) return { why: 'busy' };
-    const r = await news.update();
-    if (r.ok && restart) {
-      r.restarts = true;
-      setTimeout(restart, 300);
-    }
-    return r;
-  };
-  const send = (msg) => {
-    const line = `data: ${JSON.stringify(msg)}\n\n`;
-    for (const r of listeners) r.write(line);
-  };
-  const prep = openPrep(send); // open all the time, whichever project is
-  /* A project that was closed can still finish something. Its news must not reach the next one. */
-  const go = (dir) => {
-    now?.close();
-    const me = {};
-    now = Object.assign(
-      me,
-      openProject(dir, (m) => {
-        if (now === me) send(m);
-      }),
-    );
-    desk.used(dir);
-  };
-  const open = ({ path: p }) => {
-    const dir = desk.clean(p);
-    if (!desk.isDir(dir)) return { why: 'nofolder' };
-    if (desk.tooBig(dir)) return { why: 'big' };
-    if (now?.dir !== dir) go(dir);
-    return { ok: true };
-  };
-  if (root) go(root);
-  const server = http.createServer((req, res) => {
-    seen = Date.now();
-    const url = new URL(req.url, 'http://x');
-    const live = url.pathname === '/api/events';
-    if (!live) {
-      flying++;
-      res.on('close', () => {
-        flying--;
-        seen = Date.now();
-      });
-    }
-    const host = (req.headers.host || '').replace(/:\d+$/, '');
-    const reply = (code, type, body) => {
-      res.writeHead(code, {
-        'Content-Type': type + '; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer',
-        ...(type === 'text/html' ? { 'Content-Security-Policy': `frame-src http://${HOST}:*` } : {}),
-      });
-      res.end(body);
-    };
-    if (host !== HOST && host !== 'localhost') return reply(403, 'text/plain', 'Local only');
-    if (url.pathname.startsWith('/api/')) {
-      if (url.searchParams.get('key') !== key) return reply(403, 'text/plain', 'Wrong key');
-      const json = (x) => reply(200, 'application/json', JSON.stringify(x));
-      if (url.pathname === '/api/home')
-        return json({ open: now?.dir || null, list: desk.listed(), has: installed() });
-      if (url.pathname === '/api/browse') return json(desk.browse(url.searchParams.get('path')));
-      if (!now && /^\/api\/(project|talk|git|hub|preview|design)/.test(url.pathname))
-        return reply(409, 'text/plain', 'No project is open');
-      if (url.pathname === '/api/project') {
-        try {
-          return reply(200, 'application/json', JSON.stringify(readProject(now.dir)));
-        } catch (e) {
-          return reply(500, 'text/plain', String(e.message));
-        }
-      }
-      if (url.pathname === '/api/events') {
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
-        res.write(': hi\n\n');
-        coming = 0;
-        const me = url.searchParams.get('me') || '';
-        if (newest && parseInt(me) < parseInt(newest)) {
-          res.end(`data: ${JSON.stringify({ type: 'moved', to: newest })}\n\n`);
-          return;
-        }
-        if (me) pages.add(me);
-        listeners.add(res);
-        req.on('close', () => {
-          listeners.delete(res);
-          seen = Date.now();
-        });
-        return;
-      }
-      if (url.pathname === '/api/talk') return reply(200, 'application/json', JSON.stringify(now.agent.data));
-      if (url.pathname === '/api/prep') return json(prep.all());
-      const wait = (p) => {
-        p.then(json).catch((e) => reply(500, 'text/plain', String(e.message)));
-      };
-      if (url.pathname === '/api/repos') return wait(repos());
-      if (url.pathname === '/api/preview') return wait(now.preview.open());
-      if (url.pathname === '/api/design') return wait(now.design.open());
-      const on = /^\/api\/hub\/(state|prs|issues|pr|issue|draft|people)$/.exec(url.pathname);
-      if (on) {
-        const v = url.searchParams.get('v') || '';
-        return wait(on[1] === 'state' ? now.hub.state(v === 'again') : now.hub[on[1]](v));
-      }
-      const look = /^\/api\/git(?:\/(log|diff|show))?$/.exec(url.pathname);
-      if (look) {
-        const q = (k) => url.searchParams.get(k) || '';
-        const { git } = now;
-        const go =
-          look[1] === 'log'
-            ? git.log({ all: q('all') === '1', q: q('q').slice(0, 200), file: q('file'), n: q('n') })
-            : look[1] === 'diff'
-              ? git.diff(q('file'))
-              : look[1] === 'show'
-                ? git.show(q('hash'))
-                : git.state();
-        go.then((x) => reply(200, 'application/json', JSON.stringify(x))).catch((e) =>
-          reply(500, 'text/plain', String(e.message)),
-        );
-        return;
-      }
-      if (url.pathname === '/api/accounts') {
-        accounts(now?.dir || process.cwd()).then((a) => reply(200, 'application/json', JSON.stringify(a)));
-        return;
-      }
-      /* Changes only come from this app's own page: right key, right origin, JSON body */
-      const act = req.method === 'POST' && /^\/api\/do\/(\w+)$/.exec(url.pathname);
-      if (act) {
-        const from = req.headers.origin;
-        if (
-          (from && new URL(from).host !== req.headers.host) ||
-          !/^application\/json/.test(req.headers['content-type'] || '')
-        )
-          return reply(403, 'text/plain', 'Not from the app');
-        let body = '';
-        req.setEncoding('utf8');
-        req.on('data', (d) => {
-          body += d;
-          if (body.length > MOST.request) req.destroy();
-        });
-        req.on('end', async () => {
-          let b;
-          try {
-            b = JSON.parse(body || '{}');
-          } catch {
-            return reply(400, 'text/plain', 'Bad request');
-          }
-          const { agent, git, hub, preview, design } = now || {};
-          const soon = (go) =>
-            Promise.race([go, new Promise((ok) => setTimeout(() => ok({ started: true }), 60))]);
-          const PREP = {
-            make: () => prep.make(b),
-            rename: () => prep.rename(b),
-            drop: () => prep.drop(b),
-            say: () => soon(prep.say(b)),
-            again: () => soon(prep.again(b)),
-            place: () => prep.place(b),
-            link: () => prep.link(b),
-            cut: () => prep.cut(b),
-            stop: () => prep.stop(b),
-            edit: () => prep.edit(b),
-            lines: () => prep.lines(b),
-            back: () => prep.back(b),
-            note: () => prep.note(b),
-            take: () => {
-              const x = prep.get(b.prep);
-              return x && agent ? agent.take(x, b) : { empty: true };
-            },
-          };
-          const MINE = {
-            prep: () => (Object.hasOwn(PREP, b.do) ? PREP[b.do]() : { why: 'unknown' }),
-            notes: () => news.notes(),
-            make: () => desk.make(b),
-            download: () => download(b, send),
-            stopDownload: () => stopDownload(),
-            open: () => open(b),
-            close: () => {
-              now?.close();
-              now = null;
-            },
-            forget: () => {
-              desk.forget(String(b.path));
-              return { list: desk.listed() };
-            },
-            pref: () => desk.setPref(b.k, b.v),
-            bye: () => {
-              if (String(b.me) === newest) pages.clear();
-              else pages.delete(String(b.me));
-              coming = 0;
-            },
-            onlyMe: () => {
-              newest = String(b.me);
-              for (const x of pages) if (x !== String(b.me)) pages.delete(x);
-              send({ type: 'moved', to: String(b.me) });
-            },
-            link: () => ({ ok: openOut(b.url) }),
-            version: () => news.version(),
-            check: () => news.check(),
-            update: () => update(),
-            signin: () => ({ started: signIn(b.who, send) }),
-          };
-          const DO = {
-            preview: () => preview.act(b),
-            draw: () => soon(agent.draw(b)),
-            use: () => agent.use(b),
-            design: () => (['rename', 'see', 'drop'].includes(b.do) ? design[b.do](b) : { why: 'unknown' }),
-            say: () => soon(agent.say(b)),
-            build: () => soon(agent.build(b)),
-            stop: () => agent.stop(b.id),
-            plan: () => agent.setPlan(b.chat, b.plan || {}),
-            lines: () => agent.lines(b),
-            undo: () => agent.undoTurn(b.chat, b.turn),
-            dropChat: () => agent.dropChat(b.chat),
-            post: () => agent.post(b),
-            reply: () => agent.reply(b),
-            mark: () => agent.mark(b),
-            retry: () => agent.retry(b),
-            dropPost: () => agent.dropPost(b.post),
-            git: () => git.act(b),
-            hub: () => hub.act(b),
-          };
-          const fn = Object.hasOwn(MINE, act[1])
-            ? MINE[act[1]]
-            : Object.hasOwn(DO, act[1])
-              ? DO[act[1]]
-              : null;
-          if (!fn) return reply(404, 'text/plain', 'Not found');
-          if (!now && !Object.hasOwn(MINE, act[1])) return reply(409, 'text/plain', 'No project is open');
-          try {
-            reply(200, 'application/json', JSON.stringify((await fn()) ?? {}));
-          } catch (e) {
-            reply(500, 'text/plain', String(e.message));
-          }
-        });
-        return;
-      }
-      return reply(404, 'text/plain', 'Not found');
-    }
+  const app = new App(restart);
+  if (root) app.go(root);
+
+  /* A page, or a file it is made of */
+  const show = (url, { reply, no }) => {
     if (url.pathname !== '/') {
       const file = pageFile(url.pathname);
-      return file ? reply(200, file.type, file.text) : reply(404, 'text/plain', 'Not found');
+      return file ? reply(200, file.type, file.text) : no(404, 'Not found');
     }
     const mine = url.searchParams.get('key') === key;
-    if (mine) coming = Date.now() + WAIT.nextPage;
-    reply(
-      200,
-      'text/html',
-      startPage(mine && { WINDOW: window, VERSION, PREFS: Object.fromEntries(desk.allPrefs()) }),
-    );
-  });
+    if (mine) app.pages.loading();
+    const settings = { WINDOW: window, VERSION, PREFS: Object.fromEntries(desk.allPrefs()) };
+    reply(200, 'text/html', startPage(mine && settings));
+  };
+
+  const answer = (req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const name = url.pathname.startsWith('/api/') ? url.pathname.slice(5) : null;
+    const to = replies(res);
+    app.pages.heard(res, name === 'events');
+    const host = (req.headers.host || '').replace(/:\d+$/, '');
+    if (host !== HOST && host !== 'localhost') return to.no(403, 'Local only');
+    if (name === null) return show(url, to);
+    if (url.searchParams.get('key') !== key) return to.no(403, 'Wrong key');
+    if (name === 'events') return app.pages.listen(req, res, url.searchParams.get('me') || '');
+    const what = req.method === 'POST' && /^do\/(\w+)$/.exec(name)?.[1];
+    if (what) return act(app, req, what, to);
+    const fn = questionFor(app, name);
+    if (!fn) return to.no(404, 'Not found');
+    if (fn === 'closed') return to.no(409, 'No project is open');
+    to.run(fn, (k) => url.searchParams.get(k));
+  };
+
+  const server = http.createServer(answer);
   return new Promise((ok, no) => {
     server.on('error', no);
     server.listen(port, HOST, () =>
@@ -300,20 +198,12 @@ export function start(
         status: () => ({
           port: server.address()?.port,
           key,
-          dir: now?.dir,
-          watched: listeners.size,
-          pages: pages.size,
-          loading: flying > 0 || Date.now() < coming,
-          quiet: Date.now() - seen,
-          busy: busy(),
+          dir: app.now?.dir,
+          busy: app.busy,
+          ...app.pages.status(),
         }),
         stop: () => {
-          now?.close();
-          prep.agent.stopAll();
-          prep.flush();
-          desk.savePrefs();
-          stopSignIn();
-          for (const r of listeners) r.end();
+          app.stop();
           server.close();
         },
       }),

@@ -25,7 +25,14 @@ export function carry(old, now, ids = true) {
   return [...lost, ...now];
 }
 
-export const titleFrom = (text) => text.trim().replace(/\s+/g, ' ').slice(0, 70);
+/* A chat is called after its first words, without the signs of Markdown */
+export const titleFrom = (text) =>
+  text
+    .replace(/(\*\*|__|~~|`)(?=\S)(.*?\S)\1/g, '$2')
+    .replace(/^\s*(#+|[-*>])\s+/gm, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, 70);
 /* What was decided in Prep, for a conversation that starts */
 export const notesText = (notes) =>
   notes

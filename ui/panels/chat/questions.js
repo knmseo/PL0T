@@ -1,13 +1,13 @@
 /* What the agent asks you: options to press, or an answer of your own. */
-import { prepReply } from '../../prep/clicks.js';
+import { sendChat } from './chat.js';
+import { T } from './state.js';
+import { drawTalk } from './talk.js';
+import { prepReply } from '../../prep/ask.js';
 import { drawPrep } from '../../prep/prep.js';
 import { R } from '../../prep/state.js';
 import { esc } from '../../shared/dom.js';
 import { fileNamed, inlineText } from '../../shared/markdown.js';
 import { w } from '../../shared/text.js';
-import { sendChat } from './chat.js';
-import { T } from './state.js';
-import { drawTalk } from './talk.js';
 
 /* One question: picking an answer sends it, together with what you typed under it; or just type your own. Several: pick or type an answer to each, then send them together. */
 export const answerTo = (t, i) =>

@@ -24,65 +24,63 @@ export function readPlans(agent, quiet = false) {
     if (!quiet) agent.send({ type: 'chat', chat: c, quiet: true });
   };
   for (const c of [...agent.data.chats])
-    if (c.file && !(c.unsaved && c.plan)) {
-      // what couldn't be written yet is newer than the file
-      const p = agent.files.look(c.file, quiet);
-      if (p?.same) {
-        if (c.trouble) {
-          delete c.trouble;
-          tell(c);
-        }
-        continue;
-      }
-      if (p?.trouble) {
-        if (c.trouble !== p.trouble) {
-          c.trouble = p.trouble;
-          tell(c);
-        }
-        continue;
-      }
-      delete c.trouble;
-      if (!p) {
-        if (!c.plan || c.building || c.turns.some((t) => t.running)) continue;
-        agent.files.was.delete(c.file);
-        if (!c.turns.length) {
-          agent.data.chats = agent.data.chats.filter((x) => x !== c);
-          if (!quiet) agent.send({ type: 'gone', gone: c.id });
-        } else {
-          c.plan = null;
-          tell(c);
-        }
-        continue;
-      } // gone, for example on another branch
-      planToChat(agent, c, p);
-      tell(c);
-    }
+    if (c.file && !(c.unsaved && c.plan)) readPlan(agent, c, quiet, tell); // what couldn't be written yet is newer than the file
   for (const n of names)
-    if (!agent.data.chats.some((c) => c.file && agent.files.has([n], c.file))) {
-      const p = agent.files.look(n, true);
-      if (!p || p.trouble) continue;
-      let at = Date.now();
-      try {
-        at = fs.statSync(agent.files.at(n)).mtimeMs;
-      } catch {
-        /* now */
-      }
-      const c = {
-        id: id(),
-        title: p.doc.goal,
-        at,
-        active: at,
-        session: null,
-        plan: null,
-        file: n,
-        found: true,
-        turns: [],
-      };
-      planToChat(agent, c, p);
-      agent.data.chats.push(c);
-      tell(c);
-    }
+    if (!agent.data.chats.some((c) => c.file && agent.files.has([n], c.file))) chatForFile(agent, n, tell);
   agent.save();
+}
+
+/* The file of a chat that has one: the same as before, broken, gone, or changed */
+function readPlan(agent, c, quiet, tell) {
+  const p = agent.files.look(c.file, quiet);
+  if (p?.same || p?.trouble) {
+    if ((c.trouble || undefined) === p.trouble) return;
+    if (p.trouble) c.trouble = p.trouble;
+    else delete c.trouble;
+    return tell(c);
+  }
+  delete c.trouble;
+  if (!p) return planGone(agent, c, quiet, tell);
+  planToChat(agent, c, p);
+  tell(c);
+}
+
+/* For example on another branch. A chat that was only there for the plan goes too. */
+function planGone(agent, c, quiet, tell) {
+  if (!c.plan || c.building || c.turns.some((t) => t.running)) return;
+  agent.files.was.delete(c.file);
+  if (c.turns.length) {
+    c.plan = null;
+    return tell(c);
+  }
+  agent.data.chats = agent.data.chats.filter((x) => x !== c);
+  if (!quiet) agent.send({ type: 'gone', gone: c.id });
+}
+
+/* A plan without a chat, such as a teammate's, gets one */
+function chatForFile(agent, n, tell) {
+  const p = agent.files.look(n, true);
+  if (!p || p.trouble) return;
+  let at = Date.now();
+  try {
+    at = fs.statSync(agent.files.at(n)).mtimeMs;
+  } catch {
+    /* now */
+  }
+  const c = {
+    id: id(),
+    title: p.doc.goal,
+    at,
+    active: at,
+    session: null,
+    plan: null,
+    file: n,
+    found: true,
+    turns: [],
+  };
+  planToChat(agent, c, p);
+  agent.data.chats.push(c);
+  tell(c);
 }
 
 /* What the file says becomes the plan. Mockups and the step to stop after are yours alone, so they aren't in the file. */

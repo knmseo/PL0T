@@ -27,10 +27,6 @@ import { WITH, follow } from './window-talk.js';
 import { PANE, elsewhere } from './windows.js';
 
 export let placed = { panes: {}, bars: [] };
-let talkSeen = '';
-let gitSeen = '';
-let frameSeen = '';
-let blueSeen = false;
 
 function markFocus() {
   const many = Object.keys(placed.panes).length > 1;
@@ -38,20 +34,54 @@ function markFocus() {
     el.classList.toggle('focus', many && el.dataset.pane === S.focus);
 }
 
-export function placePanes() {
-  let tree = S.tree;
-  if (narrow()) {
-    const l = Tiles.leaves(tree);
-    const two = (
-      /^(chat|ask|git|diff|preview|design|blueprint)$/.test(S.focus)
-        ? [S.focus]
-        : S.focus === 'map' || S.focus === 'info' || !S.act
-          ? ['map', 'info']
-          : [S.act, S.pins.has(S.act) ? 'c' + S.act.slice(1) : 'code']
-    ).filter((x) => l.includes(x));
-    tree = two.length > 1 ? { dir: 'col', r: 0.56, a: two[0], b: two[1] } : two[0] || l[0] || null;
+/* In a narrow window at most two panels show: the one you're in, and the one that goes with it */
+function narrowTree(tree) {
+  const l = Tiles.leaves(tree);
+  let two;
+  if (/^(chat|ask|git|diff|preview|design|blueprint)$/.test(S.focus)) two = [S.focus];
+  else if (S.focus === 'map' || S.focus === 'info' || !S.act) two = ['map', 'info'];
+  else two = [S.act, S.pins.has(S.act) ? 'c' + S.act.slice(1) : 'code'];
+  two = two.filter((x) => l.includes(x));
+  return two.length > 1 ? { dir: 'col', r: 0.56, a: two[0], b: two[1] } : two[0] || l[0] || null;
+}
+
+function placeBars() {
+  if ($('bars').children.length !== placed.bars.length)
+    $('bars').innerHTML = placed.bars.map(() => '<div></div>').join('');
+  placed.bars.forEach((b, i) => {
+    const e = $('bars').children[i];
+    e.className = 'split ' + b.dir + (e.classList.contains('on') ? ' on' : '');
+    e.dataset.i = i;
+    putAt(e, b);
+  });
+}
+
+/* Panels draw nothing while they're hidden, so they draw when they come into view */
+const seenLast = {};
+const WHEN_SEEN = [
+  [['chat', 'ask'], () => drawTalk()],
+  [['git', 'diff'], () => drawGit()],
+  [
+    ['preview', 'design'],
+    () => {
+      drawPreview();
+      drawDesign();
+    },
+  ],
+  [['blueprint'], () => drawBlueprint()],
+];
+
+function drawSeen() {
+  for (const [ids, draw] of WHEN_SEEN) {
+    const now = ids.filter((x) => placed.panes[x]).join();
+    if (now === (seenLast[ids[0]] || '')) continue;
+    seenLast[ids[0]] = now;
+    if (map) draw();
   }
-  if (S.full) tree = S.full;
+}
+
+export function placePanes() {
+  const tree = S.full || (narrow() ? narrowTree(S.tree) : S.tree);
   placed = Tiles.place(tree, boxes());
   for (const el of document.querySelectorAll('.pane')) {
     if (!el.querySelector(':scope>.corner'))
@@ -61,41 +91,12 @@ export function placePanes() {
     if (b) putAt(el, b);
   }
   markFocus();
-  if ($('bars').children.length !== placed.bars.length)
-    $('bars').innerHTML = placed.bars.map(() => '<div></div>').join('');
-  placed.bars.forEach((b, i) => {
-    const e = $('bars').children[i];
-    e.className = 'split ' + b.dir + (e.classList.contains('on') ? ' on' : '');
-    e.dataset.i = i;
-    putAt(e, b);
-  });
+  placeBars();
   $('empty').hidden = !!tree;
   document.body.classList.toggle('blankpage', !tree);
   drawStart();
   mapResized();
-  const seen = ['chat', 'ask'].filter((x) => placed.panes[x]).join();
-  if (seen !== talkSeen) {
-    talkSeen = seen;
-    if (map) drawTalk();
-  }
-  const git = ['git', 'diff'].filter((x) => placed.panes[x]).join();
-  if (git !== gitSeen) {
-    gitSeen = git;
-    if (map) drawGit();
-  }
-  const fr = ['preview', 'design'].filter((x) => placed.panes[x]).join();
-  if (fr !== frameSeen) {
-    frameSeen = fr;
-    if (map) {
-      drawPreview();
-      drawDesign();
-    }
-  }
-  const bl = !!placed.panes.blueprint;
-  if (bl !== blueSeen) {
-    blueSeen = bl;
-    if (map) drawBlueprint();
-  }
+  drawSeen();
 }
 
 /* The map keeps fitting its pane until you pan or zoom; after that it keeps its middle in the middle */
@@ -126,46 +127,56 @@ function mapResized() {
   }
 }
 
+/* A panel's name, and what it shows now */
+const SUB = {
+  info: () => (S.pick ? base(S.pick) : P.name),
+  git: (id) => gitTitle(id),
+  diff: (id) => gitTitle(id),
+  preview: (id) => frameTitle(id),
+  design: (id) => frameTitle(id),
+  blueprint: () => blueTitle(),
+};
+
+function titleOf(id, k) {
+  if (k === 'file') {
+    const { path } = docOf(id);
+    return [base(path), dirOf(path)];
+  }
+  if (k === 'code') {
+    const d = id === 'code' ? codeDoc() : docOf(id);
+    return [w('p_code'), d ? base(d.path) : ''];
+  }
+  return [w('p_' + id), (SUB[id] || talkTitle)(id)];
+}
+
+const titleBtn = (attr, icon, word, key) =>
+  `<button ${attr} tabindex="-1" title="${w(word)}${keyText(key) ? ` (${keyText(key)})` : ''}" aria-label="${w(word)}">${icon}</button>`;
+
+function paneButtons(id, k) {
+  if (SOLO && id === PANE) return titleBtn(`data-shut="${id}"`, '&lt;-', 'w_back', 'close');
+  const big = S.full === id;
+  return (
+    (SOLO || !bus ? '' : titleBtn(`data-out="${id}"`, '-&gt;', 'w_out', 'popout')) +
+    titleBtn(`data-full="${id}"`, big ? 'v' : '^', big ? 'unfull' : 'full', 'full') +
+    titleBtn(`data-shut="${id}"`, 'x', k === 'file' ? 'closeFile' : 'closePane', 'close')
+  );
+}
+
 export function drawTitles() {
-  const tb = (attr, icon, word, key) =>
-    `<button ${attr} tabindex="-1" title="${w(word)}${keyText(key) ? ` (${keyText(key)})` : ''}" aria-label="${w(word)}">${icon}</button>`;
   for (const el of document.querySelectorAll('.pane')) {
     const id = el.dataset.pane;
-    const big = S.full === id;
-    const d = id === 'code' ? codeDoc() : docOf(id);
     const k = /^f\d/.test(id) ? 'file' : /^c\d|^code/.test(id) ? 'code' : id;
-    const [name, sub] =
-      k === 'file'
-        ? [base(d.path), dirOf(d.path)]
-        : k === 'code'
-          ? [w('p_code'), d ? base(d.path) : '']
-          : [
-              w('p_' + id),
-              id === 'info'
-                ? S.pick
-                  ? base(S.pick)
-                  : P.name
-                : id === 'git' || id === 'diff'
-                  ? gitTitle(id)
-                  : id === 'preview' || id === 'design'
-                    ? frameTitle(id)
-                    : id === 'blueprint'
-                      ? blueTitle()
-                      : talkTitle(id),
-            ];
+    const [name, sub] = titleOf(id, k);
+    const copies = TEXTY.test(id) && !(id === 'chat' && !chatNow());
     el.firstElementChild.innerHTML =
       `<b>${esc(name)}</b><span>${sub ? `<i>${esc(sub)}</i>` : ''}</span>` +
-      (TEXTY.test(id) && !(id === 'chat' && !chatNow())
+      (copies
         ? `<button class="cp" data-cp="pane:${id}" tabindex="-1" title="${w('cp_pane')}">${w('cp')}</button>`
         : '') +
       (k === 'code'
         ? `<button data-pin="${id}" tabindex="-1" title="${w('pinWhy')}">${w(id === 'code' ? 'pin' : 'unpin')}</button>`
         : '') +
-      (SOLO && id === PANE
-        ? tb(`data-shut="${id}"`, '&lt;-', 'w_back', 'close')
-        : (SOLO || !bus ? '' : tb(`data-out="${id}"`, '-&gt;', 'w_out', 'popout')) +
-          tb(`data-full="${id}"`, big ? 'v' : '^', big ? 'unfull' : 'full', 'full') +
-          tb(`data-shut="${id}"`, 'x', k === 'file' ? 'closeFile' : 'closePane', 'close'));
+      paneButtons(id, k);
     el.setAttribute('aria-label', name + (sub ? ', ' + sub : ''));
   }
 }

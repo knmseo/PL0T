@@ -1,41 +1,8 @@
 /* The code itself, coloured and with links in it. */
 import { esc } from '../../shared/dom.js';
 import { num, w } from '../../shared/text.js';
+import { tint } from '../../shared/tint.js';
 import { S, asDoc, bodyOf, doc, files } from '../../shell/state.js';
-
-const KEYWORDS =
-  'const let var function return if else for while do switch case break continue new class extends import export from default async await try catch finally throw typeof instanceof in of this null true false undefined def elif lambda None True False and or not with as pass raise yield create table select insert update delete where grant revoke policy language returns begin end'.split(
-    ' ',
-  );
-
-export function tint(text, l) {
-  if (!/Script|CSS|SQL|Python/.test(l)) return esc(text);
-  const cm =
-    l === 'SQL'
-      ? '--[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/'
-      : l === 'Python'
-        ? '#[^\\n]*|"""[\\s\\S]*?"""'
-        : l === 'CSS'
-          ? '\\/\\*[\\s\\S]*?\\*\\/'
-          : '\\/\\*[\\s\\S]*?\\*\\/|(?<![:\\\\\'"\\w/])\\/\\/[^\\n]*';
-  const re = new RegExp(
-    `(${cm})|('(?:[^'\\\\\\n]|\\\\.)*'|"(?:[^"\\\\\\n]|\\\\.)*")|\\b(${KEYWORDS.join('|')})\\b`,
-    l === 'SQL' ? 'gi' : 'g',
-  );
-  let h = '';
-  let at = 0;
-  const wrap = (c, s) =>
-    s
-      .split('\n')
-      .map((x) => x && `<span class="${c}">${esc(x)}</span>`)
-      .join('\n');
-  for (const m of text.matchAll(re)) {
-    if (l === 'CSS' && m[3]) continue;
-    h += esc(text.slice(at, m.index)) + wrap(m[1] ? 'c' : m[2] ? 's' : 'w', m[0]);
-    at = m.index + m[0].length;
-  }
-  return h + esc(text.slice(at));
-}
 
 /* The shared Code pane follows the file you're in. A pinned one stays with its own file. */
 export const codeDoc = () => {
