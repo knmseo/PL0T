@@ -2,6 +2,15 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.9.0, 30 December 2026
+- Prep is now an open space instead of chats side by side. Click an empty spot and a blank box appears to ask in. The answer hangs under it on a line.
+- Click an answer to go on from it, or drag from its edge to choose where. Do that twice from one answer and you have two branches.
+- Select words in an answer to ask about just those.
+- A question that hangs on nothing starts fresh: it knows the plan and the notes, but not what was said on the other lines.
+- Drag a title to move a box with everything after it. Zoomed out, each answer shows its title and a short summary.
+- Your Prep chats are still here: each became a line of boxes. PL0T keeps a copy of how they were.
+- Fixed: the menu to rename or delete a plan in Prep didn’t open.
+
 ## 1.8.2, 30 December 2026
 - The project map for inquiries is now off by default. In two comparisons it used about 5,000 tokens more, not fewer. You can turn it on in Settings, Coding agent.
 - Inquiries always know the current plan step, with or without the map.

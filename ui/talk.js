@@ -113,8 +113,8 @@ const asksHtml = (t, last) => {
 /* While typing only the count changes, so the text box is never redrawn under you */
 function countAnswers(t) { if (!t) return; const b = document.querySelector(`[data-answers="${t.id}"]`), n = answered(t); if (!b) return; b.disabled = !n; b.classList.toggle('main', n === t.report.asks.length); b.nextElementSibling.textContent = `${n} / ${t.report.asks.length}`; }
 /* The questions can be in a chat here or in one of Prep's */
-const turnOf2 = (id) => T.chats.flatMap((c) => c.turns).find((t) => t.id === id) || R.preps.flatMap((p) => p.chats).flatMap((c) => c.turns).find((t) => t.id === id);
-async function sendAnswers(t) { const x = answersText(t); if (!x) return; if (t.mode ? await sendChat(x, { refs: [], mode: t.mode, ...(t.design ? { design: { screen: t.design.screen, version: t.design.version || t.design.from } } : {}) }) : await prepSay(chatOfTurn(t.id), x)) { dropAnswers(t); t.mode ? drawTalk() : drawPrep(); } }
+const turnOf2 = (id) => T.chats.flatMap((c) => c.turns).find((t) => t.id === id) || R.preps.flatMap((p) => p.turns).find((t) => t.id === id);
+async function sendAnswers(t) { const x = answersText(t); if (!x) return; if (t.mode ? await sendChat(x, { refs: [], mode: t.mode, ...(t.design ? { design: { screen: t.design.screen, version: t.design.version || t.design.from } } : {}) }) : await prepReply(t.id, x)) { dropAnswers(t); t.mode ? drawTalk() : drawPrep(); } }
 /* What you said, then what came back: a block each, with the answer in short sections that each have a heading */
 const youSaid = (t, tag = '') => `<div class="who1"><b>${w('you')}</b>${tag}<span class="dim">${ago(t.at)}</span></div><div class="said">${esc(t.text).replace(/\n/g, '<br>')}${t.refs?.length ? `<div class="chips">${t.refs.map((x) => refChip(x)).join('')}</div>` : ''}</div>`;
 const claudeSaid = (t) => `<div class="who1 cl"><b>${AI[t.engine] || 'Claude'}</b>${t.took ? `<span class="dim">${Math.max(1, Math.round(t.took / 1000))}s</span>` : ''}${tokensHtml(t.tokens)}</div>`;

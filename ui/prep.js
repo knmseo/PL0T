@@ -1,11 +1,12 @@
 'use strict';
 /* Prep: think a project through before building it. These projects are apart from the ones in Dev, which can import a finished plan. The plan stays on the left, drawn like a git history: its parts and steps,
-   every version it went through, and the notes. On the right, any number of chats side by side. They all know the same things. */
-const R = { on: false, preps: [], id: null, tab: 'plan', open: [], at: null, more: new Set(), edit: null, v: null, stick: {}, wide: store.get('prepWide', 380), wideB: store.get('prepWideB', Math.round(innerWidth * .58)) };
+   every version it went through, and the notes. On the right is an open space (plane.js) where you ask: a question is a box, its answer a box under it, and from any answer you can go on in as many directions as you like. */
+const R = { on: false, preps: [], id: null, tab: 'plan', blanks: [], at: null, next: null, plane: null, more: new Set(), edit: null, v: null, wide: store.get('prepWide', 380), wideB: store.get('prepWideB', Math.round(innerWidth * .5)) };
 const prepNow = () => R.preps.find((p) => p.id === R.id) || null;
-const chatOfTurn = (id) => { for (const p of R.preps) for (const c of p.chats) if (c.turns.some((t) => t.id === id)) return { prep: p, chat: c }; return null; };
+const prepOfTurn = (id) => R.preps.find((p) => p.turns.some((t) => t.id === id)) || null, nameOfTurn = (t) => t.name || t.title || (t.words ? `“${t.words}” ` : '') + t.text.replace(/\s+/g, ' ').slice(0, 60);
 const prepDo = (what, body = {}) => { if (T.offline) { say(w('offline'), 5000); return Promise.resolve({}); } return api('prep', { ...body, do: what }).catch((e) => { say(e.message, 5000); return {}; }); };
-const keepPrep = () => SOLO || store.set('prep:' + R.id, { id: R.id, open: R.open, tab: R.tab });
+/* Blank boxes with something typed in them wait here until you come back */
+const blankKey = (b) => 'prep:' + b.id, typed = (b) => (T.draft[blankKey(b)] || '').trim() || b.sent, keepPrep = () => { clearTimeout(R.later); if (!SOLO && R.id) store.set('prep:' + R.id, { tab: R.tab, blanks: R.blanks.filter(typed).map(({ sent, ...b }) => ({ ...b, text: T.draft[blankKey(b)] || sent })) }); };
 const stepCount = (plan) => plan.parts.reduce((n, p) => n + p.steps.length, 0);
 
 // ---------- opening one ----------
@@ -15,13 +16,12 @@ const prepTitle = (p) => p?.title || w('r_untitled');
 async function loadPreps() { if (T.offline && !window.PREP_DATA) return; try { R.preps = (await (await fetch(window.PREP_DATA || 'api/prep' + location.search)).json()).preps || []; } catch { /* keep what there is */ } }
 function openPrep(id) {
   if (!SOLO && OUT.size && R.id !== id) { for (const k of OUT.keys()) post({ to: k, do: 'close' }); OUT.clear(); } // windows of the one you leave
-  const k = store.get('prep:' + id, {}); Object.assign(R, { on: true, id, edit: null, v: null, open: k.open || [], tab: k.tab || 'plan' }); pageSession.set(id); hideMenu(); $('home').hidden = true; document.body.classList.remove('nohome'); document.body.classList.add('prepping'); $('prep').hidden = false; $('prep').innerHTML = ''; document.activeElement?.blur?.(); drawPrep(); focusChat(); takeLate();
+  const k = store.get('prep:' + id, {}); if (R.on && R.id !== id) keepPrep(); Object.assign(R, { on: true, id, edit: null, v: null, next: null, at: null, blanks: (k.blanks || []).map(({ text, ...b }) => { T.draft[blankKey(b)] ??= text; return b; }), tab: k.tab || 'plan', plane: null }); pageSession.set(id); hideMenu(); $('home').hidden = true; document.body.classList.remove('nohome'); document.body.classList.add('prepping'); $('prep').hidden = false; $('prep').innerHTML = ''; document.activeElement?.blur?.(); drawPrep(); firstAsk(); takeLate();
 }
 async function newPrep() { if (!mayRun()) return; const v = await askFor(w('r_new'), [{ label: w('h_name'), hint: w('optional'), free: true }], w('h_makeit')); if (!v) return; const r = await prepDo('make', { title: v[0] }); if (!r.prep) return; await loadPreps(); openPrep(r.prep); }
-function prepBar() { const p = prepNow(); for (const e of document.querySelectorAll('[data-w]')) e.textContent = w(e.dataset.w); $('name').textContent = document.title = prepTitle(p); if (PREP) document.title = `${PREP.part === 'plan' ? w('plan1') : chatName(p, PREP.part)} - ${prepTitle(p)}`; $('branch').textContent = ''; document.documentElement.lang = lang; drawNew(); }
+function prepBar() { const p = prepNow(); for (const e of document.querySelectorAll('[data-w]')) e.textContent = w(e.dataset.w); $('name').textContent = document.title = prepTitle(p); if (PREP) document.title = `${PREP.part === 'plan' ? w('plan1') : w('r_space')} - ${prepTitle(p)}`; $('branch').textContent = ''; document.documentElement.lang = lang; drawNew(); }
 
 // ---------- the plan, on the left ----------
-const chatName = (p, id) => { const c = p.chats.find((x) => x.id === id); return c ? c.title || w('r_newchat') : ''; };
 function planTree(p) {
   const e = R.edit;
   if (!p.plan.parts.length) return planWarn(p) + `<p class="dim r_none">${w('r_noplan')}</p>`;
@@ -33,54 +33,87 @@ function stepNode(p, s, edit) {
     : `<div class="gmore">${s.detail ? `<div class="md">${md(s.detail)}</div>` : ''}${s.check ? `<p><span class="lab">${w('doneWhen')}</span><br>${esc(s.check)}</p>` : ''}${actionList(p.plan, s, p.flags)}${(s.blocks?.length ? s.touch || [] : s.files).length ? `<div class="chips">${(s.blocks?.length ? s.touch : s.files).map((f) => fileChip(f)).join('')}</div>` : ''}<div class="acts"><button data-r="about" data-id="${s.id}">${w('r_about')}</button><button data-r="edit" data-id="${s.id}">${w('y_edit')}</button><button data-r="up" data-id="${s.id}" aria-label="${w('r_up')}" title="${w('r_up')}">^</button><button data-r="down" data-id="${s.id}" aria-label="${w('r_down')}" title="${w('r_down')}">v</button><button data-r="cut" data-id="${s.id}">${w('remove')}</button></div></div>`}</li>`;
 }
 /* Newest first, like git log. Opening one shows what it changed and lets you go back to it. */
-const planLog = (p) => p.log.length ? `<ol class="gplan glog">${[...p.log].reverse().map((v, i) => { const open = R.v === v.v; return `<li class="gstep${open ? ' open' : ''}"><span class="node">*</span><button class="gline" data-r="version" data-v="${v.v}" aria-expanded="${open}"><span class="hi">${esc(v.message)}</span><br><span class="dim">v${v.v}, ${v.by === 'you' ? w('you') : AI[v.by] || 'Claude'}${v.chat && chatName(p, v.chat) ? `, ${esc(chatName(p, v.chat))}` : ''}, ${ago(v.at)}</span></button>${open ? `<div class="gmore">${v.diff.map((d) => `<div class="gd ${{ '+': 'add', '-': 'del', '~': 'mod' }[d.k]}"><b>${d.k}</b><span>${diffText(d)}</span></div>`).join('')}${i ? `<div class="acts"><button data-r="back" data-v="${v.v}">${w('r_back')}</button></div>` : ''}</div>` : ''}</li>`; }).join('')}</ol>` : `<p class="dim r_none">${w('r_nolog')}</p>`;
+const planLog = (p) => p.log.length ? `<ol class="gplan glog">${[...p.log].reverse().map((v, i) => { const open = R.v === v.v; return `<li class="gstep${open ? ' open' : ''}"><span class="node">*</span><button class="gline" data-r="version" data-v="${v.v}" aria-expanded="${open}"><span class="hi">${esc(v.message)}</span><br><span class="dim">v${v.v}, ${v.by === 'you' ? w('you') : AI[v.by] || 'Claude'}, ${ago(v.at)}</span></button>${open ? `<div class="gmore">${v.diff.map((d) => `<div class="gd ${{ '+': 'add', '-': 'del', '~': 'mod' }[d.k]}"><b>${d.k}</b><span>${diffText(d)}</span></div>`).join('')}<div class="acts">${p.turns.some((t) => t.id === v.turn) ? `<button data-r="goturn" data-id="${v.turn}">${w('r_goturn')}</button>` : ''}${i ? `<button data-r="back" data-v="${v.v}">${w('r_back')}</button>` : ''}</div></div>` : ''}</li>`; }).join('')}</ol>` : `<p class="dim r_none">${w('r_nolog')}</p>`;
 const noteList = (p) => [['decision', 'r_decided'], ['fact', 'r_learned']].map(([k, t]) => { const l = p.notes.filter((n) => n.kind === k); return l.length ? `<h3>${w(t)}</h3><ul class="notes">${l.map((n) => `<li><span>${esc(n.text)}</span><button class="x2" data-r="dropnote" data-id="${n.id}" aria-label="${w('remove')}: ${esc(n.text)}" title="${w('remove')}">x</button></li>`).join('')}</ul>` : ''; }).join('') || `<p class="dim r_none">${w('r_nonotes')}</p>`;
 
-// ---------- the chats, on the right ----------
-/* As many side by side as fit; opening one more closes the oldest */
-const room = () => Math.max(1, Math.floor($('prepChats').clientWidth / 400));
-function chatsShown(p) { if (PREP) return p.chats.filter((c) => c.id === PREP.part); const here1 = p.chats.filter((c) => !OUT.has(prepWhat(c.id, p.id))); let l = R.open.map((id) => here1.find((c) => c.id === id)).filter(Boolean); if (!l.length && here1.length) l = [here1[here1.length - 1]]; return l.slice(-room()); }
-function prepTurn(p, c, t, last) {
-  let h = `<article class="turn">${youSaid(t)}${claudeSaid(t)}<div class="ans">`; if (t.running) return h + doing(t.doing, t.at, t.id) + '</div></article>';
-  if (t.full) h += `<div class="md">${md(t.full)}</div>`; if (t.error) h += trouble(t, last ? `<button data-r="again" data-id="${t.id}">${w('again')}</button>` : '');
-  if (t.odd) h += `<p class="warn">! ${num(t.odd, 'pf_odd')}</p>`; const v = t.v && p.log.find((x) => x.v === t.v), n = (t.notes || []).filter((id) => p.notes.some((x) => x.id === id)).length;
-  if (v || n) h += `<div class="kept">${v ? `<button data-r="see" data-v="${v.v}"><b>v${v.v}</b> ${esc(v.message)}</button>` : ''}${n ? `<button data-r="seenotes">+ ${num(n, 'r_notesN')}</button>` : ''}</div>`;
-  if (t.report?.asks.length) h += asksBox(t, last); return h + '</div></article>';
+// ---------- the open space, on the right ----------
+const wordsHtml = (x) => (x ? `<blockquote class="quoted">${esc(x)}</blockquote>` : '');
+/* Every question and answer as boxes, then the blank ones you're typing in */
+function prepBoxes(p) {
+  const out = [], dots = `<button class="x2" data-r="boxmenu" aria-label="${w('r_more')}" title="${w('r_more')}">...</button>`;
+  for (const t of p.turns) {
+    const v = t.v && p.log.find((x) => x.v === t.v), n = (t.notes || []).filter((id) => p.notes.some((x) => x.id === id)).length, done = p.turns.some((x) => x.from === t.id && x.reply), title = t.title || (t.running ? '' : t.from ? '' : t.text.replace(/\s+/g, ' ').slice(0, 60));
+    out.push({ id: 'q' + t.id, up: t.from ? 'a' + t.from : null, side: 'beside', at: t.pos || null, cls: 'q', head: `<b>${w('you')}</b><span class="dim">${ago(t.at)}</span><span class="gap"></span>${dots}`, body: `${wordsHtml(t.words)}<div class="asked">${esc(t.text).replace(/\n/g, '<br>')}</div>`, far: esc(t.text.replace(/\s+/g, ' ').slice(0, 120)) });
+    out.push({ id: 'a' + t.id, up: 'q' + t.id, side: 'under', at: t.apos || null, grab: !t.running && !!t.full, cls: `a${t.running ? ' busy' : ''}`, head: `<b>${esc(title || AI[t.engine] || 'Claude')}</b><span class="dim">${title ? (AI[t.engine] || 'Claude') + (t.took ? ', ' : '') : ''}${t.took ? Math.max(1, Math.round(t.took / 1000)) + 's' : ''}</span>${tokensHtml(t.tokens)}<span class="gap"></span>${dots}`,
+      body: t.running ? doing(t.doing, t.at, t.id) : `${t.full ? `<div class="md">${md(t.full)}</div>` : ''}${t.error ? trouble(t, `<button data-r="again" data-id="${t.id}">${w('again')}</button>`) : ''}`,
+      foot: t.running ? '' : `${t.odd ? `<p class="warn">! ${num(t.odd, 'pf_odd')}</p>` : ''}${v || n ? `<div class="kept">${v ? `<button data-r="see" data-v="${v.v}"><b>v${v.v}</b> ${esc(v.message)}</button>` : ''}${n ? `<button data-r="seenotes">+ ${num(n, 'r_notesN')}</button>` : ''}</div>` : ''}${t.report?.asks.length ? asksBox(t, !done) : ''}`, far: `${t.title ? `<b>${esc(t.title)}</b>` : ''}${t.error ? `<span class="warn">! ${esc(w('err_' + t.error, t.engine || 'claude'))}</span>` : t.running ? w('pl_working') : esc((t.gist || t.full || '').replace(/[#*`]/g, '').slice(0, 260))}` });
+  }
+  for (const b of R.blanks) out.push(b.sent ? { id: 'q' + b.id, up: b.from ? 'a' + b.from : null, side: 'beside', at: b.at, cls: 'q', head: `<b>${w('you')}</b>`, body: `${wordsHtml(b.words)}<div class="asked">${esc(b.sent).replace(/\n/g, '<br>')}</div>` } : { id: 'q' + b.id, up: b.from ? 'a' + b.from : null, side: 'beside', at: b.at, fresh: true, cls: 'q pnew', body: wordsHtml(b.words) + composer(blankKey(b), w(b.from ? 'r_goon' : 'r_hint'), w('r_send'), '', '') });
+  return out;
+}
+function spaceTools(p) {
+  const on = p.turns.filter((t) => !t.from), out1 = T.offline || !bus ? '' : SOLO ? `<button class="x2" data-r="comeback" aria-label="${w('w_back')}" title="${w('w_back')}">&lt;-</button>` : OUT.has(prepWhat('plan')) ? '' : `<button class="x2" data-r="popout" data-id="space" aria-label="${w('w_out')}" title="${w('w_out')}">-&gt;</button>`;
+  return `${OUT.has(prepWhat('plan')) ? `<button data-r="showplan" title="${w('w_elsewhere')}">${w('plan1')} -&gt;</button>` : ''}<button data-r="newask" class="hi">+ ${w('r_newask')}</button><button data-r="zout" aria-label="${w('c_zoomOut')}" title="${w('c_zoomOut')}">-</button><button data-r="zin" aria-label="${w('c_zoomIn')}" title="${w('c_zoomIn')}">+</button><button data-r="fit">${w('fit')}</button>${on.length > 1 ? `<button data-r="lines">${w('r_lines')} ${on.length} v</button>` : ''}${p.turns.some((t) => t.apos || (t.from && t.pos)) ? `<button data-r="tidy" title="${w('r_tidyWhy')}">${w('tidy')}</button>` : ''}<span class="gap"></span>${out1}`;
+}
+/* What the space tells us */
+const prepSpace = () => ({
+  put, words: { get more() { return w('r_all'); }, get less() { return w('r_less'); }, get ask() { return w('r_about'); } }, wheel: () => store.get('wheel', 'auto'), kept: (k) => store.get('prepat:' + k), keep: (x) => { if (R.plane?.key) store.set('prepat:' + R.plane.key, x); }, pick: (id) => { R.at = id; },
+  ask({ from, at, words, soft }) {
+    if (!mayRun()) return; const up = from ? from.slice(1) : null, same = !words && up && R.blanks.find((b) => b.from === up && !b.words && !b.sent); if (same) return focusBlank(same); // you were already typing beside this answer
+    const b = { id: Math.random().toString(36).slice(2, 12).padEnd(8, '0'), from: up, at, ...(words ? { words } : {}) }; R.blanks = [...R.blanks.filter(typed), b]; drawPrep(); focusBlank(b, soft);
+  },
+  leave(id) { if (!$('menu').hidden) { hideMenu(); return true; } const l = R.blanks.filter((b) => typed(b) || 'q' + b.id === id); if (l.length === R.blanks.length) return false; R.blanks = l; drawPrep(); return true; },
+  moved(spots, quiet) {
+    const p = prepNow(), mine = {}; for (const [k, v] of Object.entries(spots)) { const b = R.blanks.find((x) => 'q' + x.id === k), t = !b && p.turns.find((x) => x.id === k.slice(1)); if (b) { if (v) b.at = v; } else if (t) { mine[k] = v; const what = k[0] === 'a' ? 'apos' : 'pos'; if (v) t[what] = v; else delete t[what]; } }
+    if (Object.keys(mine).length && !T.offline) prepDo('place', { prep: p.id, spots: mine }); if (!quiet) { keepPrep(); drawPrep(); }
+  },
+  async drop(id) {
+    const b = R.blanks.find((x) => 'q' + x.id === id), p = prepNow(); if (b) { if (typed(b) && !(await sure(w('r_dropBlank'), w('remove')))) return; return dropBlank(b); } const t = p.turns.find((x) => x.id === id.slice(1)); if (!t) return; const all = new Set([t.id]); for (let n = 0; n !== all.size;) { n = all.size; for (const x of p.turns) if (all.has(x.from)) all.add(x.id); }
+    if (await sure(all.size > 1 ? `${w('r_cutMany')} ${num(all.size - 1, 'r_after')}` : w('r_cutOne'), w('remove'))) { prepDo('cut', { prep: p.id, turn: t.id }); R.plane.pane.focus({ preventScroll: true }); }
+  },
+  menu(id, x, y) {
+    const p = prepNow(), t = p.turns.find((k) => k.id === id.slice(1)), pl = R.plane, from = pl.source(id), long = pl.el.get(id)?.matches('.cut,.open'); if (!t) return openMenu(x, y, [['remove', () => pl.on.drop(id), 'Del']]);
+    openMenu(x, y, [['r_beside', from ? () => pl.ask({ from }) : null, 'Enter'], ...(long ? [[pl.open.has(id) ? 'r_less' : 'r_all', () => pl.more(id), 'Space']] : []), ['r_copy', async () => { try { await navigator.clipboard.writeText(id[0] === 'a' ? t.full || '' : t.text); say(w('copied')); } catch { say(w('r_noCopy'), 5000); } }], ...((id[0] === 'a' ? t.apos : t.from && t.pos) ? [['r_usual', () => pl.remember({ [id]: null })]] : []), null, ['remove', () => pl.on.drop(id), 'Del']]);
+  },
+});
+const focusBlank = (b, soft) => { R.plane.lay(); const f = $('prep').querySelector(`[data-keep="${blankKey(b)}"]`); f?.focus({ preventScroll: true }); const go = () => { if (R.blanks.includes(b)) R.plane.show('q' + b.id, 60); }; soft ? setTimeout(go, 320) : go(); };
+const dropBlank = (b) => { R.blanks = R.blanks.filter((x) => x !== b); delete T.draft[blankKey(b)]; keepPrep(); drawPrep(); R.plane?.pane.focus({ preventScroll: true }); };
+/* Opening an empty project: a blank box waits in the middle. Otherwise the keys go to the space. */
+function firstAsk() { const p = prepNow(); if (!p || PREP?.part === 'plan') return; if (!p.turns.length && !R.blanks.length && !narrow() && !T.offline) R.plane?.ask(); else focusSpace(); }
+const focusSpace = () => { const b = R.blanks.findLast((x) => !x.sent); if (b && $('prep').querySelector(`[data-keep="${blankKey(b)}"]`)) focusBlank(b); else R.plane?.pane.focus({ preventScroll: true }); };
+function drawSpace(el, p) {
+  R.blanks = R.blanks.filter((b) => !p.turns.some((t) => t.id === b.id) && (!b.from || p.turns.some((t) => t.id === b.from))); const [box, none, tools] = el.children; if (!R.plane || R.plane.host !== box) R.plane = new Plane(box, prepSpace());
+  put(none, p.turns.length ? '' : `<div class="blank">${smallLogo()}<p class="hi">${w('r_blank')}</p><ul class="how">${[1, 2, 3, 4].map((k) => `<li>${w('r_how' + k)}</li>`).join('')}</ul></div>`); put(tools, spaceTools(p));
+  const last = [...p.turns].sort((a, b) => b.at - a.at)[0]; R.plane.draw(prepBoxes(p), { key: p.id, start: last && 'q' + last.id }); if (R.next && R.plane.box.has(R.next)) { const id = R.next; R.next = null; R.plane.choose(id); R.plane.show('q' + id.slice(1), 320); }
 }
 function drawPrep() {
   if (!R.on) return; prepBar(); const p = prepNow(), el = $('prep'); el.style.setProperty('--side', (R.tab === 'blue' ? R.wideB : R.wide) + 'px'); el.classList.toggle('blue', R.tab === 'blue');
-  if (!el.firstChild) { el.innerHTML = '<aside id="prepPlan" aria-label="Plan"><div class="r1"></div><div class="scroll" tabindex="-1"></div><div class="r3"></div><div class="bpbox" hidden></div></aside><div id="prepBar"></div><section id="prepChats"><div class="r1"></div><div class="cols"></div></section>'; new ResizeObserver(() => drawPrep()).observe($('prepChats')); }
-  const [a, sc, d, bb] = $('prepPlan').children, [top, cols] = $('prepChats').children; if (!p) return;
-  const v = p.log.at(-1)?.v || 0, planOut = OUT.has(prepWhat('plan')), out = (part, cls = '') => (T.offline || !bus ? '' : SOLO ? `<button class="x2${cls}" data-r="comeback" aria-label="${w('w_back')}" title="${w('w_back')}">&lt;-</button>` : `<button class="x2${cls}" data-r="popout" data-id="${part}" aria-label="${w('w_out')}" title="${w('w_out')}">-&gt;</button>`);
-  if (PREP && PREP.part !== 'plan' && !p.chats.some((c) => c.id === PREP.part)) return close(); el.classList.toggle('noplan', planOut || (!!PREP && PREP.part !== 'plan')); el.classList.toggle('nochats', PREP?.part === 'plan');
-  put(a, `<div class="chead"><h1>${esc(prepTitle(p))}</h1><span class="gap"></span><button data-r="menu" aria-label="${w('r_more')}" title="${w('r_more')}">...</button>${out('plan')}</div><div class="seg" role="group">${[['plan', w('plan1')], ['blue', w('p_blueprint')], ['log', `${w('r_history')} ${p.log.length || ''}`], ['notes', `${w('r_notes')} ${p.notes.length || ''}`]].map(([k, t]) => `<button data-rtab="${k}" aria-pressed="${R.tab === k}">${t.trim()}</button>`).join('')}</div>`);
+  if (!el.firstChild) { el.innerHTML = '<aside id="prepPlan" aria-label="Plan"><div class="r1"></div><div class="scroll" tabindex="-1"></div><div class="r3"></div><div class="bpbox" hidden></div></aside><div id="prepBar"></div><section id="prepSpace"><div class="pbox"></div><div class="pnone"></div><div class="ptools"></div></section>'; }
+  const [a, sc, d, bb] = $('prepPlan').children; if (!p) return;
+  const v = p.log.at(-1)?.v || 0, planOut = OUT.has(prepWhat('plan')), spaceOut = OUT.has(prepWhat('space')), out = (part, cls = '') => (T.offline || !bus ? '' : SOLO ? `<button class="x2${cls}" data-r="comeback" aria-label="${w('w_back')}" title="${w('w_back')}">&lt;-</button>` : `<button class="x2${cls}" data-r="popout" data-id="${part}" aria-label="${w('w_out')}" title="${w('w_out')}">-&gt;</button>`);
+  el.classList.toggle('noplan', planOut || (!!PREP && PREP.part !== 'plan')); el.classList.toggle('nospace', spaceOut || PREP?.part === 'plan');
+  put(a, `<div class="chead"><h1>${esc(prepTitle(p))}</h1><span class="gap"></span><button data-r="menu" aria-label="${w('r_more')}" title="${w('r_more')}">...</button>${spaceOut ? `<button data-r="showspace" title="${w('w_elsewhere')}">${w('r_space')} -&gt;</button>` : out('plan')}</div><div class="seg" role="group">${[['plan', w('plan1')], ['blue', w('p_blueprint')], ['log', `${w('r_history')} ${p.log.length || ''}`], ['notes', `${w('r_notes')} ${p.notes.length || ''}`]].map(([k, t]) => `<button data-rtab="${k}" aria-pressed="${R.tab === k}">${t.trim()}</button>`).join('')}</div>`);
   const blue = R.tab === 'blue'; bb.hidden = !blue; sc.hidden = d.hidden = blue; if (blue) drawPrepBlue(bb, p);
   if (!blue && !(sc.contains(document.activeElement) && document.activeElement.matches('input,textarea'))) { const at = sc.dataset.of === p.id + R.tab ? sc.scrollTop : 0; put(sc, R.tab === 'log' ? planLog(p) : R.tab === 'notes' ? noteList(p) : planTree(p)); sc.scrollTop = at; sc.dataset.of = p.id + R.tab; }
   if (!blue) put(d, R.tab === 'notes' ? `<form data-rform="note" class="r"><input type="text" name="text" data-keep="note:${p.id}" placeholder="${w('r_addnote')}" aria-label="${w('r_addnote')}"><button>${w('r_add')}</button></form>` : p.plan.parts.length ? `<div class="r"><span class="dim">v${v}, ${num(stepCount(p.plan), 'stepsN')}</span><span class="dim">${w('r_import')}</span></div>` : '');
-  const shown = chatsShown(p), blank = shown.some((c) => !c.turns.length);
-  put(top, `<div class="chead">${planOut ? `<button data-r="showplan" title="${w('w_elsewhere')}">${w('plan1')} -&gt;</button>` : ''}<div class="seg" role="group" aria-label="${w('chats')}">${p.chats.map((c) => `<button data-rchat="${c.id}" aria-pressed="${shown.includes(c)}"${OUT.has(prepWhat(c.id)) ? ` title="${w('w_elsewhere')}"` : ''}>${OUT.has(prepWhat(c.id)) ? '-&gt; ' : ''}${c.turns.some((t) => t.running) ? '* ' : ''}${esc(c.title || w('r_newchat'))}</button>`).join('')}</div><span class="gap"></span><button data-r="newchat"${blank ? ' disabled' : ''}>+ ${w('r_addchat')}</button>${shown.length === 1 ? out(shown[0].id) : ''}</div>`);
-  if (!shown.some((c) => c.id === R.at)) R.at = shown.at(-1)?.id || null;
-  for (const e of [...cols.children]) if (!shown.some((c) => c.id === e.dataset.chat)) e.remove(); if (!shown.length) cols.innerHTML = `<p class="dim allout">${w('w_allOut')}</p>`;
-  shown.forEach((c, i) => {
-    let e = cols.querySelector(`.pcol[data-chat="${c.id}"]`); if (!e) { e = document.createElement('article'); e.className = 'pcol talk'; e.dataset.chat = c.id; e.innerHTML = '<div class="p1"></div><div class="scroll" tabindex="-1"><div class="t3"></div></div><div class="t4"></div>'; stayDown(e.children[1], c.id); }
-    if (cols.children[i] !== e) cols.insertBefore(e, cols.children[i] || null); e.classList.toggle('at', c.id === R.at && shown.length > 1); const [n, s, f] = e.children, busy = c.turns.some((t) => t.running);
-    put(n, `<div class="chead"><b class="hi">${esc(c.title || w('r_newchat'))}</b><span class="gap"></span>${SOLO || shown.length > 1 ? out(c.id) : ''}${shown.length > 1 ? `<button class="x2" data-r="hide" data-id="${c.id}" aria-label="${w('close')}" title="${w('close')}">x</button>` : ''}</div>`);
-    put(s.firstChild, c.turns.length ? c.turns.map((t, j) => prepTurn(p, c, t, j === c.turns.length - 1)).join('') : `<div class="blank">${p.chats.length > 1 ? '' : smallLogo()}<p class="hi">${w(p.chats.length > 1 ? 'r_blank2' : 'r_blank')}</p><ul class="how">${[1, 2, 3].map((k) => w((p.chats.length > 1 ? 'r_more' : 'r_how') + k)).filter(Boolean).map((x) => `<li>${x}</li>`).join('')}</ul></div>`);
-    put(f, composer('prep:' + c.id, w('r_hint'), busy ? w('waiting') : w('r_send'), '', '')); f.querySelector('.main').disabled = busy; if (R.stick[c.id] !== false && c.turns.length) s.scrollTop = s.scrollHeight;
-  });
+  if (!el.classList.contains('nospace')) drawSpace($('prepSpace'), p);
 }
-function stayDown(sc, id) { let was = 0; sc.addEventListener('scroll', () => { if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 30) R.stick[id] = true; else if (sc.scrollTop < was) R.stick[id] = false; was = sc.scrollTop; }, { passive: true }); const o = new ResizeObserver(() => { if (R.stick[id] !== false && sc.querySelector('.turn')) sc.scrollTop = sc.scrollHeight; }); o.observe(sc); o.observe(sc.firstChild); }
-const focusChat = (id = R.at) => { R.at = id; $('prepChats').querySelector(`.pcol[data-chat="${id}"] .t4 textarea`)?.focus({ preventScroll: true }); };
-function openChat(id) { const p = prepNow(), shown = chatsShown(p).map((c) => c.id); R.open = [...shown.filter((x) => x !== id), id]; R.at = id; keepPrep(); drawPrep(); focusChat(id); }
 
 // ---------- saying something ----------
-async function prepSay(at, text) {
-  text = text.trim(); if (!at || !text || !mayRun()) return false; if (at.chat.turns.some((t) => t.running)) { say(w('busy')); return false; }
-  R.stick[at.chat.id] = true; const r = await prepDo('say', { prep: at.prep.id, chat: at.chat.id, text, options: agentOptions() }); if (r.trouble) say(w('pf_' + r.trouble), 6000); return !!(r.started || r.chat);
+/* what: { from, words, pos, key, reply }. True when it's on its way. */
+async function prepSay(p, text, what = {}) {
+  text = text.trim(); if (!p || !text || !mayRun()) return false; if (what.from && p.turns.find((t) => t.id === what.from)?.running) { say(w('busy')); return false; } const key = what.key || Math.random().toString(36).slice(2, 12).padEnd(8, '0'); if (R.id === p.id) R.next = 'a' + key;
+  const r = await prepDo('say', { prep: p.id, ...what, key, text, options: agentOptions() }), ok = !!(r.started || r.turn || r.gone); if (r.trouble) say(w('pf_' + r.trouble), 6000); else if (r.busy) say(w('busy')); if (!ok && R.next === 'a' + key) R.next = null; return ok;
 }
+/* Picked answers go on from the answer that asked */
+const prepReply = (id, text) => { const p = prepOfTurn(id); return prepSay(p, text, { from: id, reply: true, ...(R.id === p?.id && R.plane?.box.has('a' + id) ? { pos: R.plane.freeSpot('a' + id) } : {}) }); };
 const prepEdit = (change) => { const p = prepNow(), plan = structuredClone(p.plan); if (change(plan) === false) return; p.plan = plan; prepDo('edit', { prep: p.id, plan }); drawPrep(); };
-/* Puts words in the prompt of the chat you used last, in whichever window that is */
-function prepAsk(text) { if (PREP?.part === 'plan') return void elsewhere('main', { do: 'prepask', text }); const p = prepNow(), c = chatsShown(p).find((x) => x.id === R.at) || chatsShown(p).at(-1); if (!c) { const o = p.chats.findLast((x) => OUT.has(prepWhat(x.id))); if (o) elsewhere(prepWhat(o.id), { do: 'prepask', text }); return; } const k = 'prep:' + c.id, f = $('prepChats').querySelector(`[data-keep="${k}"]`); if (!f) return; if (text) { T.draft[k] = text; f.value = text; tall(f); } f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+/* Puts words in the box you're typing in, or in a new one, in whichever window the space is */
+function prepAsk(text) {
+  if (PREP?.part === 'plan') return void elsewhere('main', { do: 'prepask', text }); if (!SOLO && elsewhere(prepWhat('space'), { do: 'prepask', text })) return; if (!R.blanks.some((x) => !x.sent)) R.plane?.ask(); const b = R.blanks.findLast((x) => !x.sent), k = b && blankKey(b), f = b && $('prep').querySelector(`[data-keep="${k}"]`); if (!f) return;
+  if (text) { f.value = T.draft[k] = [typed(b), text].filter(Boolean).join('\n'); tall(f); keepPrep(); } focusBlank(b); f.setSelectionRange(f.value.length, f.value.length);
+}
+function seeTurn(id) { if (PREP?.part === 'plan') return void elsewhere('main', { do: 'prepturn', id }); if (!SOLO && elsewhere(prepWhat('space'), { do: 'prepturn', id })) return; R.plane?.choose('a' + id); R.plane?.show('a' + id); }
 const findStep = (plan, id) => { for (const x of plan.parts) { const i = x.steps.findIndex((s) => s.id === id); if (i >= 0) return [x, i]; } return []; };
 
 // ---------- taking a plan into Dev ----------
@@ -90,33 +123,33 @@ async function importPlan(id) { const p = R.preps.find((x) => x.id === id), part
 
 // ---------- clicks, typing and keys ----------
 $('prep').addEventListener('click', async (e) => {
-  const t = e.target.closest('button'); if (!t) { const c = e.target.closest('.pcol'); if (c && R.at !== c.dataset.chat) { R.at = c.dataset.chat; drawPrep(); } return; }
-  const d = t.dataset, p = prepNow(), at = t.closest('.pcol') && chatOfTurnOr(t.closest('.pcol').dataset.chat);
-  if (d.rtab) { R.tab = d.rtab; R.edit = null; keepPrep(); drawPrep(); } else if (d.rchat) { if (elsewhere(prepWhat(d.rchat), { do: 'prepask' })) return; const shown = chatsShown(p).map((c) => c.id); if (shown.includes(d.rchat) && shown.length > 1) { R.open = shown.filter((x) => x !== d.rchat); keepPrep(); drawPrep(); } else openChat(d.rchat); }
-  else if (d.pick) { const [id, i, j] = d.pick.split(':'), x = turnOf2(id), a = x.report.asks[i]; if (x.report.asks.length > 1) { const k = T.picks[id] ||= {}; if (k[i] === +j) delete k[i]; else k[i] = +j; drawPrep(); } else prepSay(chatOfTurn(id), `${a.question}\n${a.options[j].label}`); }
+  const t = e.target.closest('button'); if (!t) return; const d = t.dataset, p = prepNow();
+  if (d.rtab) { R.tab = d.rtab; R.edit = null; keepPrep(); drawPrep(); }
+  else if (d.pick) { const [id, i, j] = d.pick.split(':'), x = turnOf2(id), a = x.report.asks[i]; if (x.report.asks.length > 1) { const k = T.picks[id] ||= {}; if (k[i] === +j) delete k[i]; else k[i] = +j; drawPrep(); } else prepReply(id, `${a.question}\n${a.options[j].label}`); }
   else if (d.answers) sendAnswers(turnOf2(d.answers)); else if (d.stop) prepDo('stop', { id: d.stop }); else if ('accounts' in d) openSettings('accounts');
-  else if (d.r) prepClick(d.r, d, p, at, t);
+  else if (d.r) { if (/^(menu|lines|boxmenu)$/.test(d.r)) e.stopPropagation(); prepClick(d.r, d, p, t); } // a click that gets further closes the menu it opened
 });
-const chatOfTurnOr = (id) => { const p = prepNow(), c = p?.chats.find((x) => x.id === id); return c ? { prep: p, chat: c } : null; };
-async function prepClick(what, d, p, at, t) {
+async function prepClick(what, d, p, t) {
+  const pl = R.plane; if (what === 'newask') return pl.ask(); if (what === 'zin' || what === 'zout') return pl.zoom(what === 'zin' ? 1.25 : .8); if (what === 'fit') return pl.fit(); if (what === 'tidy') return pl.tidy(); if (what === 'goturn') return seeTurn(d.id); if (what === 'showspace') return elsewhere(prepWhat('space'), { do: 'prepask' });
+  if (what === 'boxmenu') { const b = t.getBoundingClientRect(), id = t.closest('[data-box]').dataset.box; pl.choose(id); return pl.on.menu(id, b.left, b.bottom + 4); }
+  if (what === 'lines') { const b = t.getBoundingClientRect(); openMenu(b.left, b.top, [...p.turns].filter((x) => !x.from).sort((x, y) => y.at - x.at).slice(0, 20).map((x) => ['', () => { pl.choose('q' + x.id); pl.show('q' + x.id, 200); }, '', `${x.running ? '* ' : ''}${esc(nameOfTurn(x))} <small>${ago(x.at)}</small>`])); $('menu').style.top = Math.max(6, b.top - $('menu').offsetHeight - 4) + 'px'; return; }
   if (what === 'popout') popPrep(d.id); else if (what === 'comeback') close(); else if (what === 'showplan') elsewhere(prepWhat('plan'), { do: 'prepsee', tab: R.tab }); else if (what === 'step') { R.more.has(d.id) ? R.more.delete(d.id) : R.more.add(d.id); if (R.edit?.id === d.id) R.edit = null; drawPrep(); } else if (what === 'edit') { R.edit = { id: d.id }; drawPrep(); $('prepPlan').querySelector('.gform input')?.focus(); } else if (what === 'noedit') { R.edit = null; document.activeElement.blur(); drawPrep(); }
   else if (what === 'cut') prepEdit((x) => { const [a, i] = findStep(x, d.id); a.steps.splice(i, 1); }); else if (what === 'up' || what === 'down') prepEdit((x) => { const [a, i] = findStep(x, d.id), k = x.parts.indexOf(a), to = i + (what === 'up' ? -1 : 1), [s] = a.steps.splice(i, 1); if (to >= 0 && to <= a.steps.length) a.steps.splice(to, 0, s); else { const b = x.parts[k + (what === 'up' ? -1 : 1)]; if (!b) return false; what === 'up' ? b.steps.push(s) : b.steps.unshift(s); } });
   else if (what === 'addstep') { const v = await askFor(w('r_newstep'), [{ label: w('r_title') }, { label: w('r_detail'), tall: true, free: true }], w('r_add')); if (v?.[0].trim()) prepEdit((x) => { x.parts.find((y) => y.id === d.id).steps.push({ title: v[0], detail: v[1], check: '', files: [] }); }); }
   else if (what === 'addpart') { const v = await askFor(w('r_newpart'), [{ label: w('r_title') }], w('r_add')); if (v?.[0].trim()) prepEdit((x) => { x.parts.push({ title: v[0], steps: [] }); }); }
   else if (what === 'about') { const [a, i] = findStep(p.plan, d.id); prepAsk(`${w('r_aboutText')} "${a.steps[i].title}": `); }
   else if (what === 'version') { R.v = R.v === +d.v ? null : +d.v; drawPrep(); } else if (what === 'see' || what === 'seenotes') { const m = { do: 'prepsee', tab: what === 'see' ? 'log' : 'notes', v: +d.v || 0 }; if (!elsewhere(prepWhat('plan'), m)) HEAR.prepsee(m); } else if (what === 'back') { if (await sure(`${w('r_backSure')} ${d.v}?`, w('r_back'))) { R.tab = 'plan'; prepDo('back', { prep: p.id, v: +d.v }); } }
-  else if (what === 'dropnote') prepDo('note', { prep: p.id, id: d.id, drop: true }); else if (what === 'newchat') { R.open = chatsShown(p).map((c) => c.id); const r = await prepDo('chat', { prep: p.id }); for (let i = 0; r.chat && i < 40 && !prepNow()?.chats.some((c) => c.id === r.chat); i++) await new Promise((ok) => setTimeout(ok, 50)); if (r.chat) openChat(r.chat); } else if (what === 'hide') { R.open = chatsShown(p).map((c) => c.id).filter((x) => x !== d.id); keepPrep(); drawPrep(); }
-  else if (what === 'again') { const x = turnOf2(d.id); prepSay(at, x.text); } else if (what === 'new') newPrep();
-  else if (what === 'menu') { const b = t.getBoundingClientRect(), c = p.chats.find((x) => x.id === R.at); openMenu(b.left, b.bottom + 4, [['r_new', () => prepClick('new', {})], ['r_rename', async () => { const v = await askFor(w('r_rename'), [{ value: p.title }], w('r_save')); if (v) prepDo('rename', { prep: p.id, title: v[0] }); }], ['r_drop', async () => { if (await sure(w('r_dropSure'), w('g_drop'))) prepDo('drop', { prep: p.id }); }], null, ['r_renameChat', c ? async () => { const v = await askFor(w('r_renameChat'), [{ value: c.title }], w('r_save')); if (v) prepDo('rename', { prep: p.id, chat: c.id, title: v[0] }); } : null], ['r_dropChat', c && p.chats.length > 1 ? async () => { if (await sure(w('r_dropChatSure'), w('g_drop'))) prepDo('dropChat', { prep: p.id, chat: c.id }); } : null]]); }
+  else if (what === 'dropnote') prepDo('note', { prep: p.id, id: d.id, drop: true });
+  else if (what === 'again') { if (mayRun()) prepDo('again', { prep: p.id, turn: d.id, options: agentOptions() }).then((x) => { if (x.trouble) say(w('pf_' + x.trouble), 6000); }); } else if (what === 'new') newPrep();
+  else if (what === 'menu') { const b = t.getBoundingClientRect(); openMenu(b.left, b.bottom + 4, [['r_new', () => prepClick('new', {})], ['r_rename', async () => { const v = await askFor(w('r_rename'), [{ value: p.title }], w('r_save')); if (v) prepDo('rename', { prep: p.id, title: v[0] }); }], ['r_drop', async () => { if (await sure(w('r_dropSure'), w('g_drop'))) prepDo('drop', { prep: p.id }); }]]); }
 }
-$('prep').addEventListener('input', (e) => { const k = e.target.dataset.keep; if (!k) return; T.draft[k] = e.target.value; if (k.startsWith('answer:')) countAnswers(turnOf2(k.split(':')[1])); if (e.target.matches('textarea')) tall(e.target); });
-$('prep').addEventListener('focusin', (e) => { const c = e.target.closest('.pcol'); if (c && R.at !== c.dataset.chat) { R.at = c.dataset.chat; for (const x of $('prepChats').querySelectorAll('.pcol')) x.classList.toggle('at', x === c); } });
+$('prep').addEventListener('input', (e) => { const k = e.target.dataset.keep; if (!k) return; T.draft[k] = e.target.value; if (k.startsWith('answer:')) countAnswers(turnOf2(k.split(':')[1])); if (e.target.matches('textarea')) tall(e.target); if (k.startsWith('prep:')) { clearTimeout(R.later); R.later = setTimeout(keepPrep, 500); } });
 $('prep').addEventListener('change', (e) => { const t = e.target; if (t.dataset.part) prepEdit((x) => { const a = x.parts.find((y) => y.id === t.dataset.part); if (t.value.trim()) a.title = t.value.trim(); }); });
 $('prep').addEventListener('submit', async (e) => {
   e.preventDefault(); const f = e.target, p = prepNow(), what = f.dataset.rform, key = f.dataset.form;
   if (what === 'step') { const v = Object.fromEntries(new FormData(f)), id = R.edit.id; R.edit = null; document.activeElement.blur(); prepEdit((x) => { const [a, i] = findStep(x, id); if (a) Object.assign(a.steps[i], { title: v.title.trim() || a.steps[i].title, detail: v.detail.trim(), check: v.check.trim(), ...(v.files == null ? {} : { touch: v.files.split(',').map((y) => y.trim()).filter(Boolean), files: v.files.split(',').map((y) => y.trim()).filter(Boolean) }) }); }); }
   else if (what === 'note') { const k = 'note:' + p.id, x = f.elements.text.value; f.elements.text.value = ''; delete T.draft[k]; if (x.trim()) prepDo('note', { prep: p.id, text: x, kind: 'decision' }); }
-  else if (key) { const at = chatOfTurnOr(key.slice(5)), t = at.chat.turns.at(-1), set = t?.report?.asks.length > 1 ? answersText(t) : '', ok = await sendBox(key, (x) => prepSay(at, [set, x].filter(Boolean).join('\n\n'))); if (ok) { if (set) dropAnswers(t); drawPrep(); } }
+  else if (key) { const b = R.blanks.find((x) => blankKey(x) === key); if (!b || !typed(b) || !mayRun()) return; const ok = await sendBox(key, (x) => { b.sent = x; drawPrep(); R.plane.pane.focus({ preventScroll: true }); return prepSay(p, x, { from: b.from, words: b.words, pos: b.at, key: b.id }); }); delete b.sent; if (!ok) return drawPrep(); if (R.id === p.id) { if (prepNow().turns.some((t) => t.id === b.id)) R.blanks = R.blanks.filter((x) => x !== b); keepPrep(); drawPrep(); } }
 });
 function hearPrep(m) {
   if (m.type === 'prep') { const i = R.preps.findIndex((p) => p.id === m.prep.id); if (i < 0) R.preps.unshift(m.prep); else R.preps[i] = m.prep; }
@@ -126,8 +159,10 @@ function hearPrep(m) {
 /* The border between the plan and the chats */
 $('prep').addEventListener('pointerdown', (e) => { if (e.target.id !== 'prepBar') return; e.preventDefault(); const move = (x) => { R[R.tab === 'blue' ? 'wideB' : 'wide'] = Math.round(Math.max(260, Math.min(innerWidth - 420, x.clientX))); drawPrep(); }, up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); store.set('prepWide', R.wide); store.set('prepWideB', R.wideB); }; addEventListener('pointermove', move); addEventListener('pointerup', up); });
 function prepKey(e, cmd, typing, hot) {
-  const done = () => { e.preventDefault(); return true; }, c = e.code, id = cmd?.id; if (id === 'popout' || (SOLO && id === 'close')) { done(); if (SOLO) close(); else if ($('prepPlan').contains(document.activeElement)) popPrep('plan'); else if (R.at) popPrep(R.at); return true; } if (SOLO && id === 'projects') { done(); post({ to: 'main', do: 'run', id }); opener?.focus(); return true; } if (typing && !hot) { if (talkKey(e)) return true; if (c === 'Escape') { e.target.blur(); return done(); } return true; }
-  if (['settings', 'projects', 'more', 'less', 'stop'].includes(id)) { done(); if (id === 'stop') { const t = prepNow()?.chats.find((x) => x.id === R.at)?.turns.find((x) => x.running); if (t) prepDo('stop', { id: t.id }); } else cmd.run(); return true; }
-  const bp = R.tab === 'blue' && $('prepPlan').querySelector('.bpbox')?.bp; if (bp && bp.host.contains(document.activeElement) && (!hot || comboOf(e) === 'Mod+KeyZ') && !(e.target.matches('button') && /Enter|Space/.test(c)) && bp.key1(e, comboOf(e))) return true;
-  const p = prepNow(); if (!p) return true; const l = chatsShown(p), i = l.findIndex((x) => x.id === R.at), to = { focusLeft: -1, focusRight: 1 }[id]; if (to) { done(); if (l[i + to]) { focusChat(l[i + to].id); drawPrep(); } } else if (id === 'close' && l.length > 1) { done(); prepClick('hide', { id: R.at }, p); } else if (id === 'prompt') { done(); focusChat(); } return true;
+  const done = () => { e.preventDefault(); return true; }, c = e.code, id = cmd?.id, inPlan = $('prepPlan').contains(document.activeElement), pl = R.plane; if (id === 'popout' || (SOLO && id === 'close')) { done(); if (SOLO) close(); else popPrep(inPlan ? 'plan' : 'space'); return true; } if (SOLO && id === 'projects') { done(); post({ to: 'main', do: 'run', id }); opener?.focus(); return true; }
+  if (typing && !hot) { if (talkKey(e)) return true; if (c === 'Escape') { const b = R.blanks.find((x) => blankKey(x) === e.target.dataset.keep); if (b && !typed(b)) dropBlank(b); else { e.target.blur(); if (b) pl.pane.focus({ preventScroll: true }); } return done(); } return true; }
+  if (['settings', 'projects', 'more', 'less', 'stop'].includes(id)) { done(); if (id === 'stop') { const l = prepNow().turns.filter((x) => x.running), t = l.find((x) => x.id === R.at?.slice(1)) || l.at(-1); if (t) prepDo('stop', { id: t.id }); } else cmd.run(); return true; }
+  const bp = R.tab === 'blue' && $('prepPlan').querySelector('.bpbox')?.bp, button = e.target.matches('button,a') && /Enter|Space/.test(c); if (bp && bp.host.contains(document.activeElement) && (!hot || comboOf(e) === 'Mod+KeyZ') && !button && bp.key1(e, comboOf(e))) return true; if (!prepNow()) return true;
+  if (id === 'focusLeft') { done(); ($('prepPlan').querySelector('.bpbox:not([hidden]) .bpview') || $('prepPlan').querySelector('.scroll')).focus({ preventScroll: true }); return true; } if (id === 'focusRight') { done(); pl?.pane.focus({ preventScroll: true }); return true; }
+  if (id === 'prompt') { done(); const from = pl?.pick && pl.source(pl.pick); if (from) pl.ask({ from }); else prepAsk(''); return true; } if (typing && comboOf(e) === 'Mod+KeyZ') return true; if (pl && !inPlan && !button && (!hot || comboOf(e) === 'Mod+KeyZ')) pl.press(e, comboOf(e)); return true;
 }
