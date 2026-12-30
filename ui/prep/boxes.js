@@ -7,7 +7,7 @@ import { T } from '../panels/chat/state.js';
 import { doing, liveBox, trouble } from '../panels/chat/turn.js';
 import { cpBtn } from '../shared/copy.js';
 import { esc } from '../shared/dom.js';
-import { mdOnce } from '../shared/markdown.js';
+import { bareText, mdOnce } from '../shared/markdown.js';
 import { AI, ago, num, w } from '../shared/text.js';
 import { narrow } from '../shell/panes.js';
 import { PREP } from '../shell/windows.js';
@@ -22,8 +22,6 @@ export const typed = (b) => (T.draft[blankKey(b)] || '').trim() || b.sent;
 export const newKey = () => Math.random().toString(36).slice(2, 12).padEnd(8, '0');
 
 const IDEA_WIDE = 340;
-/* From far away only the words count, not their signs */
-export const bareText = (text, max) => oneLine(text.replace(/[#*`>|]/g, ''), max);
 const oneLine = (text, max) => text.replace(/\s+/g, ' ').slice(0, max);
 const said = (text) => `<div class="asked md">${mdOnce(text)}</div>`;
 export const dots = () =>
@@ -127,7 +125,7 @@ function answerFar(t) {
     ? `<span class="warn">! ${esc(w('err_' + t.error, t.engine || 'claude'))}</span>`
     : t.running
       ? w('pl_working')
-      : esc(bareText(t.gist || t.full || '', 260));
+      : esc(bareText(shownIdeas(t).lead || t.gist, 260));
   return (t.title ? `<b>${esc(t.title)}</b>` : '') + words;
 }
 

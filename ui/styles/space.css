@@ -320,6 +320,9 @@
   display: block;
   color: var(--acc);
 }
+.memo > .pfar {
+  white-space: pre-line;
+}
 .q > .pfar {
   color: var(--hi);
   white-space: nowrap;

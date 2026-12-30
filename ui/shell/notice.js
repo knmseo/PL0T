@@ -1,4 +1,5 @@
 /* Says that an answer is ready when you are looking at something else: a mark in the window's name, and a notice from your computer if you want one. */
+import { bareText } from '../shared/markdown.js';
 import { say } from '../shared/menu.js';
 import { SOLO, store } from '../shared/store.js';
 import { w } from '../shared/text.js';
@@ -23,7 +24,7 @@ export function tellReady(title, body, go) {
   unseen++;
   show();
   if (!store.get('notice') || window.Notification?.permission !== 'granted') return;
-  const n = new window.Notification(title, { body: body.slice(0, 160), tag: 'pl0t', icon: 'ui/icon.svg' });
+  const n = new window.Notification(title, { body: bareText(body, 160), tag: 'pl0t', icon: 'ui/icon.svg' });
   n.onclick = () => {
     window.focus();
     n.close();

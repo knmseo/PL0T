@@ -1,10 +1,10 @@
 /* Memos: your own notes on the open space. Nothing here is ever sent to an agent. */
 import { T } from '../panels/chat/state.js';
 import { $, esc } from '../shared/dom.js';
-import { mdOnce } from '../shared/markdown.js';
+import { bareLines, mdOnce } from '../shared/markdown.js';
 import { tall } from '../shared/parts.js';
 import { w } from '../shared/text.js';
-import { dots, newKey, bareText } from './boxes.js';
+import { dots, newKey } from './boxes.js';
 import { drawPrep } from './prep.js';
 import { R, prepDo, prepNow } from './state.js';
 
@@ -26,7 +26,7 @@ export function memoBox(p, m) {
     body: writing
       ? `<textarea rows="3" data-keep="${memoKey(m.id)}" placeholder="${w('mm_hint')}" aria-label="${w('mm_one')}"></textarea>`
       : `<div class="md">${mdOnce(m.text)}</div>`,
-    far: esc(bareText(m.text, 160)),
+    far: esc(bareLines(m.text).slice(0, 160)),
   };
 }
 

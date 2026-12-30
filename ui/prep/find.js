@@ -1,6 +1,7 @@
 /* Finding something on the open space: a question, an answer, an idea, a memo, a note or a step of a plan. */
 import { shownIdeas } from '../../shared/ideas.js';
 import { esc } from '../shared/dom.js';
+import { bareText } from '../shared/markdown.js';
 import { w } from '../shared/text.js';
 import { ideaBoxId } from './boxes.js';
 import { drawPrep } from './prep.js';
@@ -23,7 +24,7 @@ export function goBox(id) {
 
 /* The words around what you typed */
 function around(text, q) {
-  const s = text.replace(/[#*`]/g, '').replace(/\s+/g, ' ');
+  const s = bareText(text);
   const i = s.toLowerCase().indexOf(q);
   const from = Math.max(0, i - 24);
   return (from ? '\u2026' : '') + s.slice(from, from + 90);

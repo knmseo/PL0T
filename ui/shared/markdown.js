@@ -233,4 +233,22 @@ export const preBox = (text, lang = '') =>
   `<div class="prebox">${lang ? `<span class="lang">${esc(lang)}</span>` : ''}<pre>${tintBlock(text, lang)}</pre>${cpBtn('pre')}</div>`;
 
 /** One line, without a paragraph around it. */
+/** The words without their signs, for where there is no room for more. Every line stays a line. */
+export const bareLines = (text) =>
+  String(text ?? '')
+    .split(/\r?\n/)
+    .filter((line) => !/^[\s|:-]+$/.test(line))
+    .map((line) =>
+      line
+        .replace(/^\s*(#{1,6}\s+|>\s?|([-*+]|\d+[.)])\s+(\[[ xX]\]\s*)?)/, '')
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/[*`|]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(Boolean)
+    .join('\n');
+
+export const bareText = (text, max = Infinity) => bareLines(text).replace(/\n/g, ' ').slice(0, max);
+
 export const inlineText = (s) => md(String(s)).replace(/^<p>|<\/p>$/g, '');

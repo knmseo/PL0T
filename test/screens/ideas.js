@@ -110,6 +110,16 @@ async function main() {
   await page.keyboard.press('Escape');
   await page.waitForSelector('.memo .md li');
   check('a memo keeps what you wrote, formatted', (await page.innerText('.memo .md')).includes('ask mum'));
+  check(
+    'from far away a memo is its words, line by line, without signs',
+    (await evaluate(() => document.querySelector('.memo .pfar').textContent)) === 'SECRET\nask mum',
+  );
+  check(
+    'and an answer what it says itself, in the language it was given in',
+    (await evaluate((id) => document.querySelector(`[data-box="a${id}"] .pfar`).textContent, t1)).endsWith(
+      'Sell them on your own page, with a payment service behind it.',
+    ),
+  );
   await page.click('.memo .md');
   await page.waitForSelector('.memo textarea');
   check('a click writes on in it', (await page.inputValue('.memo textarea')).startsWith('SECRET'));

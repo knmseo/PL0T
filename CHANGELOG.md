@@ -2,6 +2,9 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.12.1, 31 December 2026
+- In Prep, zoomed out: an answer shows its own words, in your language, instead of an English summary. Memos and search results no longer show formatting signs. Notices don't either.
+
 ## 1.12.0, 31 December 2026
 - **Answers in pieces.** In Prep, an answer comes as a small map: what it comes down to, and a box for each idea. Go on from one idea, decide on it, or drop it. Later questions on that line know what you decided.
 - **A plan for each line.** Pick an answer and press + Plan. Only what you ask from there on knows that plan. With a region picked, the plan belongs to the region. New lines start without one. Plans you already had stay, and the lines you had go on knowing them.

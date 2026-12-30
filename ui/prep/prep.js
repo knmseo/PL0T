@@ -1,6 +1,7 @@
 /* Prep: think a project through before building it. These projects are apart from the ones in Dev, which can import a finished plan. A plan stays on the left, drawn like a git history: its parts and steps,
    every version it went through, and the notes. There can be several; each belongs to the line or the region it was made for. On the right is an open space (ui/space) where you ask: a question is a box, its answer a box under it, and from any answer you can go on in as many directions as you like.
    Lines in one region know each other's notes (core/prep/regions.js). */
+import { shownIdeas } from '../../shared/ideas.js';
 import { finished, tellReady } from '../shell/notice.js';
 import { drawPrepBlue } from '../panels/blueprint/show.js';
 import { dropAnswers, pickText, sendAnswers, turnOf2 } from '../panels/chat/questions.js';
@@ -106,7 +107,7 @@ function tookPrep(prep) {
   const i = R.preps.findIndex((p) => p.id === prep.id);
   const had = new Set(R.preps[i]?.plans.map((x) => x.id));
   const t = finished(R.preps[i]?.turns, prep.turns);
-  if (t) tellReady(prepTitle(prep), t.gist || t.title || w('err_' + t.error, t.engine));
+  if (t) tellReady(prepTitle(prep), shownIdeas(t).lead || t.title || w('err_' + t.error, t.engine));
   if (i < 0) R.preps.unshift(prep);
   else R.preps[i] = keepWriting(prep);
   const fresh = i >= 0 && prep.id === R.id && prep.plans.find((x) => !had.has(x.id));
