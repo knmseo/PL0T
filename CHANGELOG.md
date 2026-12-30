@@ -2,6 +2,13 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.9.1, 30 December 2026
+- Chat answers explain themselves. When nothing was changed, the agent’s own explanation comes first instead of hiding behind “full answer”.
+- Every file an answer names is a link that opens it, at the right line. Below, “Files it mentions” says what each one is.
+- What to do next always shows. The choices under a question say what happens when you pick them.
+- The agent is told to say what a file or service is the first time it names it, and where to go when you have to do something.
+- Fixed: Allow and continue didn’t work for commands joined with ; | or &&. It now allows exactly the command you saw, once.
+
 ## 1.9.0, 30 December 2026
 - Prep is now an open space instead of chats side by side. Click an empty spot and a blank box appears to ask in. The answer hangs under it on a line.
 - Click an answer to go on from it, or drag from its edge to choose where. Do that twice from one answer and you have two branches.

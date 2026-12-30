@@ -16,9 +16,15 @@ const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); if (m < 1) 
 // ---------- small pieces ----------
 const fileChip = (p, extra = '') => { const real = p.replace(/^\+\s*/, ''), known = files.has(real); return `<button class="chip file${extra}"${known ? ` data-go="${esc(real)}"` : ' disabled'} title="${esc(real)}">${/^\+/.test(p) ? '+ ' : ''}${esc(base(real))}</button>`; };
 const refChip = (r, i) => `<span class="chip${r.el ? ' el' : ''}"${r.el ? ` title="${esc(r.el.sel)}"` : ''}>${r.el ? `&lt;${esc(r.el.name)}&gt;${r.el.text ? ` <small>${esc(r.el.text.slice(0, 30))}</small>` : ''}` : esc(base(r.path))}${r.fn ? ` <small>${esc(r.fn)}</small>` : ''}${i == null ? '' : `<button data-unref="${i}" aria-label="${w('remove')}">x</button>`}</span>`;
+/* The file a piece of text names, by its path, or by its name when only one file has it */
+let nameOf = { of: null, map: new Map() };
+function fileNamed(x) { x = x.replace(/^@?\.?\//, ''); if (files.has(x)) return x; if (nameOf.of !== files) { nameOf = { of: files, map: new Map() }; for (const p of files.keys()) nameOf.map.set(base(p), nameOf.map.has(base(p)) ? null : p); } return (!x.includes('/') && nameOf.map.get(x)) || null; }
+const goBtn = (p, text, line = '') => `<button class="go" data-jump="${esc(p)}" data-jfn="" data-jline="${line}" title="${esc([p, files.get(p).note].filter(Boolean).join(': '))}">${text}</button>`, PATHISH = /[\p{L}\p{N}_@.\-/]*[\p{L}\p{N}_\-]\.[\p{L}\p{N}]{1,8}(?![\p{L}\p{N}])/gu;
+/* Files written without backticks become links too. Leaves alone what is already a link or code. */
+const linkFiles = (html) => html.replace(/<(button|code|a)\b[\s\S]*?<\/\1>|<[^>]*>|[^<]+/g, (x) => (x[0] === '<' ? x : x.replace(PATHISH, (y) => { const p = fileNamed(y); return p ? goBtn(p, y) : y; })));
 /* A little Markdown. Everything is escaped first, so a reply can only ever become the few tags made here. */
 function md(text) {
-  const inline = (s) => esc(s).replace(/`([^`\n]+)`/g, (_, c) => { const raw = c.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), m = /^@?\.?\/?([^\s:#]+)(?:[:#]L?(\d+)(?:-\d+)?)?$/.exec(raw); return m && files.has(m[1]) ? `<button class="go" data-go="${esc(m[1])}" data-line="${m[2] || ''}">${c}</button>` : `<code>${c}</code>`; }).replace(/!?\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)<>"]+)\)|(^|[\s(])(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/g, (_, t, u, pre, bare) => (u || bare ? `${pre || ''}<a href="${u || bare}" title="${u || bare}" target="_blank" rel="noopener noreferrer">${t || bare}</a>` : _)).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s.,)!?]|$)/g, '$1<em>$2</em>');
+  const inline = (s) => linkFiles(esc(s).replace(/`([^`\n]+)`/g, (_, c) => { const raw = c.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), m = /^@?\.?\/?([^\s:#]+)(?:[:#]L?(\d+)(?:-\d+)?)?$/.exec(raw); const p = m && fileNamed(m[1]); return p ? goBtn(p, c, m[2] || '') : `<code>${c}</code>`; }).replace(/!?\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)<>"]+)\)|(^|[\s(])(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/g, (_, t, u, pre, bare) => (u || bare ? `${pre || ''}<a href="${u || bare}" title="${u || bare}" target="_blank" rel="noopener noreferrer">${t || bare}</a>` : _)).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s.,)!?]|$)/g, '$1<em>$2</em>'));
   return text.split(/(```[^\n]*\n[\s\S]*?(?:```|$))/).map((part) => {
     if (part.startsWith('```')) return `<pre>${esc(part.replace(/^```[^\n]*\n/, '').replace(/```$/, '').trimEnd())}</pre>`;
     return part.split(/\n\s*\n/).filter((x) => x.trim()).map((b) => {
@@ -105,9 +111,11 @@ const answerTo = (t, i) => [t.report.asks[i].options[T.picks[t.id]?.[i]]?.label,
 const answered = (t) => t.report.asks.filter((a, i) => answerTo(t, i)).length;
 function answersText(t) { return answered(t) ? t.report.asks.map((a, i) => `${i + 1}. ${a.question}\n${answerTo(t, i) || 'No answer. Pick what fits best and tell me what you chose.'}`).join('\n\n') : ''; }
 function dropAnswers(t) { delete T.picks[t.id]; for (const k of Object.keys(T.draft)) if (k.startsWith(`answer:${t.id}:`)) delete T.draft[k]; }
+/* What picking it leads to, on a line of its own. In older answers that was mixed in with the files. */
+const optMore = (o) => { const at = o.changes.filter((x) => fileNamed(x) || /^\S+\.\w{1,8}$|\/$/.test(x)), then = o.then || o.changes.filter((x) => !at.includes(x)).join('. '); return (then ? `<span class="dim">${inlineText(then).replace(/<\/?(button|a)\b[^>]*>/g, '')}</span>` : '') + (at.length ? `<span class="dim">${w('changes')} ${esc(at.join(', '))}</span>` : ''); };
 const asksHtml = (t, last) => {
   const l = t.report.asks, many = l.length > 1, n = many ? answered(t) : 0;
-  return l.map((a, i) => `<div class="ask1"><div class="hi">${many ? `${i + 1}. ` : ''}${inlineText(a.question)}</div>${a.options.map((o, j) => `<button class="opt" data-pick="${t.id}:${i}:${j}"${many ? ` aria-pressed="${T.picks[t.id]?.[i] === j}"` : ''}${last ? '' : ' disabled'}><b>${j + 1}</b> ${esc(o.label)}${o.changes.length ? ` <span class="dim">${w('changes')} ${esc(o.changes.map((x) => files.has(x) ? base(x) : x).join(', '))}</span>` : ''}</button>`).join('')}${many && last ? `<input type="text" class="own" data-keep="answer:${t.id}:${i}" placeholder="${w(a.options.length ? 'a_own' : 'a_type')}" aria-label="${esc(a.question)}">` : ''}</div>`).join('')
+  return l.map((a, i) => `<div class="ask1"><div class="hi">${many ? `${i + 1}. ` : ''}${inlineText(a.question)}</div>${a.options.map((o, j) => `<button class="opt" data-pick="${t.id}:${i}:${j}"${many ? ` aria-pressed="${T.picks[t.id]?.[i] === j}"` : ''}${last ? '' : ' disabled'}><b>${j + 1}</b> ${esc(o.label)}${optMore(o)}</button>`).join('')}${many && last ? `<input type="text" class="own" data-keep="answer:${t.id}:${i}" placeholder="${w(a.options.length ? 'a_own' : 'a_type')}" aria-label="${esc(a.question)}">` : ''}</div>`).join('')
     + (many && last ? `<div class="acts"><button data-answers="${t.id}" class="${n === l.length ? 'main' : ''}"${n ? '' : ' disabled'}>${w('a_send')}</button><span class="dim" data-count>${n} / ${l.length}</span></div>` : '');
 };
 /* While typing only the count changes, so the text box is never redrawn under you */
@@ -127,28 +135,34 @@ function tokensHtml(u) {
 }
 document.addEventListener('click', (e) => { if (!e.target.closest('[data-tokens]')) return; e.preventDefault(); store.set('tokens', !store.get('tokens', false)); R.on ? drawPrep() : drawTalk(); });
 const diffText = (d) => (d.order ? w('r_order') : (d.part ? `${w('r_part')}: ` : d.goal ? `${w('goal')}: ` : d.act ? `<span class="dim">${w('k_' + d.act)}</span> ` : '') + esc(d.t)) + (d.was ? `<br><span class="dim">${w('r_was')} ${esc(d.was)}</span>` : '');
+/* The files an answer talks about without having changed them, with what PL0T knows about each: the note at the top of the file, or else its kind and size */
+function namedFiles(c, t, told) {
+  const r = t.report, text = [told ? t.full : '', ...r.did, ...r.found, r.next, ...r.asks.flatMap((a) => [a.question, ...a.options.flatMap((o) => [o.label, o.then || '', ...o.changes])])].join('\n'), own = new Set((t.files || []).map((f) => f.path)), l = [...new Set((text.match(PATHISH) || []).map(fileNamed))].filter((p) => p && !own.has(p)); if (!l.length) return '';
+  const made = (p) => c.turns.findIndex((x) => x.files?.some((f) => f.path === p && f.how === 'new')), about = (p) => { const f = files.get(p), m = made(p); return [f.note ? esc(f.note.length > 140 ? f.note.slice(0, 139) + '\u2026' : f.note) : `${esc(f.lang || '')}, ${num(f.lines, 'lines')}`, m >= 0 && c.turns[m] !== t ? w('madeHere') : ''].filter(Boolean).join('. '); };
+  return `<section class="sec"><h3>${w('named')}</h3><ul class="named">${l.slice(0, 6).map((p) => `<li>${goBtn(p, esc(p))} <span class="dim">${about(p)}</span></li>`).join('')}</ul></section>`;
+}
 function turnHtml(c, t, last) {
   const r = t.report, sec = (k, v, cls = '') => `<section class="sec ${cls}"><h3>${w(k)}</h3>${v}</section>`, many = (l) => l.length === 1 ? `<p>${inlineText(l[0])}</p>` : `<ul>${l.map((x) => `<li>${inlineText(x)}</li>`).join('')}</ul>`;
-  const lv = level(), more = lv === 2 || T.more.has(t.id); let folded = 0; // Relaxed folds away what it chose and what's next. Minimal folds the findings too
+  const lv = level(), more = lv === 2 || T.more.has(t.id); const told = !!t.full && !(r && (r.did.length || r.steps.length || t.diff?.length || t.design?.version)); let folded = 0; // told: nothing was changed or planned, so its own words are the answer and come first. Relaxed folds away what it chose, minimal the findings too
   let h = `<article class="turn">${youSaid(t, `<span class="tag">${t.step ? `${w('step')} ${t.step.n} / ${t.step.of}` : w('mode_' + t.mode)}</span>`)}${claudeSaid(t)}<div class="ans">`;
   if (t.running) return h + doing(t.doing, t.at, t.id) + '</div></article>';
   if (r) {
     if (t.mode === 'plan' && r.steps.length && !t.diff) h += sec('planned', last && c.plan ? `<ol class="plsteps">${stepRows(c.plan.steps.slice(0, 12), (s, i) => `<li class="${s.done ? 'done' : ''}">${i + 1}. ${esc(s.title)}${s.blocks?.length ? ` <span class="dim">${num(s.blocks.length, 'k_actions')}</span>` : ''}</li>`)}</ol>${c.plan.steps.length > 12 ? `<p class="dim">+${c.plan.steps.length - 12}</p>` : ''}` : `<p>${num(r.steps.length, 'stepsN')}</p>`);
     if (t.diff?.length) h += sec('pf_changed', t.diff.slice(0, 24).map((d) => `<div class="gd ${{ '+': 'add', '-': 'del', '~': 'mod' }[d.k]}"><b>${d.k}</b><span>${diffText(d)}</span></div>`).join('') + (t.diff.length > 24 ? `<p class="dim">+${t.diff.length - 24}</p>` : '')); if (t.odd) h += `<p class="warn">! ${num(t.odd, 'pf_odd')}</p>`;
     if (t.plan) h += `<div class="acts"><button data-blue="${t.id}">${w('bp_see')}</button></div>`;
-    if (r.did.length) h += sec('did', many(r.did), 'lead'); if (t.design?.version) h += `<div class="chips dsmade">${designChip(t.design)}</div>`; if ((t.mode === 'plan' && !r.steps.length || t.mode === 'design' && !t.design?.version) && t.full) h += `<div class="md">${md(t.full)}</div>`;
+    if (r.did.length) h += sec('did', many(r.did), 'lead'); if (t.design?.version) h += `<div class="chips dsmade">${designChip(t.design)}</div>`; if (told) h += `<div class="md">${md(t.full)}</div>`;
   } else { if (t.design?.version) h += `<div class="chips dsmade">${designChip(t.design)}</div>`; if (t.full) h += `<div class="md">${md(t.full)}</div>`; }
   if (t.files?.length) h += sec('filesL', `<div class="chips">${t.files.map((f) => fileChip((f.how === 'new' ? '+ ' : '') + f.path, f.off ? ' off' : '')).join('')}</div>${t.files.some((f) => f.off) ? `<p class="warn">! ${w('offPlan')}</p>` : ''}`);
   if (r) {
-    if (r.found.length) { if (more || lv) h += sec('found', many(r.found)); else folded += r.found.length; }
+    if (r.found.length) { if (more || (lv && !told)) h += sec('found', many(r.found)); else folded += r.found.length; }
     if (r.decided.length && !more) folded += r.decided.length; else if (r.decided.length) h += sec('decided', r.decided.map((d) => `<p>${inlineText(d.chose)}${d.instead ? ` <span class="dim">${w('insteadOf')} ${inlineText(d.instead)}</span>` : ''}${d.why ? `<br><span class="dim">${inlineText(d.why)}</span>` : ''}</p>`).join(''));
-    if (r.next && more) h += sec('next', `<p>${inlineText(r.next)}</p>`); else if (r.next) folded++;
+    if (r.next) h += sec('next', `<p>${inlineText(r.next)}</p>`); h += namedFiles(c, t, told);
   }
   if (t.error) h += trouble(t, `<button data-again="${t.id}">${w('again')}</button>`);
   if (t.denied?.length) h += `<div class="say warn">${w(t.denied[0].net ? 'blockedNet' : 'blocked', t.engine || 'claude')}${t.denied.map((d) => `<pre>${esc(d.command)}</pre>`).join('')}${last ? `<div class="acts"><button data-allow="${t.id}">${w(t.denied[0].net ? 'allowNet' : 'allowOnce')}</button></div>` : ''}</div>`;
   if (t.undone) h += `<div class="dim">${w('undone')}: ${t.undone.done.map(base).map(esc).join(', ') || '0'}${t.undone.kept.length ? `<div class="warn">${w('undoKept')}: ${t.undone.kept.map(base).map(esc).join(', ')}</div>` : ''}</div>`;
-  const open = T.full.has(t.id), n = (t.full || '').split('\n').length, foot = `${lv < 2 && (folded || T.more.has(t.id)) ? `<button data-more="${t.id}">${T.more.has(t.id) ? '[-]' : '[+]'} ${w('y_details')}</button>` : ''}${r && t.full && (more || lv === 2) ? `<button data-full2="${t.id}">${open ? '[-]' : '[+]'} ${w('fullAnswer')}, ${num(n, 'lines')}</button>` : ''}${t.undo && !t.undone?.done.length ? `<button data-undo="${t.id}">&lt;- ${w('undoTurn')}</button>` : ''}${G.s?.groups?.some((g) => g.id === t.id) ? `<button data-gcommit="${t.id}">${w('g_commitThis')}</button>` : ''}`;
-  if (foot) h += `<div class="foot2">${foot}</div>`; if (r && open) h += `<div class="md">${md(t.full)}</div>`;
+  const open = T.full.has(t.id), n = (t.full || '').split('\n').length, foot = `${lv < 2 && (folded || T.more.has(t.id)) ? `<button data-more="${t.id}">${T.more.has(t.id) ? '[-]' : '[+]'} ${w('y_details')}</button>` : ''}${r && t.full && !told && (more || lv === 2) ? `<button data-full2="${t.id}">${open ? '[-]' : '[+]'} ${w('fullAnswer')}, ${num(n, 'lines')}</button>` : ''}${t.undo && !t.undone?.done.length ? `<button data-undo="${t.id}">&lt;- ${w('undoTurn')}</button>` : ''}${G.s?.groups?.some((g) => g.id === t.id) ? `<button data-gcommit="${t.id}">${w('g_commitThis')}</button>` : ''}`;
+  if (foot) h += `<div class="foot2">${foot}</div>`; if (r && open && !told) h += `<div class="md">${md(t.full)}</div>`;
   if (r?.asks.length) h += asksBox(t, last);
   return h + '</div></article>';
 }
@@ -291,7 +305,7 @@ $('main').addEventListener('click', async (e) => {
   else if (has('pick')) { const [id, i, j] = d.pick.split(':'), x = c.turns.find((y) => y.id === id), a = x.report.asks[i], ds = x.design && { screen: x.design.screen, version: x.design.version || x.design.from }; if (x.report.asks.length > 1) { const k = T.picks[id] ||= {}; if (k[i] === +j) delete k[i]; else k[i] = +j; drawTalk(); } else sendChat(`${a.question}\n${a.options[j].label}`, { refs: [], mode: x.mode, ...(ds ? { design: ds } : {}) }); }
   else if (has('answers')) sendAnswers(c.turns.find((y) => y.id === d.answers));
   else if (has('again')) { const x = c.turns.find((y) => y.id === d.again); sendChat(x.text, { refs: x.refs, mode: x.mode, ...(x.design ? { design: { screen: x.design.screen, version: x.design.from, fresh: x.design.fresh } } : {}) }); }
-  else if (has('allow')) { const x = c.turns.find((y) => y.id === d.allow); sendChat(`${w('sayAllowed')}\n${x.denied.map((y) => y.command).join('\n')}`, { mode: 'code', refs: [], allow: x.denied.map((y) => `${y.tool}(${y.command})`) }); }
+  else if (has('allow')) { const x = c.turns.find((y) => y.id === d.allow); sendChat(`${w('sayAllowed')}\n${x.denied.map((y) => y.command).join('\n')}`, { mode: 'code', refs: [], allow: x.id }); }
   else if (has('undo')) { if (await sure(w('undoSure'))) go('undo', { chat: c.id, turn: d.undo }); } else if (has('more')) { T.stick = false; T.more.has(d.more) ? T.more.delete(d.more) : T.more.add(d.more); drawTalk(); } else if (has('full2')) { T.stick = false; T.full.has(d.full2) ? T.full.delete(d.full2) : T.full.add(d.full2); drawTalk(); }
   else if (has('write')) { T.writing = !T.writing; drawTalk(); if (T.writing) focusPrompt('ask'); } else if (has('post')) { T.post = d.post; T.writing = false; T.replyTo = null; drawTalk(); } else if (has('posts')) { T.post = null; T.replyTo = null; drawTalk(); }
   else if (has('cancel')) { T.writing = false; T.replyTo = null; T.refs.ask = []; drawTalk(); } else if (has('reply')) { T.replyTo = T.replyTo === d.reply ? null : d.reply; drawTalk(); if (T.replyTo) bodyOf('ask').querySelector(`[data-keep="reply:${T.replyTo}"]`)?.focus(); }

@@ -44,7 +44,7 @@ const why = (m) => (/not logged in|log ?in|sign in|401|unauthorized|refresh toke
 const clean = (m) => { try { const x = JSON.parse(m); return str(x.error?.message || x.detail || x.message || m, 600); } catch { return str(m, 600); } };
 
 function run(agent, key, mode, prompt, { session, fork, allow = [], options = {} }, on, system) {
-  const net = allow.length > 0, more = mode !== 'code' ? '' : net ? `\nThis time you have internet access, only to run what the user allowed:\n${allow.map((x) => '- ' + x.replace(/^\w+\(|\)$/g, '')).join('\n')}\n` : '\nYou have no internet access here, so installing packages can\'t work. When the work needs it, try the exact command once, then stop and say so in "found". Don\'t delete files unless the user asked for it.\n';
+  const net = allow.length > 0, more = mode !== 'code' ? '' : net ? `\nThis time you have internet access, only to run what the user allowed:\n${allow.map((x) => '- ' + x.command).join('\n')}\n` : '\nYou have no internet access here, so installing packages can\'t work. When the work needs it, try the exact command once, then stop and say so in "found". Don\'t delete files unless the user asked for it.\n';
   const was = session && agent.data.told?.[session], r = edition(system), full = !knows(was, mode, net, r), rules = full ? `${system}${more}` : AGAIN[mode] + '\n';
   return new Promise((done) => {
     const out = { session: null, text: '', all: '', error: null, denied: [], touched: [], model: options.cxModel || '' }, child = programs.start('codex', argsFor(agent.root, mode, { session, fork, net, model: options.cxModel, effort: options.cxEffort }), { cwd: agent.root, stdio: ['pipe', 'pipe', 'pipe'] });

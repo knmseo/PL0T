@@ -202,6 +202,7 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/git.js` is everything the Git panel can do
 - `core/github.js` is pull requests, issues, forks and downloads, through gh
 - `core/plan.js` is the plan format: reading, writing, changing, checking and merging. `core/plan-files.js` keeps plans as files
+- `core/allow.js` lets Claude Code run exactly the commands you allowed
 - `core/prep.js` keeps Prep: its questions and answers with what each one knows, the plan with every version, and the notes
 - `core/preview.js` shows the project's page; `core/inside.js` is the script added to it; `core/design.js` keeps the mockups
 - `core/brief.js` is what an inquiry is told first: the plan step, and the map if it's on

@@ -7,8 +7,12 @@ const fs = require('fs'), path = require('path'), os = require('os'), crypto = r
 const programs = require('./programs.js'), snaps = require('./snapshots.js'), { dataDir } = require('./desk.js'), { pageIn, apply } = require('./design.js'), codex = require('./codex.js'), plans = require('./plan.js'), { PlanFiles } = require('./plan-files.js'), { readProject } = require('./project.js'), { brief } = require('./brief.js');
 const id = () => crypto.randomBytes(5).toString('hex');
 
-const SHARED = `You are working inside an app that shows the user a map of this project's files. They see your reply split into short labelled parts, so keep each part to one plain sentence. Refer to files by their path from the project root.`;
-const OPTIONS = `"asks": [{"question": "...", "options": [{"label": "...", "changes": ["path or short effect"]}]}]`;
+const SHARED = `You are working inside an app that shows the user a map of this project's files. They read your reply in short labelled parts, and often don't remember the files or what was said earlier, so each part must make sense by itself:
+- Before the block at the end, answer in one to six plain sentences: what is true now, or what you did and what it means for them. The lists hold only what those sentences don't say, one plain sentence per item.
+- Write a file as its path from the project root, in backticks. The first time you mention a file, command, function, number or outside service, say in a few words what it is or does.
+- When the user has to do something, say where and how: what to open, what to paste or click, and what they should see when it worked.`;
+const OPTIONS = `"asks": [{"question": "...", "options": [{"label": "...", "then": "what you will do if they pick this, in a few words", "changes": ["paths of the files that would change, nothing else"]}]}]`;
+const PICK = `Give an option only when picking it is a complete answer. When the user has to paste something, such as an error or a result, ask without options and say exactly what to paste.`;
 const SYSTEM = {
   plan: `${SHARED}
 You are in PLAN mode. Do not change anything. Read what you need, then propose a plan. Write it in English.
@@ -16,12 +20,12 @@ ${plans.HOW}
 A new plan has at most 8 steps and about 6 actions in each. Leave out parts unless the plan is long. Make each step small enough to build and check on its own, and name every file it will touch in its actions. Keep finished steps as they are. If the user only asked a question, answer it and leave the plan block out.
 After it, end your reply with exactly one fenced block that starts with \`\`\`report and holds only this JSON:
 {"found": ["anything important you noticed"], ${OPTIONS}, "next": "one sentence"}
-Only ask what you can't settle by reading the code. Leave a list empty when there is nothing to say.`,
+Only ask what you can't settle by reading the code. ${PICK} Leave a list empty when there is nothing to say.`,
   code: `${SHARED}
-You are in CODE mode. When asked to build one step of a plan, build only that step and leave the later ones alone. Make the change, then check it if the project has a quick way to. Follow the step's actions; when you have to do something else, say what and why in "decided". Never run git push, git merge or gh pr merge: the user does those. Leave the .pl0t folder alone: the app keeps the plans there. Write in English.
+You are in CODE mode. When asked to build one step of a plan, build only that step and leave the later ones alone. Make the change, then check it if the project has a quick way to. Follow the step's actions; when you have to do something else, say what and why in "decided". Never run git push, git merge or gh pr merge: the user does those. Leave the .pl0t folder alone: the app keeps the plans there. Run one plain command at a time instead of joining several: a command that isn't known to be safe stops, and the user is shown it and can allow it. Write in English.
 End your reply with exactly one fenced block that starts with \`\`\`report and holds only this JSON:
 {"did": ["..."], "found": ["..."], "decided": [{"chose": "...", "instead": "what you rejected", "why": "..."}], ${OPTIONS}, "finished": ["ids of the plan steps now complete, such as s1"], "next": "one sentence"}
-Leave a list empty when there is nothing to say.`,
+${PICK} Leave a list empty when there is nothing to say.`,
   design: `You are in DESIGN mode: drawing one screen of the user's project as a mockup, before it is built. You can read the project but not change it. The user sees your page in a frame and can point at any part of it.
 Look before you draw: find the project's colours, fonts, spacing, corners, words and existing parts, and use them, so the mockup looks like it belongs to this project. If there is nothing to follow, choose a look that fits the subject and what the user described, and say in "did" what you chose. Avoid the look that every generated page has: purple gradients, a row of identical cards, an emoji as an icon, a badge above every heading.
 The mockup is one complete HTML page that starts with <!doctype html>, with its CSS in a <style> element. It works on a phone (375px) and on a desktop. A small script is fine for what the user would try, such as opening a menu. It can link the project's own stylesheets, pictures and fonts by their path from the project root, starting with / (for example /css/site.css). Nothing else loads: no other websites, no libraries, no web fonts from elsewhere. For a photo that doesn't exist yet, draw a plain block that says what it shows.
@@ -71,7 +75,7 @@ function tidy(r) {
   if (!r) return null;
   return { goal: str(r.goal), did: list(r.did).map((x) => str(x)).filter(Boolean), found: list(r.found).map((x) => str(x)).filter(Boolean), next: str(r.next), finished: list(r.finished).map((x) => str(x, 20).trim()).filter(Boolean),
     decided: list(r.decided).filter((d) => d && d.chose).map((d) => ({ chose: str(d.chose), instead: str(d.instead), why: str(d.why) })),
-    asks: list(r.asks).filter((a) => a && a.question).map((a) => ({ question: str(a.question), options: list(a.options).map((o) => ({ label: str(o?.label ?? o), changes: list(o?.changes).map((c) => str(c, 200)) })).filter((o) => o.label) })),
+    asks: list(r.asks).filter((a) => a && a.question).map((a) => ({ question: str(a.question), options: list(a.options).map((o) => ({ label: str(o?.label ?? o), ...(o?.then ? { then: str(o.then, 300) } : {}), changes: list(o?.changes).map((c) => str(c, 200)) })).filter((o) => o.label) })),
     steps: list(r.steps).filter((s) => s && s.title).slice(0, 80).map((s) => ({ id: id(), title: str(s.title, 200), files: list(s.files).map((f) => str(f, 300).replace(/^\.\//, '')), done: false })) };
 }
 /* What a step from Prep knows besides its title and files */
@@ -159,8 +163,9 @@ class Agent {
     const extra = Object.assign({}, options), args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none'];
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); const sys = path.join(this.dir, `system-${mode}.txt`); fs.writeFileSync(sys, SYSTEM[mode]);
     args.push('--append-system-prompt-file', sys);
-    if (mode === 'code') args.push('--permission-mode', 'acceptEdits', '--tools', WRITE, '--allowedTools', ...FREE.flatMap((c) => [`Bash(${c} *)`, `PowerShell(${c} *)`]), ...allow, '--disallowedTools', ...NEVER);
+    if (mode === 'code') args.push('--permission-mode', 'acceptEdits', '--tools', WRITE, '--allowedTools', ...FREE.flatMap((c) => [`Bash(${c} *)`, `PowerShell(${c} *)`]), '--disallowedTools', ...NEVER);
     else args.push('--permission-mode', 'plan', '--tools', mode === 'prep' ? 'WebSearch,WebFetch' : READ, ...(mode === 'prep' ? ['--allowedTools', 'WebSearch', 'WebFetch'] : []), '--strict-mcp-config', '--disallowedTools', ...NEVER.slice(-3));
+    if (mode === 'code' && allow.length) { const at = (n) => path.join(this.dir, n); fs.writeFileSync(at('allowed.json'), JSON.stringify(allow)); fs.writeFileSync(at('allow-settings.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: process.execPath, args: [path.join(__dirname, 'allow.js'), at('allowed.json')] }] }] } })); args.push('--settings', at('allow-settings.json')); }
     if (MODEL.test(extra.model || '')) args.push('--model', extra.model); if (extra.effort) args.push('--effort', extra.effort); if (extra.budget > 0) args.push('--max-budget-usd', String(extra.budget));
     if (session) { args.push('--resume', session); if (fork) args.push('--fork-session'); }
     return new Promise((done) => {
@@ -178,7 +183,7 @@ class Agent {
           }
         }
         if (mode === 'design' && e.type === 'user') on({ k: 'draw', t: '' }); // it has read something and goes on
-        if (e.type === 'result') { if (e.is_error) { if (!out.error) { out.error = e.subtype === 'error_max_budget_usd' ? 'budget' : 'failed'; out.detail = str(e.result || list(e.errors).join('\n') || e.subtype); } } else out.text = [...list(e.earlier_results), e.result || said].filter(Boolean).pop() || ''; out.cost = e.total_cost_usd; out.tokens = plus(out.tokens, count(e.usage)); if (out.tokens && out.model) out.tokens.model = out.model; out.denied = list(e.permission_denials).filter((d) => /^(Bash|PowerShell)$/.test(d.tool_name)).map((d) => ({ tool: d.tool_name, command: str(d.tool_input?.command, 500) })).filter((d, i, all) => d.command && i === all.findIndex((x) => x.command === d.command)); }
+        if (e.type === 'result') { if (e.is_error) { if (!out.error) { out.error = e.subtype === 'error_max_budget_usd' ? 'budget' : 'failed'; out.detail = str(e.result || list(e.errors).join('\n') || e.subtype); } } else out.text = [...list(e.earlier_results), e.result || said].filter(Boolean).pop() || ''; out.cost = e.total_cost_usd; out.tokens = plus(out.tokens, count(e.usage)); if (out.tokens && out.model) out.tokens.model = out.model; out.denied = list(e.permission_denials).filter((d) => /^(Bash|PowerShell)$/.test(d.tool_name)).map((d) => ({ tool: d.tool_name, command: str(d.tool_input?.command, 10000) })).filter((d, i, all) => d.command && i === all.findIndex((x) => x.command === d.command)); }
       };
       child.stdout.setEncoding('utf8'); child.stdout.on('data', (d) => { rest += d; let n; while ((n = rest.indexOf('\n')) >= 0) { read(rest.slice(0, n)); rest = rest.slice(n + 1); } });
       child.stderr.setEncoding('utf8'); child.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
@@ -199,9 +204,10 @@ class Agent {
     /* A step brings its own lines, and the first message brings what was decided in Prep */
     const now = step && c.plan?.steps[step.n - 1], notes = c.plan?.notes?.length ? c.plan.notes.map((n) => `- ${n.kind === 'decision' ? 'Decided: ' : ''}${n.text}`).join('\n').slice(0, 12000) : c.from?.notes; if (now && (now.blocks?.length || now.detail || now.check)) prompt += `\n\nThis step:\n${plans.stepText(plans.full({ steps: [now] }).parts[0].steps[0])}`;
     if (now?.design && this.design) prompt += this.design.brief(now.design);
+    const allowed = list(c.turns.find((x) => x.id === allow)?.denied).map(({ tool, command }) => ({ tool, command })); // allow: the turn whose commands you said yes to
     const body = prompt, full = () => (!c[slot] && notes ? `This plan was prepared earlier. What was decided and learned then:\n${notes}\n\n` : '') + missed(c, me, t) + this.planFor(c, me, mode, body) + body;
     const before = mode === 'code' ? await snaps.snap(this.root) : null; let last = 0;
-    const go = () => this.run(t.id, mode, full(), { session: c[slot], allow: list(allow).filter((a) => /^(Bash|PowerShell)\([^\n]{1,500}\)$/.test(a)), options }, (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.send({ type: 'chat', chat: c }); } });
+    const go = () => this.run(t.id, mode, full(), { session: c[slot], allow: allowed, options }, (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.send({ type: 'chat', chat: c }); } });
     let r = await go(); if (r.error === 'lost' && c[slot]) { c[slot] = null; r = await go(); } // it no longer has this conversation, so it's told again
     const s = split(r.text), rep = tidy(s.report); Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: s.text, report: rep, error: r.error, detail: r.detail, denied: r.denied, cost: r.cost, tokens: r.tokens });
     if (r.session && r.error !== 'signin' && r.error !== 'missing') c[slot] = r.session; const sent = this.sent.get(c.id); this.sent.delete(c.id); if (sent) { if (r.error) delete c.knows?.[me]; else (c.knows ||= {})[me] = { h: sent.h, n: sent.n, odd: sent.odd }; }
