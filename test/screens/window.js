@@ -349,7 +349,12 @@ async function main() {
   me = note().me;
   await sleep(2000);
   await page.close({ runBeforeUnload: true }); // the way a person closes it, so the page can say goodbye
-  await until(() => !alive(me), 30);
+  await until(() => !alive(me), 30).catch((error) => {
+    const left = context.pages().map((open) => open.url().replace(/key=\w+/, 'key'));
+    console.log(`still open: ${left.join(', ') || 'no window'}`);
+    console.log(fs.readFileSync(path.join(dir, 'hans', '.pl0t', 'log.txt'), 'utf8').slice(-600));
+    throw error;
+  });
   check(`closing the window ends PL0T`, note() == null);
   icon();
   const n = await until(note);
