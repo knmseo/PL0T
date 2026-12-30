@@ -42,7 +42,7 @@ Only the plan is shared. Chats, mockups and the step to stop after stay on your 
 
 **Blueprint.** A plan drawn as blocks and wires. Each step is a frame and each action in it a block, with its role and its why. Grey wires show the order, coloured wires what one action hands to another. Click a block to see and change everything about it. Drag from the square on its right side to say what comes next, or from the round dot to say what uses its result. Drag a block to arrange the step your way, or into another step to move it there. Tidy puts everything back. **Problems** opens a list of what doesn't add up, with a button to ask Claude to fix it, and **What the lines mean** explains the lines and signs. Your changes go into the plan file as single lines, use no tokens, and are told to Claude with your next message. Every answer that made a plan keeps its own blueprint; you can look at an old one, but only the newest is the plan. In Prep it's a tab beside the plan.
 
-**What an inquiry knows.** It has a conversation of its own and never sees the Chat, or the other inquiries. It starts with a short map of the project (the file names, a line about the files closest to the question, and where the plan stands) and reads the files it needs from there. PL0T makes the map without asking Claude, and it is about 1,000 tokens at most. Settings, Coding agent can turn it off.
+**What an inquiry knows.** It has a conversation of its own and never sees the Chat, or the other inquiries. It starts with a few lines about where the plan stands, and reads the files it needs. Settings, Coding agent can also give it a map of the project. That is off, because in two comparisons it used about 5,000 tokens more.
 
 **Model.** Settings, Coding agent has the exact versions as well as *newest*, which follows Claude Code. Any other name can be typed. For Codex the list is the one Codex itself keeps for your account. Which model really answered is shown with the tokens, since a plan or a team can have its own limits.
 
@@ -196,7 +196,7 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/plan.js` is the plan format: reading, writing, changing, checking and merging. `core/plan-files.js` keeps plans as files
 - `core/prep.js` keeps Prep: its chats, the plan with every version, and the notes
 - `core/preview.js` shows the project's page; `core/inside.js` is the script added to it; `core/design.js` keeps the mockups
-- `core/brief.js` is the short map an inquiry starts with
+- `core/brief.js` is what an inquiry is told first: the plan step, and the map if it's on
 - `core/codex.js` runs Codex, in the same modes
 - `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
 - `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `layout.js` where things go on the map, `blueprint.js` the Blueprint and `blueprint-layout.js` where its blocks and wires go, `prep.js` the Prep page, `news.js` new versions and what changed, `frame.js` Preview and Design, `windows.js` panels in windows of their own, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts

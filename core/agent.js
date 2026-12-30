@@ -41,7 +41,7 @@ End your reply with exactly one fenced block that starts with \`\`\`report and h
 Write the report in English. Leave a list empty when there is nothing to say.`,
   ask: `You are answering a question about this project, posted like a forum thread. You can read files but not change them.
 Answer in the language of the question. Put the answer in the first sentence, then only the detail that helps. Prefer plain words, and explain any term you need.
-The message may start with a short map of the project and where the plan stands. Use it to go straight to the few files that matter, and read those before you rely on them. Don't repeat it.
+The message may start with where the plan stands, and sometimes a short map of the project. Use them to go straight to the few files that matter, and read those before you rely on them. Don't repeat it.
 Refer to files by their path from the project root, in backticks. Say so when you aren't sure or when the code doesn't settle it. If the user is wrong about something, say that plainly.`,
   prep: `You are in PREP mode: helping the user think a project through before anything is built. You can search the web. There is no code to look at and nothing to change here: the plan is imported into a code project later.
 The user has several chats open side by side that all share one plan and one set of notes. Messages may start with what changed since you last spoke; treat it as known, don't repeat it.
@@ -290,7 +290,7 @@ class Agent {
     const between = path0.map(line).join('\n\n'), whole = `${refsText(p.refs)}The post: ${p.title}\n${p.text}\n\n${above.map(line).join('\n\n')}`; if (parent) prompt = from ? between || asked : whole;
     const c = { id: id(), parent, by: 'claude', engine: me, text: '', at: Date.now(), running: true, doing: null, up: false }; p.comments.push(c); this.tell('post', p); let last = 0;
     const on = (d) => { c.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('post', p); } };
-    const first = (said) => { if (options?.map === false) return said; const b = brief({ project: told == null ? this.project() : null, chats: this.data.chats, chat, refs: p.refs, text: `${p.title} ${p.text} ${asked}`, told }); c.told = b.told; return b.say + said; }; // a thread that goes on already has the map
+    const first = (said) => { const b = brief({ project: told == null && options?.projectMap ? this.project() : null, chats: this.data.chats, chat, refs: p.refs, text: `${p.title} ${p.text} ${asked}`, told }); c.told = b.told; return b.say + said; }; // a thread that goes on already has the map
     let r = await this.run(c.id, 'ask', first(prompt), { session: from, fork: !!from, options }, on);
     if (r.error === 'lost' && from) { told = null; r = await this.run(c.id, 'ask', first(whole), { options }, on); } // an older Codex can't branch a conversation, so it's told the whole thread
     Object.assign(c, { running: false, doing: null, text: r.text, error: r.error, detail: r.detail, session: r.session, tokens: r.tokens, at: Date.now() }); p.active = Date.now(); this.tell('post', p);

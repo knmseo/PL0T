@@ -38,7 +38,7 @@ function planText(chats, id) {
   return `${cut(one(c.plan.goal), 200)}\n${i < 0 ? `All ${s.length} steps are built.` : `${i} of ${s.length} steps built. ${busy ? 'Being built right now, so its files may be half changed' : 'Not built yet, next'}: ${cut(one(now.title), 160)}${now.files?.length ? ` (${some(now.files, 6)})` : ''}`}`;
 }
 const mark = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 8);
-/* told: the plan as this thread last heard it. Without it the thread is new, and gets the map too. */
+/* told: the plan as this thread last heard it. Without it the thread is new, and gets the map too if it's on. */
 function brief({ project, chats, chat, refs, text, told }) {
   const plan = planText(chats, chat), h = plan && mark(plan), map = told == null ? mapText(project, refs, text) : '';
   const say = (map ? `THE PROJECT, from PL0T's own map (not the code itself):\n${map}\n\n` : '') + (plan && h !== told ? `THE PLAN THE USER IS WORKING ON${told ? ' NOW' : ''}:\n${plan}\n\n` : ''); return { say: say && say + '---\n\n', told: h || '' };

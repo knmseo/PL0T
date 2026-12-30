@@ -2,6 +2,10 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.8.2, 30 December 2026
+- The project map for inquiries is now off by default. In two comparisons it used about 5,000 tokens more, not fewer. You can turn it on in Settings, Coding agent.
+- Inquiries always know the current plan step, with or without the map.
+
 ## 1.8.1, 30 December 2026
 - **Pick the exact model**, such as Opus 5.5 or Opus 5.6, in Settings, Coding agent. "Newest" still moves on by itself, and you can type the name of a model that isn't in the list.
 - With Codex, the list shows the models your own account has.
