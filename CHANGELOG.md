@@ -2,6 +2,12 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.7.0, 30 December 2026
+- Problems in a blueprint open as a list: what is wrong, where, and what to do about it. Click one to see its block, Edit it right there, or press **Ask Claude to fix them**.
+- Claude and Codex now know that you see the plan as a blueprint, and hear which problems PL0T found in it.
+- Blocks say in words what they give and get, and **What the lines mean** explains every line and sign.
+- The details of a block show what comes next.
+
 ## 1.6.2, 30 December 2026
 - What you send no longer stays behind in the message box. The box is empty the moment you press Enter, so you can type the next message right away.
 - If a message can't be sent, your text comes back.

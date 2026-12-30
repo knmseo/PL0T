@@ -139,9 +139,9 @@ class Agent {
 
   /* The plan goes along when this conversation doesn't know it, when it changed since, and now and then because long conversations get shortened.
      Otherwise only what is built already, in one line. */
-  planFor(c, me) {
-    if (!c.plan) return ''; const text = plans.write(plans.full(c.plan)), h = mark(text), k = c[SLOT[me]] && c.knows?.[me], again = !k || k.h !== h || k.n >= 12, done = c.plan.steps.filter((s) => s.done).map((s) => s.id);
-    this.sent.set(c.id, { me, h, n: again ? 1 : k.n + 1, doc: plans.full(c.plan) }); return `${again ? `${k ? 'The plan has changed. It is now' : 'The plan'} (the user may have edited it):\n\`\`\`plan\n${text}\`\`\`\n` : ''}${done.length ? `Built already: ${done.join(', ')}\n` : ''}${again || done.length ? '\n' : ''}`;
+  planFor(c, me, mode, said) {
+    if (!c.plan) return ''; const text = plans.write(plans.full(c.plan)), h = mark(text), k = c[SLOT[me]] && c.knows?.[me], again = !k || k.h !== h || k.n >= 12, done = c.plan.steps.filter((s) => s.done).map((s) => s.id), odd = mode === 'plan' ? plans.found(plans.full(c.plan), this.flags(c), again ? '' : k.odd || '', said) : { now: k?.odd || '', say: '' };
+    this.sent.set(c.id, { me, h, n: again ? 1 : k.n + 1, doc: plans.full(c.plan), odd: odd.now }); return `${again ? `${k ? 'The plan has changed. It is now' : 'The plan'} (the user may have edited it):\n\`\`\`plan\n${text}\`\`\`\n` : ''}${done.length ? `Built already: ${done.join(', ')}\n` : ''}${again || done.length ? '\n' : ''}${odd.say}`;
   }
   flush() { clearTimeout(this.timer); fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); const tmp = this.file + '.new'; fs.writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 }); fs.renameSync(tmp, this.file); }
   tell(type, thing) { if (type === 'chat') this.keep(thing); this.send({ type, [type]: thing }); this.save(); }
@@ -193,16 +193,16 @@ class Agent {
     /* A step brings its own lines, and the first message brings what was decided in Prep */
     const now = step && c.plan?.steps[step.n - 1], notes = c.plan?.notes?.length ? c.plan.notes.map((n) => `- ${n.kind === 'decision' ? 'Decided: ' : ''}${n.text}`).join('\n').slice(0, 12000) : c.from?.notes; if (now && (now.blocks?.length || now.detail || now.check)) prompt += `\n\nThis step:\n${plans.stepText(plans.full({ steps: [now] }).parts[0].steps[0])}`;
     if (now?.design && this.design) prompt += this.design.brief(now.design);
-    const body = prompt, full = () => (!c[slot] && notes ? `This plan was prepared earlier. What was decided and learned then:\n${notes}\n\n` : '') + missed(c, me, t) + this.planFor(c, me) + body;
+    const body = prompt, full = () => (!c[slot] && notes ? `This plan was prepared earlier. What was decided and learned then:\n${notes}\n\n` : '') + missed(c, me, t) + this.planFor(c, me, mode, body) + body;
     const before = mode === 'code' ? await snaps.snap(this.root) : null; let last = 0;
     const go = () => this.run(t.id, mode, full(), { session: c[slot], allow: list(allow).filter((a) => /^(Bash|PowerShell)\([^\n]{1,500}\)$/.test(a)), options }, (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.send({ type: 'chat', chat: c }); } });
     let r = await go(); if (r.error === 'lost' && c[slot]) { c[slot] = null; r = await go(); } // it no longer has this conversation, so it's told again
     const s = split(r.text), rep = tidy(s.report); Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: s.text, report: rep, error: r.error, detail: r.detail, denied: r.denied, cost: r.cost });
-    if (r.session && r.error !== 'signin' && r.error !== 'missing') c[slot] = r.session; const sent = this.sent.get(c.id); this.sent.delete(c.id); if (sent) { if (r.error) delete c.knows?.[me]; else (c.knows ||= {})[me] = { h: sent.h, n: sent.n }; }
+    if (r.session && r.error !== 'signin' && r.error !== 'missing') c[slot] = r.session; const sent = this.sent.get(c.id); this.sent.delete(c.id); if (sent) { if (r.error) delete c.knows?.[me]; else (c.knows ||= {})[me] = { h: sent.h, n: sent.n, odd: sent.odd }; }
     if (mode === 'code') { const after = before && await snaps.snap(this.root); t.files = before ? await snaps.changes(this.root, before, after) : [...new Set(r.touched)].map((p) => ({ path: p, how: 'changed' })); if (before && t.files.length) t.undo = { before, after }; }
     if (mode === 'plan' && s.plan && !r.error) {
       this.readPlans(); const as = sent && c.plan && mark(plans.write(plans.full(c.plan))) === sent.h, p = rewrite(c.plan, s.plan, sent?.doc); t.report ||= tidy({});
-      if (p) { const { sure, bad, diff, ...plan } = p; if (!plan.goal) plan.goal = text.slice(0, 200); c.plan = plan; t.report.steps = plan.steps.map((x) => ({ title: x.title, files: x.files })); if (sent && diff.length) t.diff = diff; if (bad) t.odd = bad; const now = plans.write(plans.full(plan)); t.plan = now; if (sure && (as || !sent)) (c.knows ||= {})[me] = { h: mark(now), n: sent?.n || 1 }; } else t.odd = 1; // it wrote these lines itself, so it needn't be told
+      if (p) { const { sure, bad, diff, ...plan } = p; if (!plan.goal) plan.goal = text.slice(0, 200); c.plan = plan; t.report.steps = plan.steps.map((x) => ({ title: x.title, files: x.files })); if (sent && diff.length) t.diff = diff; if (bad) t.odd = bad; const now = plans.write(plans.full(plan)); t.plan = now; if (sure && (as || !sent)) (c.knows ||= {})[me] = { h: mark(now), n: sent?.n || 1, odd: sent?.odd || '' }; } else t.odd = 1; // it wrote these lines itself, so it needn't be told
     } else if (mode === 'plan' && rep?.steps.length) c.plan = { goal: rep.goal || c.plan?.goal || text.slice(0, 200), steps: carry(c.plan?.steps || [], rep.steps), notes: c.plan?.notes, until: null };
     if (mode === 'code' && c.plan) {
       for (const n of rep?.finished || []) { const x = c.plan.steps.find((y) => y.id === n) || (/^\d+$/.test(n) && c.plan.steps[n - 1]); if (x) x.done = true; }

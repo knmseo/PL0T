@@ -115,6 +115,12 @@ function check(doc, { is = null, tried = new Set(), odd = [] } = {}) {
   if (odd.length) say('', 'odd', String(odd.length)); return out;
 }
 
+/* The same, in words for Claude and Codex */
+const WRONG = { role: 'has no role', why: 'has no why', target: 'names nothing', there: 'is a new file, but it already exists', nofile: "changes a file that doesn't exist", nonew: 'is in a file that nothing creates', nouser: "hands something to an action that isn't there", nomaker: 'gets something from an action that gives nothing back', loose: "is wired to an action that isn't there", loop: 'makes the order go round in a circle' };
+const problems = (doc, flags) => { const by = new Map(actsOf(doc).map((b) => [b.id, aimText(b)])); return list(flags).filter((f) => f.id && WRONG[f.code]).map((f) => `- ${f.id} (${by.get(f.id) || ''}) ${WRONG[f.code]}${f.t ? ': ' + f.t : ''}`); };
+/* What the check found goes along once, and again when it's something else. Not when the message is about just that. */
+function found(doc, flags, was, text) { const l = problems(doc, flags), now = l.join('\n'); return !l.length || now === was || l.every((x) => text.includes(x)) ? { now, say: '' } : { now, say: `Problems the app's check found in the plan. The user sees them too. Mend them when you change those lines anyway, or when asked:\n${l.slice(0, 30).join('\n')}\n\n` }; }
+
 // ---------- comparing and joining ----------
 const sameAct = (a, b) => a.kind === b.kind && a.target === b.target && (a.fn || '') === (b.fn || '') && (a.out || '') === (b.out || '') && a.role === b.role && a.why === b.why;
 const sameStep = (a, b) => a.title === b.title && (a.detail || '') === (b.detail || '') && (a.check || '') === (b.check || '') && list(a.files).join('\n') === list(b.files).join('\n') && list(a.blocks).length === list(b.blocks).length && list(a.blocks).every((x, i) => x.id === b.blocks[i].id && sameAct(x, b.blocks[i]));
@@ -151,7 +157,8 @@ function full(plan) {
 const flat = (doc) => ({ goal: doc.goal, steps: doc.parts.flatMap((p) => p.steps.map((s) => { const o = { id: s.id, title: s.title, files: s.files, touch: s.touch, blocks: s.blocks, done: !!s.done }; if (s.detail) o.detail = s.detail; if (s.check) o.check = s.check; if (p.title) Object.assign(o, { part: p.title, partId: p.id }); return o; })), wires: doc.wires, passes: doc.passes });
 
 /* How Claude and Codex are told to write one */
-const HOW = `Write the plan in one fenced block that starts with \`\`\`plan. One thing per line, with | between the fields and \\n for a line break inside a field:
+const HOW = `The app draws your plan as a blueprint the user reads and edits: each step is a frame, each action a block, and wires show the order and what one action hands to another. It also checks the plan and lists the problems for the user: an action without a role or why, a pass from an action that gives nothing back (only a line with > does), an order that goes in a circle, a change to a file that isn't there. Avoid those.
+Write the plan in one fenced block that starts with \`\`\`plan. One thing per line, with | between the fields and \\n for a line break inside a field:
 pl0t 1 | the goal in one sentence
 part p1 | title of a part
 step s1 | short, plain title
@@ -165,4 +172,4 @@ The kinds: new = a new file, fn = a new function or class and what it gives back
 Role is the job it has, in a few words. Why is the reason for it, in one short sentence. Every action needs both, and neither repeats the target or shows code. Use paths from the project root.
 Actions run from top to bottom. Only where they don't, add a line: wire a1 > a4. Where one hands something to another, add: pass a2.number > a3.count
 To change a plan that is already there, make the first line just the word change instead of pl0t, and give only the lines that differ. A line with a known id replaces that line. A new id is added after the line above it; a known id by itself, such as step s2, says where. drop a3 removes something, and move s3 > s5 puts s3 after s5. New ids go on from the highest number. Never give the whole plan again for a small change.`;
-module.exports = { whole, VERSION, KINDS, EMPTY, HOW, stepsOf, actsOf, sum, aimText, read, apply, parse, write, stepText, planIn, check, orderOf, sameStep, diff, merge, rename, idsOf, nextId, full, flat, list, str };
+module.exports = { whole, VERSION, KINDS, EMPTY, HOW, stepsOf, actsOf, sum, aimText, read, apply, parse, write, stepText, planIn, check, problems, found, orderOf, sameStep, diff, merge, rename, idsOf, nextId, full, flat, list, str };

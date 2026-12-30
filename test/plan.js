@@ -53,6 +53,10 @@ if (!WIN) Object.assign(tests, {
     c.plan.steps[1].design = { screen: 'q', version: 'A1', name: 'Cart' }; const x = A.lines({ chat: c.id, text: 'drop s2' }); assert.equal(c.plan.steps.length, 1); A.lines({ chat: c.id, text: x.before, was: x.now }); assert.equal(c.plan.steps[1].design.name, 'Cart'); delete c.plan.steps[1].design;
     const go = A.build({ chat: c.id, until: 's2' }); await new Promise((r2) => setTimeout(r2, 60)); assert.deepEqual(A.lines({ chat: c.id, text: 'drop s2' }), { busy: true }); await go; c.plan.steps[1].done = false; A.tell('chat', c);
   },
+  async 'Claude hears what the check found, once, and only when planning'() {
+    const x = A.lines({ chat: c.id, text: 'step s2\nedit a20 gone.js | | x' }); assert(x.ok); await A.say({ chat: c.id, mode: 'code', text: 'hello' }); assert.doesNotMatch(prompt(), /check found/); await A.say({ chat: c.id, mode: 'plan', text: 'just answer' }); assert.match(prompt(), /Problems the app's check found[^\n]*\n- a20 \(gone\.js\) has no role\n\njust answer$/); await A.say({ chat: c.id, mode: 'plan', text: 'just answer' }); assert.doesNotMatch(prompt(), /check found/);
+    A.lines({ chat: c.id, text: 'edit a20 gone.js | r | x' }); await A.say({ chat: c.id, mode: 'plan', text: 'just answer, fix:\n' + P.problems(P.full(c.plan), c.flags).join('\n') }); assert.doesNotMatch(prompt(), /check found/); assert(A.lines({ chat: c.id, text: 'drop a20' }).ok);
+  },
   async 'edits from outside come in, and neither side is lost'() {
     const f = file(A, c), t = fs.readFileSync(f, 'utf8'); fs.writeFileSync(f, t.replace('| Mine', '|   By hand').replace(/\n/g, '\r\n')); A.readPlans(); assert.deepEqual(titles(c), ['*Count the items', 'By hand']); assert.equal(sent.at(-1).quiet, true); A.keep(c); assert.match(fs.readFileSync(f, 'utf8'), /\| {3}By hand\r\n/); // its spacing stays until something changes
     fs.appendFileSync(f, 'step s9 | From a teammate\r\n'); c.plan.steps[0].title = 'Count them'; A.tell('chat', c); assert.deepEqual(titles(c), ['*Count them', 'By hand', 'From a teammate']); assert.match(fs.readFileSync(f, 'utf8'), /Count them\r\n[\s\S]*From a teammate/);

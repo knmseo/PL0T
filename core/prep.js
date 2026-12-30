@@ -4,7 +4,7 @@
    The chats share everything: before a chat speaks, it's told what changed in the plan, the notes and the other chats since it last did.
    Every change to the plan is kept as a version, like a commit, so any of them can be looked at and brought back. */
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const { split, Agent, engineOf } = require('./agent.js'), { home } = require('./desk.js'), { PlanFiles } = require('./plan-files.js'), { whole, EMPTY, stepsOf, diff, merge, sum, read, parse, apply, rename, write, check, idsOf, nextId, KINDS, list, str } = require('./plan.js');
+const { split, Agent, engineOf } = require('./agent.js'), { home } = require('./desk.js'), { PlanFiles } = require('./plan-files.js'), { whole, EMPTY, stepsOf, diff, merge, sum, read, parse, apply, rename, write, check, found, idsOf, nextId, KINDS, list, str } = require('./plan.js');
 const id = (n = 4) => crypto.randomBytes(n).toString('hex');
 /* Your plan from the page, or one in the older shape, in the shape kept here. An id is only trusted when the plan already has it. */
 function tidyPlan(x, was = EMPTY()) {
@@ -85,20 +85,21 @@ class Prep {
   note({ prep, id: nid, text, kind, drop }) { const p = this.get(prep); if (!p) return; const n = p.notes.find((x) => x.id === nid); text = str(text, 600).trim(); if (drop) { if (n) { p.notes = p.notes.filter((x) => x !== n); (p.gone ||= []).push({ text: n.text, at: Date.now() }); p.gone = p.gone.slice(-40); } } else if (n) { if (text) n.text = text; if (kind) n.kind = kind === 'decision' ? 'decision' : 'fact'; n.at = Date.now(); } else if (text) p.notes.push({ id: id(2), text, kind: kind === 'decision' ? 'decision' : 'fact', by: 'you', at: Date.now() }); this.tell(p); }
 
   /* Everything this chat hasn't heard yet: the plan if it changed, new notes, and what was said in the other chats */
-  news(p, c, me = 'claude') {
+  odd(p, was, text) { return found(p.plan, check(p.plan, { odd: p.odd || [] }), was || '', text); }
+  news(p, c, me = 'claude', text = '') {
     const m = mind(c, me), seen = m.seen, out = [], own = c.turns.slice(m.session ? c.turns.findLastIndex((t) => (t.engine || 'claude') === me && t.gist) + 1 : 0).filter((t) => t.gist).slice(-8), v = p.log[p.log.length - 1]?.v || 0, first = !seen.at, notes = p.notes.filter((n) => n.at > seen.at), said = p.chats.filter((x) => x !== c).flatMap((x) => x.turns.filter((t) => t.gist && (t.at + (t.took || 0)) > seen.at).map((t) => ({ x, t }))).slice(-12);
     if (first || v !== seen.v) out.push(`THE PLAN NOW (version ${v}${first ? '' : ', use these ids'}):\n${planText(p.plan)}`);
     if (notes.length) out.push(`${first ? 'NOTES KEPT SO FAR' : 'NEW NOTES'}:\n${notes.map(noteText).join('\n')}`);
     const gone = (p.gone || []).filter((n) => !first && n.at > seen.at); if (gone.length) out.push(`NOTES THE USER REMOVED, no longer count on them:\n${gone.map((n) => '- ' + n.text).join('\n')}`);
     if (said.length) out.push(`SAID IN THE OTHER CHATS OF THIS PREPARATION:\n${said.map(({ x, t }) => `- (${x.title || 'chat'}) The user asked: ${t.text.slice(0, 200).replace(/\s+/g, ' ')}\n  You answered: ${t.gist}`).join('\n')}`);
     if (own.length) out.push(`SAID EARLIER IN THIS CHAT:\n${own.map((t) => `- The user asked: ${t.text.slice(0, 200).replace(/\s+/g, ' ')}\n  You answered: ${t.gist}`).join('\n')}`);
-    return out.length ? out.join('\n\n') + '\n\n---\n\n' : '';
+    const odd = this.odd(p, seen.odd, text).say.trim(); if (odd) out.push(odd); return out.length ? out.join('\n\n') + '\n\n---\n\n' : '';
   }
   async say({ prep, chat, text, options }) {
     const p = this.get(prep), c = p?.chats.find((x) => x.id === chat); text = str(text, 20000).trim(); if (!c || !text) return { empty: true }; if (c.turns.some((t) => t.running)) return { busy: true }; this.readFiles(); if (p.trouble) return { trouble: p.trouble };
-    const me = engineOf(options), m = mind(c, me), t = { id: id(), text, at: Date.now(), running: true, doing: null, engine: me }, base = structuredClone(p.plan), news = this.news(p, c, me); c.turns.push(t); c.active = Date.now(); m.seen = { v: p.log[p.log.length - 1]?.v || 0, at: Date.now() }; if (!c.title) c.title = text.trim().replace(/\s+/g, ' ').slice(0, 40); this.tell(p);
+    const me = engineOf(options), m = mind(c, me), t = { id: id(), text, at: Date.now(), running: true, doing: null, engine: me }, base = structuredClone(p.plan), news = this.news(p, c, me, text); c.turns.push(t); c.active = Date.now(); m.seen = { v: p.log[p.log.length - 1]?.v || 0, at: Date.now(), odd: this.odd(p, '', text).now }; if (!c.title) c.title = text.trim().replace(/\s+/g, ' ').slice(0, 40); this.tell(p);
     let last = 0; const go = (prompt) => this.agent.run(t.id, 'prep', prompt, { session: m.session, options }, (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.send({ type: 'prepDoing', prep, chat, turn: t.id, doing: d }); } });
-    let r = await go(news + text); if (r.error === 'lost' && m.session) { const seen = m.seen; Object.assign(m, { session: null, seen: { v: 0, at: 0 } }); const again = this.news(p, { ...c, turns: c.turns.filter((x) => x !== t) }, me); m.seen = seen; r = await go(again + text); } // it no longer has this conversation, so it's told again
+    let r = await go(news + text); if (r.error === 'lost' && m.session) { const seen = m.seen; Object.assign(m, { session: null, seen: { v: 0, at: 0 } }); const again = this.news(p, { ...c, turns: c.turns.filter((x) => x !== t) }, me, text); m.seen = seen; r = await go(again + text); } // it no longer has this conversation, so it's told again
     const s = split(r.text), rep = s.report || {}; Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: s.text, error: r.error, detail: r.detail, cost: r.cost, gist: str(rep.gist, 500) || s.text.slice(0, 300), report: { asks: list(rep.asks).filter((a) => a && a.question).map((a) => ({ question: str(a.question), options: list(a.options).map((o) => ({ label: str(o?.label ?? o), changes: [] })).filter((o) => o.label) })) } });
     if (r.error) delete t.gist; if (r.session && r.error !== 'signin' && r.error !== 'missing') m.session = r.session; if (!this.data.preps.includes(p)) return { gone: true };
     if (str(rep.title, 60).trim() && !c.named) c.title = str(rep.title, 60).trim();
