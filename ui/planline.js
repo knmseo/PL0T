@@ -71,7 +71,7 @@ $('line').addEventListener('keydown', (e) => {
 });
 $('stepbox').addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); if (e.target.matches('textarea')) e.target.blur(); closeStep(true); } else if (e.key === 'Enter' && e.target.matches('textarea') && !e.isComposing) { e.preventDefault(); e.target.blur(); } });
 /* From the keyboard: to the next step */
-function toLine() { drawLine(); const b = $('line').querySelector('li.now button') || $('line').querySelector('.lplan'); if ($('line').hidden || !b) return say(w('ln_none')); b.focus(); }
+function toPlanLine() { drawLine(); const b = $('line').querySelector('li.now button') || $('line').querySelector('.lplan'); if ($('line').hidden || !b) return say(w('ln_none')); b.focus(); }
 
 /* The chat's name opens this: every chat, and the few things you can do with them */
 function chatMenu(x, y) {

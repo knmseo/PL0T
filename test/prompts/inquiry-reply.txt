@@ -1,0 +1,31 @@
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-prompts",
+    "none",
+    "--append-system-prompt-file",
+    "<tmp>/home/<project>/system-ask.txt
+You are answering a question about this project, posted like a forum thread. You can read files but not change them.
+Answer in the language of the question. Put the answer in the first sentence, then only the detail that helps. Prefer plain words, and explain any term you need.
+The message may start with where the plan stands, and sometimes a short map of the project. Use them to go straight to the few files that matter, and read those before you rely on them. Don't repeat it.
+Refer to files by their path from the project root, in backticks. Say so when you aren't sure or when the code doesn't settle it. If the user is wrong about something, say that plainly.",
+    "--permission-mode",
+    "plan",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--disallowedTools",
+    "AskUserQuestion",
+    "EnterPlanMode",
+    "ExitPlanMode",
+    "--resume",
+    "<conversation>",
+    "--fork-session"
+  ]
+}
+
+PROMPT
+And the total?

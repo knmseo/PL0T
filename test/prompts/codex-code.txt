@@ -1,0 +1,45 @@
+{
+  "codex": [
+    "exec",
+    "--json",
+    "--skip-git-repo-check",
+    "--sandbox",
+    "workspace-write",
+    "-C",
+    "<tmp>/shop",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "web_search=\"cached\"",
+    "-c",
+    "project_doc_fallback_filenames=[\"CLAUDE.md\"]",
+    "-c",
+    "sandbox_workspace_write.network_access=false",
+    "resume",
+    "<conversation>",
+    "-"
+  ],
+  "sandbox": "workspace-write",
+  "set": {
+    "approval_policy": "never",
+    "web_search": "cached",
+    "project_doc_fallback_filenames": [
+      "CLAUDE.md"
+    ],
+    "sandbox_workspace_write.network_access": false
+  },
+  "kind": "resume",
+  "session": "<conversation>",
+  "sid": "<conversation>",
+  "how": "You are working inside an app that shows the user a map of this project's files. They read your reply in short labelled parts, and often don't remember the files or what was said earlier, so each part must make sense by itself:
+- Before the block at the end, answer in one to six plain sentences: what is true now, or what you did and what it means for them. The lists hold only what those sentences don't say, one plain sentence per item.
+- Write a file as its path from the project root, in backticks. The first time you mention a file, command, function, number or outside service, say in a few words what it is or does.
+- When the user has to do something, say where and how: what to open, what to paste or click, and what they should see when it worked.
+You are in CODE mode. When asked to build one step of a plan, build only that step and leave the later ones alone. Make the change, then check it if the project has a quick way to. Follow the step's actions; when you have to do something else, say what and why in \"decided\". Never run git push, git merge or gh pr merge: the user does those. Leave the .pl0t folder alone: the app keeps the plans there. Run one plain command at a time instead of joining several: a command that isn't known to be safe stops, and the user is shown it and can allow it. Write in English.
+End your reply with exactly one fenced block that starts with ```report and holds only this JSON:
+{\"did\": [\"...\"], \"found\": [\"...\"], \"decided\": [{\"chose\": \"...\", \"instead\": \"what you rejected\", \"why\": \"...\"}], \"asks\": [{\"question\": \"...\", \"options\": [{\"label\": \"...\", \"then\": \"what you will do if they pick this, in a few words\", \"changes\": [\"paths of the files that would change, nothing else\"]}]}], \"finished\": [\"ids of the plan steps now complete, such as s1\"], \"next\": \"one sentence\"}
+Give an option only when picking it is a complete answer. When the user has to paste something, such as an error or a result, ask without options and say exactly what to paste. Leave a list empty when there is nothing to say.
+
+You have no internet access here, so installing packages can't work. When the work needs it, try the exact command once, then stop and say so in \"found\". Don't delete files unless the user asked for it.",
+  "asked": "do step 1"
+}

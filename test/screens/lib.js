@@ -1,0 +1,161 @@
+'use strict';
+/* What every screen test needs: a server with a stand-in for Claude or Codex, a real browser, and a way to count what passed. */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, spawnSync } = require('child_process');
+const { isDeepStrictEqual } = require('util');
+const { chromium } = require('playwright');
+
+const root = path.join(__dirname, '..', '..');
+const results = [];
+
+/** Prints one line per check. An empty list counts as a failure. */
+function check(name, passed) {
+  const ok = Array.isArray(passed) ? passed.length > 0 : Boolean(passed);
+  results.push(ok);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`);
+}
+
+function noErrors(errors) {
+  check('no errors on the page', errors.length === 0);
+  for (const error of errors.slice(0, 5)) console.log(`     ${error}`);
+}
+
+/** A new, empty folder for one test. */
+function tempDir(name) {
+  const dir = path.join(fs.realpathSync(os.tmpdir()), 'pl0t-screens', name);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
+  return dir;
+}
+
+/** Where a test's pictures go. They are for looking at, never compared. */
+function shotPath(test, name) {
+  const dir = path.join(os.tmpdir(), 'pl0t-shots');
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, `${test}-${name}.png`);
+}
+
+/** Puts test/fake-<name>.js where the server will look for the real program. */
+function fake(name, bin) {
+  fs.copyFileSync(path.join(root, 'test', `fake-${name}.js`), path.join(bin, name));
+  fs.chmodSync(path.join(bin, name), 0o755);
+}
+
+/** Starts PL0T without opening a window. Everything it started is ended when the test is over. */
+const servers = new Set();
+function startServer(args, env, cwd) {
+  const file = path.join(root, 'core', 'server.js');
+  const server = spawn(process.execPath, [file, ...args, '--no-open'], {
+    env,
+    cwd,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  servers.add(server);
+  return new Promise((resolve, reject) => {
+    server.once('exit', (code) => reject(new Error(`the server ended with ${code}`)));
+    server.stdout.once('data', (text) => resolve({ server, url: /http\S+/.exec(text)[0] }));
+  });
+}
+
+const exited = (child) =>
+  child.exitCode !== null || child.signalCode !== null
+    ? null
+    : new Promise((resolve) => child.once('exit', resolve));
+
+function run([command, ...args], { check: must = false, ...options } = {}) {
+  const result = spawnSync(command, args, { encoding: 'utf8', ...options });
+  if (must && result.status !== 0) throw new Error(`${command} ${args.join(' ')}: ${result.stderr}`);
+  return result;
+}
+
+const shell = (line, options) => run(['sh', '-c', line], options);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const same = (a, b) => isDeepStrictEqual(a, b);
+const times = (text, part) => text.split(part).length - 1;
+
+/** Every file under a folder. */
+function walk(dir) {
+  return fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath ?? entry.path, entry.name));
+}
+
+/** A git project with enough files and folders to need the map: 60 scripts, with imports between them. */
+function bigProject(dir) {
+  const areas = ['cards', 'games', 'shop', 'users', 'admin', 'mail'];
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  for (const [i, area] of areas.entries()) {
+    for (let n = 1; n <= 9; n++) {
+      const next = n < 9 ? `import { step${n + 1} } from './part${n + 1}.js';\n` : '';
+      write(
+        `src/${area}/part${n}.js`,
+        `${next}export function step${n}(x) {\n  return ${n < 9 ? `step${n + 1}(x)` : 'x'} + ${n};\n}\n`,
+      );
+    }
+    write(
+      `pages/${area}.html`,
+      `<!doctype html><title>${area}</title><script type="module" src="../src/${area}/part1.js"></script>\n`,
+    );
+    write(`styles/${area}.css`, `.${area} { order: ${i}; }\n`);
+  }
+  write(
+    'share-worker.js',
+    `const seen = new Map();\nexport function share(id) {\n  seen.set(id, Date.now());\n  return seen.size;\n}\n`,
+  );
+  write(
+    'index.html',
+    `<!doctype html><title>Home</title><link rel="stylesheet" href="styles/cards.css"><script type="module" src="share-worker.js"></script>\n`,
+  );
+  write('README.md', '# A bigger project\n');
+  shell(
+    'git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -qm "First version"',
+    { cwd: dir },
+  );
+}
+
+const endServers = () => servers.forEach((server) => server.kill('SIGKILL'));
+
+/** Runs a test, then says how it went. */
+async function screenTest(main) {
+  process.once('SIGTERM', () => {
+    endServers();
+    process.exit(1);
+  });
+  let failed = false;
+  try {
+    await main();
+  } catch (error) {
+    failed = true;
+    console.error(error);
+  }
+  endServers();
+  const passed = results.filter(Boolean).length;
+  console.log(`${passed} / ${results.length}`);
+  process.exit(failed || passed < results.length ? 1 : 0);
+}
+
+module.exports = {
+  bigProject,
+  check,
+  chromium,
+  exited,
+  fake,
+  noErrors,
+  root,
+  run,
+  same,
+  screenTest,
+  shell,
+  shotPath,
+  sleep,
+  startServer,
+  tempDir,
+  times,
+  walk,
+};

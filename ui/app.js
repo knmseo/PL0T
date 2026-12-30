@@ -226,7 +226,7 @@ function codeInto(el) {
     el.scrollTop = doc().top || 0;
   }
   const code = el.querySelector('.code'); if (!code) return;
-  for (const d of code.querySelectorAll('.fnr,.at,.wr,[data-raw]')) { d.classList.remove('fnr', 'at', 'wr'); if (d.dataset.raw) { d.firstChild.innerHTML = d.dataset.raw; delete d.dataset.raw; } }
+  for (const d of code.querySelectorAll('.fnr,.wr,[data-raw]')) { d.classList.remove('fnr', 'wr'); if (d.dataset.raw) { d.firstChild.innerHTML = d.dataset.raw; delete d.dataset.raw; } }
   const rows = code.children, x = f.funcs.find((k) => k.id === S.fn);
   if (x) for (let i = x.line; i <= x.end && i <= rows.length; i++) rows[i - 1].classList.add('fnr');
   if (S.mark) {

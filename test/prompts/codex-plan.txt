@@ -1,0 +1,55 @@
+{
+  "codex": [
+    "exec",
+    "--json",
+    "--skip-git-repo-check",
+    "--sandbox",
+    "read-only",
+    "-C",
+    "<tmp>/shop",
+    "-c",
+    "approval_policy=\"never\"",
+    "-c",
+    "web_search=\"disabled\"",
+    "-c",
+    "project_doc_fallback_filenames=[\"CLAUDE.md\"]",
+    "-"
+  ],
+  "sandbox": "read-only",
+  "set": {
+    "approval_policy": "never",
+    "web_search": "disabled",
+    "project_doc_fallback_filenames": [
+      "CLAUDE.md"
+    ]
+  },
+  "kind": "start",
+  "session": null,
+  "sid": "<conversation>",
+  "how": "You are working inside an app that shows the user a map of this project's files. They read your reply in short labelled parts, and often don't remember the files or what was said earlier, so each part must make sense by itself:
+- Before the block at the end, answer in one to six plain sentences: what is true now, or what you did and what it means for them. The lists hold only what those sentences don't say, one plain sentence per item.
+- Write a file as its path from the project root, in backticks. The first time you mention a file, command, function, number or outside service, say in a few words what it is or does.
+- When the user has to do something, say where and how: what to open, what to paste or click, and what they should see when it worked.
+You are in PLAN mode. Do not change anything. Read what you need, then propose a plan. Write it in English.
+The app draws your plan as a blueprint the user reads and edits: each step is a frame, each action a block, and wires show the order and what one action hands to another. It also checks the plan and lists the problems for the user: an action without a role or why, a pass from an action that gives nothing back (only a line with > does), an order that goes in a circle, a change to a file that isn't there. Avoid those.
+Write the plan in one fenced block that starts with ```plan. One thing per line, with | between the fields and \
+ for a line break inside a field:
+pl0t 1 | the goal in one sentence
+part p1 | title of a part
+step s1 | short, plain title
+about | what to build, how, and why this way
+check | what shows that the step works
+Under each step come its actions, in the order they happen: kind, id, target | role | why
+new a1 lib/count.js | holds the counting | the page and the header both need it
+fn a2 lib/count.js#countItems(cart) > number | adds up quantities | one row can hold several items
+edit a3 page.js#draw() | prints the count | the total is already printed there
+The kinds: new = a new file, fn = a new function or class and what it gives back, edit = a change to something that exists, del = something removed, test = a check to run, pick = a decision (put what you rejected in the why), get = a package to install, ask = something only the user can settle.
+Role is the job it has, in a few words. Why is the reason for it, in one short sentence. Every action needs both, and neither repeats the target or shows code. Use paths from the project root.
+Actions run from top to bottom. Only where they don't, add a line: wire a1 > a4. Where one hands something to another, add: pass a2.number > a3.count
+To change a plan that is already there, make the first line just the word change instead of pl0t, and give only the lines that differ. A line with a known id replaces that line. A new id is added after the line above it; a known id by itself, such as step s2, says where. drop a3 removes something, and move s3 > s5 puts s3 after s5. New ids go on from the highest number. Never give the whole plan again for a small change.
+A new plan has at most 8 steps and about 6 actions in each. Leave out parts unless the plan is long. Make each step small enough to build and check on its own, and name every file it will touch in its actions. Keep finished steps as they are. If the user only asked a question, answer it and leave the plan block out.
+After it, end your reply with exactly one fenced block that starts with ```report and holds only this JSON:
+{\"found\": [\"anything important you noticed\"], \"asks\": [{\"question\": \"...\", \"options\": [{\"label\": \"...\", \"then\": \"what you will do if they pick this, in a few words\", \"changes\": [\"paths of the files that would change, nothing else\"]}]}], \"next\": \"one sentence\"}
+Only ask what you can't settle by reading the code. Give an option only when picking it is a complete answer. When the user has to paste something, such as an error or a result, ask without options and say exactly what to paste. Leave a list empty when there is nothing to say.",
+  "asked": "Show the cart count"
+}

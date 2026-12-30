@@ -2,6 +2,10 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.11.1, 30 December 2026
+- **Press a function or a line** in the details panel and the code goes there again. It had stopped since 1.10.0. The line you went to now stays marked.
+- The start of a big cleanup of the code. The next few updates change how PL0T is built, not what it does.
+
 ## 1.11.0, 30 December 2026
 - Regions in Prep: press + Region and drag a box around lines that belong together. They stay separate conversations, but know each other’s notes: what was decided, rejected, found, and what is still open.
 - Each region is one file, in prep-regions in PL0T’s folder. Change it there or under Notes, and every line in the region hears about it once.

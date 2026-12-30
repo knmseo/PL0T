@@ -1,0 +1,78 @@
+{
+  "args": [
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-prompts",
+    "none",
+    "--append-system-prompt-file",
+    "<tmp>/home/<project>/system-code.txt
+You are working inside an app that shows the user a map of this project's files. They read your reply in short labelled parts, and often don't remember the files or what was said earlier, so each part must make sense by itself:
+- Before the block at the end, answer in one to six plain sentences: what is true now, or what you did and what it means for them. The lists hold only what those sentences don't say, one plain sentence per item.
+- Write a file as its path from the project root, in backticks. The first time you mention a file, command, function, number or outside service, say in a few words what it is or does.
+- When the user has to do something, say where and how: what to open, what to paste or click, and what they should see when it worked.
+You are in CODE mode. When asked to build one step of a plan, build only that step and leave the later ones alone. Make the change, then check it if the project has a quick way to. Follow the step's actions; when you have to do something else, say what and why in "decided". Never run git push, git merge or gh pr merge: the user does those. Leave the .pl0t folder alone: the app keeps the plans there. Run one plain command at a time instead of joining several: a command that isn't known to be safe stops, and the user is shown it and can allow it. Write in English.
+End your reply with exactly one fenced block that starts with ```report and holds only this JSON:
+{"did": ["..."], "found": ["..."], "decided": [{"chose": "...", "instead": "what you rejected", "why": "..."}], "asks": [{"question": "...", "options": [{"label": "...", "then": "what you will do if they pick this, in a few words", "changes": ["paths of the files that would change, nothing else"]}]}], "finished": ["ids of the plan steps now complete, such as s1"], "next": "one sentence"}
+Give an option only when picking it is a complete answer. When the user has to paste something, such as an error or a result, ask without options and say exactly what to paste. Leave a list empty when there is nothing to say.",
+    "--permission-mode",
+    "acceptEdits",
+    "--tools",
+    "Read,Grep,Glob,Edit,Write,NotebookEdit,Bash,PowerShell,Task,TodoWrite,WebSearch,WebFetch",
+    "--allowedTools",
+    "Bash(npm test *)",
+    "PowerShell(npm test *)",
+    "Bash(npm run test *)",
+    "PowerShell(npm run test *)",
+    "Bash(npm run build *)",
+    "PowerShell(npm run build *)",
+    "Bash(npm run lint *)",
+    "PowerShell(npm run lint *)",
+    "Bash(pnpm test *)",
+    "PowerShell(pnpm test *)",
+    "Bash(yarn test *)",
+    "PowerShell(yarn test *)",
+    "Bash(pytest *)",
+    "PowerShell(pytest *)",
+    "Bash(python -m pytest *)",
+    "PowerShell(python -m pytest *)",
+    "Bash(node tests *)",
+    "PowerShell(node tests *)",
+    "Bash(node test *)",
+    "PowerShell(node test *)",
+    "Bash(node --test *)",
+    "PowerShell(node --test *)",
+    "Bash(node --check *)",
+    "PowerShell(node --check *)",
+    "Bash(npx tsc --noEmit *)",
+    "PowerShell(npx tsc --noEmit *)",
+    "Bash(cargo test *)",
+    "PowerShell(cargo test *)",
+    "Bash(cargo check *)",
+    "PowerShell(cargo check *)",
+    "Bash(go test *)",
+    "PowerShell(go test *)",
+    "Bash(git status *)",
+    "PowerShell(git status *)",
+    "Bash(git diff *)",
+    "PowerShell(git diff *)",
+    "Bash(git log *)",
+    "PowerShell(git log *)",
+    "--disallowedTools",
+    "Bash(git push *)",
+    "Bash(git merge *)",
+    "Bash(gh pr merge *)",
+    "PowerShell(git push *)",
+    "PowerShell(git merge *)",
+    "PowerShell(gh pr merge *)",
+    "AskUserQuestion",
+    "EnterPlanMode",
+    "ExitPlanMode",
+    "--resume",
+    "<conversation>"
+  ]
+}
+
+PROMPT
+do step 1
