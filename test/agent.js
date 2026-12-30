@@ -1,9 +1,9 @@
 'use strict';
-/* Checks the Claude Code runner, undo and inquiries with a stand-in for Claude Code. macOS and Linux only. */
+/* Checks the Claude Code runner, undo and inquiries with a stand-in for Claude Code. */
+const { install } = require('./stand-in.js');
 const assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process');
-if (process.platform === 'win32') { console.log('skipped on Windows'); process.exit(0); }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-')), bin = path.join(tmp, 'bin'), root = path.join(tmp, 'shop'), log = path.join(tmp, 'log');
-fs.mkdirSync(bin); fs.copyFileSync(path.join(__dirname, 'fake-claude.js'), path.join(bin, 'claude')); fs.chmodSync(path.join(bin, 'claude'), 0o755); fs.cpSync(path.join(__dirname, 'sample'), root, { recursive: true });
+fs.mkdirSync(bin); install('claude', bin); fs.cpSync(path.join(__dirname, 'sample'), root, { recursive: true });
 process.env.PATH = bin + path.delimiter + process.env.PATH; process.env.PL0T_HOME = path.join(tmp, 'home'); process.env.FAKE_LOG = log;
 const git = (...a) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }); git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'start'); fs.writeFileSync(path.join(root, 'look.css'), 'body{}/* mine */'); git('add', 'look.css');
 const { Agent, split, tidy } = require('../core/agent.js'), sent = [], A = new Agent(root, (m) => sent.push(m)), runs = () => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));

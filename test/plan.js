@@ -1,8 +1,9 @@
 'use strict';
 /* Checks the plan format, and plans as files: a teammate's plan, edits from outside, conflicts, and what Claude is told. macOS and Linux only for the second half. */
+const { install } = require('./stand-in.js');
 const assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), os = require('os');
 const P = require('../core/plan.js'), WIN = process.platform === 'win32';
-const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pf-'))), bin = path.join(tmp, 'bin'), log = path.join(tmp, 'log'); fs.mkdirSync(bin); fs.writeFileSync(log, ''); fs.copyFileSync(path.join(__dirname, 'fake-claude.js'), path.join(bin, 'claude')); fs.chmodSync(path.join(bin, 'claude'), 0o755);
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pf-'))), bin = path.join(tmp, 'bin'), log = path.join(tmp, 'log'); fs.mkdirSync(bin); fs.writeFileSync(log, ''); install('claude', bin);
 Object.assign(process.env, { PATH: bin + path.delimiter + process.env.PATH, PL0T_HOME: path.join(tmp, 'home'), FAKE_LOG: log });
 const { Agent } = require('../core/agent.js'), { openPrep } = require('../core/prep.js'), prompt = () => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((x) => x.prompt).at(-1).prompt;
 const shop = (n) => { const root = path.join(tmp, n); fs.cpSync(path.join(__dirname, 'sample'), root, { recursive: true }); return root; }, sent = [], start = (root) => { const a = new Agent(root, (m) => sent.push(m)); a.keepPlans(); return a; }, dir = (a) => path.join(a.root, '.pl0t', 'plans'), file = (a, c) => path.join(dir(a), c.file), titles = (c) => c.plan.steps.map((s) => (s.done ? '*' : '') + s.title);

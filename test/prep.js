@@ -1,8 +1,9 @@
 'use strict';
 /* Checks Prep with a stand-in for Claude Code: branches and what each one knows, versions, merging and taking a plan into Dev. */
+const { install } = require('./stand-in.js');
 const assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), os = require('os');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pp-'))), bin = path.join(tmp, 'bin'), shop = path.join(tmp, 'shop'); fs.mkdirSync(bin); fs.cpSync(path.join(__dirname, 'sample'), shop, { recursive: true });
-fs.copyFileSync(path.join(__dirname, 'fake-claude.js'), path.join(bin, 'claude')); fs.chmodSync(path.join(bin, 'claude'), 0o755); if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'claude.cmd'), '@"%~dp0\\claude.js" %*');
+install('claude', bin);
 process.env.PL0T_HOME = path.join(tmp, 'home'); process.env.FAKE_LOG = path.join(tmp, 'log'); process.env.PATH = bin + path.delimiter + process.env.PATH;
 const { Agent } = require('../core/agent.js'), { Prep, openPrep, tidyPlan, diff, merge } = require('../core/prep.js'), desk = require('../core/desk.js');
 const heard = [], send = (m) => heard.push(m), A = new Agent(shop, send), R = new Prep(A, send), runs = () => fs.readFileSync(process.env.FAKE_LOG, 'utf8').trim().split('\n').map(JSON.parse), lastPrompt = () => runs().filter((x) => x.prompt).pop();

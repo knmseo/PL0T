@@ -1,0 +1,1 @@
+{ "name": "lesson-booking", "private": true, "scripts": { "test": "node test/hours.js" } }

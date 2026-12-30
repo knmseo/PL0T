@@ -1,5 +1,6 @@
 'use strict';
 /* Checks the desktop icon's program with a stand-in for the browser: starting, reusing, ending and updating. macOS and Linux only. */
+const { install } = require('./stand-in.js');
 const assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), os = require('os'), { execFileSync, spawnSync } = require('child_process');
 if (process.platform === 'win32') { console.log('skipped on Windows'); process.exit(0); }
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pw-'))), app = path.join(tmp, "it's here"), far = path.join(tmp, 'far.git'), home = path.join(tmp, 'home'), shop = path.join(tmp, 'shop'), opened = path.join(tmp, 'opened'), bin = path.join(tmp, 'bin');
@@ -8,7 +9,7 @@ const src = path.join(tmp, 'src'); fs.cpSync(path.join(__dirname, '..'), src, { 
 fs.cpSync(path.join(__dirname, 'sample'), shop, { recursive: true }); fs.mkdirSync(bin);
 /* The stand-in: loads the page, listens like the page does, and leaves when it is told to */
 fs.writeFileSync(path.join(bin, 'browser.js'), `const fs=require('fs'),u=new URL(process.argv.find((x)=>x.startsWith('--app=')).slice(6));fs.appendFileSync(${JSON.stringify(opened)},process.pid+' '+u.href+'\\n');let stop;const me='w'+process.pid,go=async()=>{for(;;){try{const r=await fetch(new URL('/api/events'+u.search+'&me='+me,u));for await(const x of r.body);}catch{}if(stop)return;await new Promise(r=>setTimeout(r,200));}};process.on('SIGTERM',()=>{stop=true;fetch(new URL('/api/do/bye'+u.search,u),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({me})}).catch(()=>{}).finally(()=>process.exit(0))});go();`);
-fs.writeFileSync(path.join(bin, 'browser'), `#!/bin/sh\nexec '${process.execPath}' '${bin}/browser.js' "$@"\n`, { mode: 0o755 }); fs.copyFileSync(path.join(__dirname, 'fake-claude.js'), path.join(bin, 'claude')); fs.chmodSync(path.join(bin, 'claude'), 0o755);
+fs.writeFileSync(path.join(bin, 'browser'), `#!/bin/sh\nexec '${process.execPath}' '${bin}/browser.js' "$@"\n`, { mode: 0o755 }); install('claude', bin);
 const env = { ...process.env, PL0T_HOME: home, PL0T_BROWSER: path.join(bin, 'browser'), PATH: bin + path.delimiter + process.env.PATH, FAKE_LOG: path.join(tmp, 'log') };
 const icon = () => { const t = Date.now(), r = spawnSync(process.execPath, [path.join(app, 'desktop', 'open.js')], { env, encoding: 'utf8' }); return { took: Date.now() - t, ...r }; };
 const wins = () => { try { return fs.readFileSync(opened, 'utf8').trim().split('\n').map((l) => { const [pid, url] = l.split(' '); return { pid: +pid, url }; }); } catch { return []; } }, note = () => { try { return JSON.parse(fs.readFileSync(path.join(home, 'running.json'), 'utf8')); } catch { return null; } };

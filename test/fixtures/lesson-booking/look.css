@@ -1,0 +1,12 @@
+:root { --ink: #22313f; --soft: #eef3f1; --main: #1f7a5c; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: #fff; font: 16px/1.6 "Noto Sans CJK KR", sans-serif; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 18px 24px; border-bottom: 1px solid #e3e9e7; }
+.logo { color: var(--ink); font-weight: 700; text-decoration: none; }
+nav a { margin-left: 18px; color: var(--ink); text-decoration: none; }
+main { max-width: 680px; margin: 0 auto; padding: 36px 24px; }
+h1 { margin: 0 0 10px; font-size: 32px; line-height: 1.25; }
+.lead { margin: 0 0 24px; color: #5b6b78; }
+#hours { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.hour { padding: 14px; border: 0; border-radius: 10px; background: var(--soft); color: var(--main); font: inherit; font-weight: 700; text-align: left; }
+.hour small { display: block; color: #5b6b78; font-weight: 400; }

@@ -1,9 +1,9 @@
 'use strict';
-/* Checks Preview and Design: serving files, running a project's own command, pointing at the right things, and keeping mockups. macOS and Linux only. */
+/* Checks Preview and Design: serving files, running a project's own command, pointing at the right things, and keeping mockups. */
+const { install } = require('./stand-in.js');
 const assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), net = require('net');
-if (process.platform === 'win32') { console.log('skipped on Windows'); process.exit(0); }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-')), bin = path.join(tmp, 'bin'), shop = path.join(tmp, 'shop'), app = path.join(tmp, 'app'), log = path.join(tmp, 'log');
-fs.mkdirSync(bin); fs.copyFileSync(path.join(__dirname, 'fake-claude.js'), path.join(bin, 'claude')); fs.chmodSync(path.join(bin, 'claude'), 0o755); fs.cpSync(path.join(__dirname, 'sample'), shop, { recursive: true });
+fs.mkdirSync(bin); install('claude', bin); fs.cpSync(path.join(__dirname, 'sample'), shop, { recursive: true });
 process.env.PATH = bin + path.delimiter + process.env.PATH; process.env.PL0T_HOME = path.join(tmp, 'home'); process.env.FAKE_LOG = log;
 const { Preview, addTo } = require('../core/preview.js'), { Design, pageIn, apply } = require('../core/design.js'), { Agent } = require('../core/agent.js');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(40)) { const x = await f(); if (x) return x; } throw Error('waited too long for ' + f); };

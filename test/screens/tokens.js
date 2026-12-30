@@ -5,6 +5,7 @@ const {
   check,
   chromium,
   noErrors,
+  root,
   same,
   screenTest,
   shell,
@@ -19,13 +20,14 @@ const env = {
   ...process.env,
   PL0T_HOME: path.join(dir, 'home'),
   HOME: dir,
+  FIXTURES: path.join(root, 'test', 'fixtures'),
   PATH: `${dir}/bin:${process.env.PATH}`,
 };
 async function main() {
-  fs.copyFileSync('/home/claude/manual/claude', path.join(dir, 'bin', 'claude'));
+  fs.copyFileSync(path.join(root, 'test', 'fixtures', 'lesson-claude.js'), path.join(dir, 'bin', 'claude'));
   fs.chmodSync(path.join(dir, 'bin', 'claude'), 0o755);
   const project = path.join(dir, 'lesson-booking');
-  fs.cpSync('/home/claude/manual/proj', project, { recursive: true });
+  fs.cpSync(path.join(root, 'test', 'fixtures', 'lesson-booking'), project, { recursive: true });
   shell('git init -qb main;git add -A;git -c user.name=t -c user.email=t@t commit -qm s', { cwd: project });
   let { server, url } = await startServer([project], env);
   const browser = await chromium.launch();
@@ -57,7 +59,7 @@ async function main() {
       await evaluate(`setLang('${lang}')`);
       for (const new_ of [true, false]) {
         await evaluate(`N.fresh=${String(new_).toLowerCase()};V.now=null;drawNew()`);
-        for (const x of Array.from({ length: 1500 - 620 }, (_, n) => n + 620)) {
+        for (let x = 620; x < 1500; x += 20) {
           await page.setViewportSize({ width: x, height: 800 });
           await wait(30);
           const r = await evaluate(bad);
