@@ -3,6 +3,9 @@
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
 ## 1.11.2, 30 December 2026
+- “Commit these” now always shows under an answer that changed files. On a slow computer it could stay away.
+- Closing PL0T ends it, also when a panel in its own window had crashed.
+- PL0T is now tested on Windows, Mac and Linux with every change.
 - Gone: the switch that gave new inquiries a map of the project. It was off, and cost more tokens than it saved.
 - Gone: code for a web page that showed PL0T without installing it, texts and styles nothing used, and the steps that moved data from before 1.9.
 

@@ -221,7 +221,8 @@ class Agent {
       for (const n of rep?.finished || []) { const x = c.plan.steps.find((y) => y.id === n) || (/^\d+$/.test(n) && c.plan.steps[n - 1]); if (x) x.done = true; }
       const expected = new Set(c.plan.steps.flatMap((x) => x.files.map((f) => f.replace(/^\+\s*/, '')))); if (expected.size) for (const f of t.files) if (![...expected].some((e) => e === f.path || (e.endsWith('/') && f.path.startsWith(e)))) f.off = true;
     }
-    c.active = Date.now(); this.tell('chat', c); return { chat: c.id, turn: t };
+    c.active = Date.now(); this.tell('chat', c); if (t.files?.length) this.send({ type: 'git' }); // which files belong to this turn is only known now
+    return { chat: c.id, turn: t };
   }
   /* Draws or changes one screen. It doesn't join the chat's own conversation: a page is long, and everything it needs comes along each time. */
   async draw({ chat: cid, text, refs, options, screen, version, fresh }) {
