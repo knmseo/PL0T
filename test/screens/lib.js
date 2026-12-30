@@ -1,4 +1,5 @@
 'use strict';
+
 /* What every screen test needs: a server with a stand-in for Claude or Codex, a real browser, and a way to count what passed. */
 const fs = require('fs');
 const os = require('os');
@@ -45,6 +46,7 @@ function fake(name, bin) {
 
 /** Starts PL0T without opening a window. Everything it started is ended when the test is over. */
 const servers = new Set();
+
 function startServer(args, env, cwd) {
   const file = path.join(root, 'core', 'server.js');
   const server = spawn(process.execPath, [file, ...args, '--no-open'], {

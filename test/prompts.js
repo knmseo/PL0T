@@ -1,4 +1,5 @@
 'use strict';
+
 /* Every text PL0T sends to Claude or Codex, compared with the copies in test/prompts.
    A change here changes what people pay for, so it should never happen by accident.
    Changed one on purpose? Run `npm run test:prompts -- --update` and look at the difference before you commit it. */
@@ -41,6 +42,7 @@ const prep = new Prep(agent, () => {});
 
 /** Everything the stand-ins were started with and told since the last call. */
 let read = 0;
+
 function newRuns() {
   const lines = fs.readFileSync(log, 'utf8').trim().split('\n').slice(read);
   read += lines.length;
@@ -73,6 +75,7 @@ async function idle() {
 }
 
 const failed = [];
+
 async function scene(name, act) {
   await act();
   await idle();

@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -14,6 +15,7 @@ const {
 } = require('./lib.js');
 
 const dir = tempDir('questions');
+
 async function main() {
   fs.cpSync(path.join(root, 'test', 'sample'), path.join(dir, 'shop'), { recursive: true });
   fake('claude', path.join(dir, 'bin'));
@@ -37,6 +39,7 @@ async function main() {
   await page.goto(url);
   await page.waitForSelector('[data-add=map]');
   await evaluate(() => useLayout({ dir: 'row', r: 0.45, a: 'map', b: 'chat' }));
+
   async function ask() {
     if (await page.locator('[data-newchat]').count()) await page.click('[data-newchat]');
     await page.click('[data-mode=plan]');
@@ -45,6 +48,7 @@ async function main() {
     await page.waitForSelector('[data-answers]');
     await page.waitForTimeout(200);
   }
+
   const last = () => evaluate(() => chatNow().turns.at(-1).text);
   const n = () => evaluate(() => chatNow().turns.length);
   await ask();
@@ -137,4 +141,5 @@ Plotty`,
   noErrors(e);
   await browser.close();
 }
+
 screenTest(main);

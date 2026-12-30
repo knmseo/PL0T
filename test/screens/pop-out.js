@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -23,8 +24,10 @@ const env = {
   HOME: dir,
   PATH: `${B}:${process.env.PATH}`,
 };
+
 async function main() {
-  let q, f;
+  let q;
+  let f;
   fs.mkdirSync(B, { recursive: true });
   fs.copyFileSync(path.join(root, 'test', 'fake-claude.js'), path.join(B, 'claude'));
   fs.chmodSync(path.join(B, 'claude'), 0o755);
@@ -36,7 +39,7 @@ async function main() {
   ]) {
     run(['git', '-C', path.join(dir, 'shop'), ...a], { check: true });
   }
-  let { server, url } = await startServer([path.join(dir, 'shop')], env);
+  const { server, url } = await startServer([path.join(dir, 'shop')], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const errors = [];
@@ -44,6 +47,7 @@ async function main() {
   const page = await context.newPage();
   page.setDefaultTimeout(7000);
   const evaluate = (code, arg) => page.evaluate(code, arg);
+
   async function until(f, ms = 8000) {
     for (const _ of [...Array(Math.floor(ms / 50)).keys()]) {
       try {
@@ -60,6 +64,7 @@ async function main() {
     }
     throw new Error('waited too long');
   }
+
   async function out(pane) {
     await page.hover(`.pane[data-pane=${pane}] .tbar`);
     const x = context.waitForEvent('page');
@@ -72,6 +77,7 @@ async function main() {
     await q.waitForTimeout(350);
     return q;
   }
+
   const leaves = (x = undefined) => (x || page).evaluate(() => Tiles.leaves(S.tree).join());
   try {
     await page.goto(url);
@@ -85,7 +91,6 @@ async function main() {
       }),
     );
     await page.waitForTimeout(500);
-    const was = await leaves();
     const tree = await evaluate(() => JSON.stringify(S.tree));
     await page.screenshot({ path: shotPath('pop-out', 'main0') });
     await page.fill('[data-keep=chat]', 'half a thought');
@@ -261,4 +266,5 @@ async function main() {
   await browser.close();
   server.kill();
 }
+
 screenTest(main);

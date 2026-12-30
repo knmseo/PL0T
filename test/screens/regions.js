@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -22,10 +23,14 @@ const env = {
   PATH: `${dir}/bin:${process.env.PATH}`,
   FAKE_LOG: path.join(dir, 'log'),
 };
+
 async function main() {
-  let a, f, s, n;
+  let a;
+  let f;
+  let s;
+  let n;
   fake('claude', path.join(dir, 'bin'));
-  let { server, url } = await startServer([], env);
+  const { server, url } = await startServer([], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1600, height: 950 } });
   const page = await context.newPage();
@@ -44,10 +49,12 @@ async function main() {
       .map((l) => JSON.parse(l));
   const idle = () =>
     page.waitForFunction(() => !prepNow().turns.some((t) => t.running) && !R.blanks.some((b) => b.sent));
+
   async function bx(s) {
     const e = await page.$(s);
     return await e.boundingBox();
   }
+
   async function ask(text, js = undefined) {
     const n = await evaluate(() => prepNow().turns.length);
     await evaluate(js || 'R.plane.ask()');
@@ -59,11 +66,12 @@ async function main() {
     await wait(150);
     return await evaluate(() => prepNow().turns.at(-1).id);
   }
+
   const clear = () =>
     evaluate(() =>
       (() => {
-        const P1 = R.plane,
-          l = [...P1.box.values()];
+        const P1 = R.plane;
+        const l = [...P1.box.values()];
         if (!l.every((a, i) => l.every((b, j) => i >= j || !planeHit(a, b, 0)))) return 'boxes';
         const z = [...P1.area.values()];
         if (!z.every((a, i) => z.every((b, j) => i >= j || !planeHit(a, b, 0)))) return 'areas';
@@ -72,7 +80,7 @@ async function main() {
         return 'ok';
       })(),
     );
-  const drag = (a, b, steps = 8) => g_drag(a, b, steps);
+
   async function g_drag(a, b, steps) {
     await page.mouse.move(...a);
     await page.mouse.down();
@@ -80,6 +88,7 @@ async function main() {
     await page.mouse.move(...b, { steps: steps });
     await wait(60);
   }
+
   try {
     await page.goto(url);
     await page.click('[data-hprepnew]');
@@ -115,7 +124,6 @@ async function main() {
     check('named', (await evaluate(() => prepNow().regions[0].name)) === 'Selling');
     await shot('one');
     const rid = await evaluate(() => prepNow().regions[0].id);
-    const q0 = await evaluate(`[R.plane.box.get('q${a}').x,R.plane.box.get('q${a}').y]`);
     await evaluate(`R.plane.chooseArea('${rid}')`);
     await evaluate(() => R.plane.pane.focus());
     await page.keyboard.press('KeyN');
@@ -133,7 +141,6 @@ async function main() {
         !x.includes('usually structured'),
     );
     check('the region grew, nothing covers anything', (await clear()) === 'ok');
-    const m2 = await evaluate(() => prepNow().turns[1].id);
     await page.click('[data-r=fit]');
     await wait(350);
     await shot('two');
@@ -325,4 +332,5 @@ async function main() {
   await browser.close();
   server.kill();
 }
+
 screenTest(main);

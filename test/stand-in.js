@@ -1,4 +1,5 @@
 'use strict';
+
 /* Puts test/fake-claude.js, fake-codex.js or fake-gh.js where PL0T looks for the real program, on every system. */
 const fs = require('fs');
 const path = require('path');

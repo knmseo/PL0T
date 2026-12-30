@@ -1,4 +1,5 @@
 'use strict';
+
 /* Runs every test that needs nothing installed: `npm test`. The screen tests are apart, in test/screens. */
 const { spawnSync } = require('child_process');
 const path = require('path');

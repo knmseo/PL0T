@@ -2,6 +2,10 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.11.3, 30 December 2026
+- Nothing changes in the app. All its code is now laid out the same way, one thing per line, so you and your agent can read and change it.
+- A check on GitHub keeps it that way: `npm run style`.
+
 ## 1.11.2, 30 December 2026
 - “Commit these” now always shows under an answer that changed files. On a slow computer it could stay away.
 - Closing PL0T ends it, also when a panel in its own window had crashed.

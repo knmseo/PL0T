@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -23,13 +24,14 @@ const env = {
   FIXTURES: path.join(root, 'test', 'fixtures'),
   PATH: `${dir}/bin:${process.env.PATH}`,
 };
+
 async function main() {
   fs.copyFileSync(path.join(root, 'test', 'fixtures', 'lesson-claude.js'), path.join(dir, 'bin', 'claude'));
   fs.chmodSync(path.join(dir, 'bin', 'claude'), 0o755);
   const project = path.join(dir, 'lesson-booking');
   fs.cpSync(path.join(root, 'test', 'fixtures', 'lesson-booking'), project, { recursive: true });
   shell('git init -qb main;git add -A;git -c user.name=t -c user.email=t@t commit -qm s', { cwd: project });
-  let { server, url } = await startServer([project], env);
+  const { server, url } = await startServer([project], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
@@ -38,6 +40,7 @@ async function main() {
   page.on('pageerror', (e) => errors.push(String(e)));
   const evaluate = (f, arg = undefined) => page.evaluate(f, arg);
   const wait = (n = 200) => page.waitForTimeout(n);
+
   async function until(f) {
     for (const _ of [...Array(160).keys()]) {
       if (await evaluate(f)) {
@@ -47,6 +50,7 @@ async function main() {
     }
     throw new Error(f);
   }
+
   try {
     await page.goto(url);
     await page.waitForFunction(() => typeof P != 'undefined' && P);
@@ -114,7 +118,10 @@ async function main() {
     await page.screenshot({ path: shotPath('tokens', '2') });
     await evaluate(() => openSettings('agent'));
     await wait();
-    check('no switch for a project map any more', (await page.locator('[data-toggle2=projectMap]').count()) === 0);
+    check(
+      'no switch for a project map any more',
+      (await page.locator('[data-toggle2=projectMap]').count()) === 0,
+    );
     await page.keyboard.press('Escape');
     await evaluate(() => setLang('ko'));
     await wait();
@@ -143,4 +150,5 @@ async function main() {
   await browser.close();
   server.kill('SIGKILL');
 }
+
 screenTest(main);

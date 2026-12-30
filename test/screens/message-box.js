@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -21,12 +22,15 @@ const env = {
   HOME: dir,
   PATH: `${dir}/bin:${process.env.PATH}`,
 };
+
 async function main() {
-  let idle, cd, box;
+  let idle;
+  let cd;
+  let box;
   fake('claude', path.join(dir, 'bin'));
   const project = path.join(dir, 'shop');
   fs.cpSync(path.join(root, 'test', 'sample'), project, { recursive: true });
-  let { server, url } = await startServer([], env, dir);
+  const { server, url } = await startServer([], env, dir);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1300, height: 850 } });
   const page = await context.newPage();
@@ -36,6 +40,7 @@ async function main() {
   const evaluate = (f, arg = undefined) => page.evaluate(f, arg);
   const wait = (n = 250) => page.waitForTimeout(n);
   const mode = { d: 0, fail: false };
+
   async function slow(r) {
     if (mode.fail) {
       return await r.abort();
@@ -48,7 +53,9 @@ async function main() {
     await sleep(mode.d);
     await r.fulfill({ response: a });
   }
+
   await context.route(/\/api\/do\/(say|prep|reply)/, slow);
+
   async function round(name, box, idle) {
     const val = () => evaluate((s) => document.querySelector(s).value, box);
     for (const d of [0, 350, -350]) {
@@ -95,6 +102,7 @@ async function main() {
     await page.waitForFunction(idle);
     await wait(100);
   }
+
   try {
     await page.goto(url);
     await page.waitForSelector('[data-hprepnew]');
@@ -213,4 +221,5 @@ async function main() {
     server.kill('SIGKILL');
   }
 }
+
 screenTest(main);

@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -23,15 +24,19 @@ const env = {
   PL0T_HOME: path.join(dir, 'home'),
   GIT_CONFIG_GLOBAL: path.join(dir, 'config'),
 };
+
 function sh(d, ...a) {
   return run(['git', '-C', d, ...a], { env: env }).stdout.trim();
 }
+
 function rd(f) {
   return fs.readFileSync(`${R}/${f}`, 'utf8');
 }
+
 function wr(f, s, d = R) {
   fs.writeFileSync(`${d}/${f}`, s);
 }
+
 async function main() {
   fs.cpSync(path.join(root, 'test', 'sample'), R, { recursive: true });
   fake('claude', path.join(dir, 'bin'));
@@ -43,7 +48,7 @@ async function main() {
       .join('\n')}
 `,
   );
-  let { server, url } = await startServer([R], env);
+  const { server, url } = await startServer([R], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
@@ -65,16 +70,20 @@ async function main() {
     page.waitForFunction(() => !G.now && !loading && (G.tab !== 'history' || !!G.log), undefined, {
       timeout: 9000,
     });
+
   async function click(sel, k = {}) {
     await page.click(sel, k);
     await page.waitForTimeout(60);
     await idle();
   }
+
   const menu = (x) => page.click(`#menu button:has-text("${x}")`);
+
   async function fresh() {
     await page.waitForTimeout(700);
     await idle();
   }
+
   await page.goto(url);
   await page.waitForSelector('#empty [data-add]');
   await evaluate(() => {
@@ -455,4 +464,5 @@ async function main() {
   await browser.close();
   server.kill();
 }
+
 screenTest(main);

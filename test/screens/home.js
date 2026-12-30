@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -23,6 +24,7 @@ const env = {
   HOME: dir,
   PATH: `${dir}/bin:${process.env.PATH}`,
 };
+
 async function main() {
   fake('claude', path.join(dir, 'bin'));
   fs.mkdirSync(path.join(dir, 'code', 'empty'), { recursive: true });
@@ -46,10 +48,12 @@ async function main() {
   const txt = (s) => page.innerText(s);
   const T = () => evaluate(() => JSON.stringify(K.tree));
   const tiles = () => evaluate(() => Tiles.leaves(K.tree).join());
+
   async function at(k, fx = 0.5, fy = 0.5) {
     const b = await (await page.$(k)).boundingBox();
     return [b.x + b.width * fx, b.y + b.height * fy];
   }
+
   async function dragto(a, b) {
     await page.mouse.move(...a);
     await page.mouse.down();
@@ -57,6 +61,7 @@ async function main() {
     await page.mouse.move(...b);
     await page.waitForTimeout(30);
   }
+
   async function arrange() {
     await page.click('[data-add=chat]');
     check('click a name: it fills the sketch', (await tiles()) === 'chat');
@@ -187,6 +192,7 @@ async function main() {
     );
     await evaluate(() => useLayout('map'));
   }
+
   await page.goto(url);
   await page.waitForSelector('#home .hin');
   check(
@@ -409,4 +415,5 @@ async function main() {
   await browser.close();
   server.kill();
 }
+
 screenTest(main);

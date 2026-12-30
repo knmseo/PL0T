@@ -1,0 +1,5 @@
+vendor/
+test/sample/
+test/prompts/
+test/fixtures/
+*.md

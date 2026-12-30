@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -24,14 +25,16 @@ const env = {
   PATH: `${dir}/bin:${process.env.PATH}`,
   FAKE_LOG: path.join(dir, 'log'),
 };
+
 async function main() {
-  let m, s;
+  let m;
+  let s;
   fake('claude', path.join(dir, 'bin'));
   const project = path.join(dir, 'shop');
   fs.cpSync(path.join(root, 'test', 'sample'), project, { recursive: true });
   const seed = `const {Agent}=require('${root}/core/agent.js'),P=require('${root}/core/plan.js'),A=new Agent(${JSON.stringify(project)},()=>{});const mk=(id,g,n,d,at)=>{let t='pl0t 1 | '+g+'\\n';for(let i=1;i<=n;i++){if(i%4===1)t+='part p'+i+' | Part '+(1+(i>>2))+'\\n';t+='step s'+i+' | '+['Count the items','Show the count','Remember the cart after a reload','Style the count','Write a test','Undo the last change'][(i-1)%6]+'\\nabout | Does **one** thing.\\ncheck | It works after a reload\\nedit a'+i+' page.js#draw() | prints the count | people look at the total\\n'};const doc=P.parse(t).doc,plan=P.flat?P.flat(doc):null;plan.steps.forEach((s,i)=>s.done=i<d);return {id,title:g,at,active:at,session:null,plan,turns:[]}};A.data.chats=[mk('c1','Show how many items are in the cart',8,2,5),mk('c2','Redo the header',3,3,2)];A.flush();process.exit()`;
   run(['node', '-e', seed], { env: env, check: true });
-  let { server, url } = await startServer([project], env);
+  const { server, url } = await startServer([project], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -290,4 +293,5 @@ async function main() {
   await browser.close();
   server.kill();
 }
+
 screenTest(main);

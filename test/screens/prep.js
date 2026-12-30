@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -8,7 +9,6 @@ const {
   fake,
   noErrors,
   root,
-  run,
   same,
   screenTest,
   shotPath,
@@ -24,13 +24,14 @@ const env = {
   HOME: dir,
   PATH: `${dir}/bin:${process.env.PATH}`,
 };
+
 async function main() {
   let n;
   fake('claude', path.join(dir, 'bin'));
   fs.mkdirSync(path.join(dir, 'code'), { recursive: true });
   fs.cpSync(path.join(root, 'test', 'sample'), path.join(dir, 'code', 'shop'), { recursive: true });
   bigProject(path.join(dir, 'code', 'toys'));
-  let { server, url } = await startServer([], env);
+  const { server, url } = await startServer([], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -41,6 +42,7 @@ async function main() {
   const evaluate = (f, arg = undefined) => page.evaluate(f, arg);
   const shot = (n) => page.screenshot({ path: shotPath('prep', n) });
   const txt = (s) => page.innerText(s);
+
   async function dev() {
     await page.waitForFunction(() => !window.__old && document.readyState == 'complete');
     await page.waitForFunction(
@@ -49,9 +51,11 @@ async function main() {
     await page.waitForTimeout(120);
     await evaluate(() => useLayout('chat'));
   }
+
   async function idle() {
     await page.waitForFunction(() => !document.querySelector('.doing'));
   }
+
   try {
     await page.goto(url);
     await page.waitForSelector('.two1');
@@ -377,4 +381,5 @@ async function main() {
   await browser.close();
   server.kill();
 }
+
 screenTest(main);

@@ -1,4 +1,5 @@
 'use strict';
+
 /* The page's scripts share one set of names, so a name used twice silently replaces the first one.
    That broke "press a function, see its code" in 1.10.0. This stops it from happening again. */
 const fs = require('fs');

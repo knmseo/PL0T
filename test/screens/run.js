@@ -1,4 +1,5 @@
 'use strict';
+
 /* Runs the screen tests: all of them, or only the ones you name. `npm run test:screens -- git prep` */
 const fs = require('fs');
 const os = require('os');

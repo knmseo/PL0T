@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -24,19 +25,22 @@ const env = {
   FAKE_HUB: HUB,
   GIT_CONFIG_GLOBAL: path.join(dir, 'config'),
 };
+
 function sh(d, ...a) {
   return run(['git', '-C', d, ...a], { env: env }).stdout.trim();
 }
+
 function db() {
   return JSON.parse(fs.readFileSync(path.join(HUB, 'db.json'), 'utf8'));
 }
+
 function setdb(f) {
   const d = db();
   f(d);
   fs.writeFileSync(path.join(HUB, 'db.json'), JSON.stringify(d));
 }
+
 async function main() {
-  let browser;
   for (const d of ['/bin', '/code', '/hub/boss', '/hub/hans']) {
     fs.mkdirSync(dir + d, { recursive: true });
   }
@@ -80,8 +84,8 @@ insteadOf=https://github.com/
     }),
   );
   fs.writeFileSync(path.join(HUB, 'signed-out'), '');
-  let { server, url } = await startServer([R], env);
-  browser = await chromium.launch();
+  const { server, url } = await startServer([R], env);
+  const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   await page.addInitScript(() =>
@@ -107,11 +111,13 @@ insteadOf=https://github.com/
       undefined,
       { timeout: 20000 },
     );
+
   async function click(s, k = {}) {
     await page.click(s, k);
     await page.waitForTimeout(120);
     await idle();
   }
+
   const menu = (x) => page.click(`#menu button:has-text("${x}")`);
   const GP = '[data-pane=git] ';
   const DP = '[data-pane=diff] ';
@@ -253,10 +259,12 @@ insteadOf=https://github.com/
   check('ask a teammate for a review', same(db().prs[0].asked, ['mina']));
   await page.click('[data-htab=checks]');
   check('checks', (await txt(`${DP}.scroll`)).includes('test'));
+
   function mate(d) {
     d.me = 'mina';
     d.repos.at(-1).perm = { admin: false, maintain: false, push: true };
   }
+
   setdb(mate);
   await click('[data-gtab=changes]');
   await click('[data-gtab=github]');
@@ -276,10 +284,12 @@ insteadOf=https://github.com/
   await shot('review');
   await page.click(`${DP}button[value=approve]`);
   await page.waitForSelector(`${DP}.tag:has-text("approved")`);
+
   function own(d) {
     d.me = 'hans';
     d.repos.at(-1).perm = { admin: true, push: true };
   }
+
   setdb(own);
   await evaluate(() => loadHub(true));
   await idle();
@@ -357,4 +367,5 @@ insteadOf=https://github.com/
   await browser.close();
   server.kill();
 }
+
 screenTest(main);

@@ -1,6 +1,6 @@
 {
   "name": "pl0t",
-  "version": "1.11.2",
+  "version": "1.11.3",
   "description": "See a code project as a live map while Claude Code or Codex plans and codes in the background",
   "bin": {
     "pl0t": "core/server.js"
@@ -10,13 +10,17 @@
     "desktop": "node desktop/open.js",
     "test": "node test/all.js",
     "test:screens": "node test/screens/run.js",
-    "test:prompts": "node test/prompts.js"
+    "test:prompts": "node test/prompts.js",
+    "style": "prettier --check . && eslint .",
+    "style:fix": "eslint --fix . && prettier --write ."
   },
   "engines": {
     "node": ">=20"
   },
   "private": true,
   "devDependencies": {
-    "playwright": "^1.63.0"
+    "eslint": "^10.0.0",
+    "playwright": "^1.63.0",
+    "prettier": "^3.10.0"
   }
 }

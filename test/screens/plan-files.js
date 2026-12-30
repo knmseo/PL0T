@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -21,6 +22,7 @@ const env = {
   HOME: dir,
   PATH: `${dir}/bin:${process.env.PATH}`,
 };
+
 async function main() {
   let f;
   fake('claude', path.join(dir, 'bin'));
@@ -30,7 +32,7 @@ async function main() {
   git('init', '-q');
   git('add', '-A');
   git('commit', '-qm', 'start');
-  let { server, url } = await startServer([project], env);
+  const { server, url } = await startServer([project], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -163,4 +165,5 @@ x
     server.kill('SIGKILL');
   }
 }
+
 screenTest(main);

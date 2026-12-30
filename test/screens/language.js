@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -20,12 +21,13 @@ const env = {
   HOME: dir,
   PATH: `${dir}/bin:${process.env.PATH}`,
 };
+
 async function main() {
   let q;
   fake('claude', path.join(dir, 'bin'));
   const project = path.join(dir, 'shop');
   fs.cpSync(path.join(root, 'test', 'sample'), project, { recursive: true });
-  let { server, url } = await startServer([], env, dir);
+  const { server, url } = await startServer([], env, dir);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -35,12 +37,14 @@ async function main() {
   const evaluate = (f, arg = undefined) => page.evaluate(f, arg);
   const wait = (n = 250) => page.waitForTimeout(n);
   const home = (q = undefined) => (q || page).isVisible('#home');
+
   async function lang(q, l) {
     await q.click('#bSet');
     if (await q.locator('#settings [data-sec=general]').count())
       await q.click('#settings [data-sec=general]');
     await q.selectOption('#settings [data-lang2]', l);
   }
+
   try {
     await page.goto(url);
     await page.waitForSelector('#home [data-hprepnew]');
@@ -159,4 +163,5 @@ async function main() {
     server.kill('SIGKILL');
   }
 }
+
 screenTest(main);

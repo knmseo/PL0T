@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -7,7 +8,6 @@ const {
   fake,
   noErrors,
   root,
-  run,
   same,
   screenTest,
   shell,
@@ -23,8 +23,11 @@ const env = {
   HOME: dir,
   PATH: `${dir}/bin:${process.env.PATH}`,
 };
+
 async function main() {
-  let a, i, r;
+  let a;
+  let i;
+  let r;
   fake('claude', path.join(dir, 'bin'));
   const project = path.join(dir, 'lessons');
   fs.cpSync(path.join(root, 'test', 'sample'), project, { recursive: true });
@@ -33,7 +36,7 @@ async function main() {
   fs.copyFileSync(path.join(root, 'test', 'fixtures', 'plan.md'), planFile);
   fs.writeFileSync(path.join(project, 'server.js'), 'const routes={}\n');
   shell('git init -q;git add -A;git -c user.name=t -c user.email=t@t commit -qm s', { cwd: project });
-  let { server, url } = await startServer([project], env);
+  const { server, url } = await startServer([project], env);
   const read = () => fs.readFileSync(planFile, 'utf8');
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -45,10 +48,12 @@ async function main() {
   const wait = (n = 200) => page.waitForTimeout(n);
   const shot = (n) => page.screenshot({ path: shotPath('blueprint', n) });
   const n = (i) => `.pane[data-pane=blueprint] .bn[data-b=${i}]`;
+
   async function mid(sel, dx = 0, dy = 0) {
     const r = await page.locator(sel).boundingBox();
     return [r.x + r.width / 2 + dx, r.y + r.height / 2 + dy];
   }
+
   async function drag(a, b, steps = 8) {
     await page.mouse.move(...a);
     await page.mouse.down();
@@ -56,6 +61,7 @@ async function main() {
     await page.mouse.up();
     await wait();
   }
+
   try {
     await page.goto(url);
     await page.waitForFunction(() => typeof P != 'undefined' && P);
@@ -415,4 +421,5 @@ async function main() {
     server.kill('SIGKILL');
   }
 }
+
 screenTest(main);

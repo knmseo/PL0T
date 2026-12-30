@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -11,7 +12,6 @@ const {
   shotPath,
   startServer,
   tempDir,
-  walk,
 } = require('./lib.js');
 
 const dir = tempDir('prep-space');
@@ -22,9 +22,10 @@ const env = {
   PATH: `${dir}/bin:${process.env.PATH}`,
   FAKE_LOG: path.join(dir, 'log'),
 };
+
 async function main() {
   fake('claude', path.join(dir, 'bin'));
-  let { server, url } = await startServer([], env);
+  const { server, url } = await startServer([], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -43,13 +44,16 @@ async function main() {
       .trim()
       .split('\n')
       .map((l) => JSON.parse(l));
+
   async function idle() {
     await page.waitForFunction(() => !document.querySelector('.doing'));
     await wait(250);
   }
+
   async function box(s) {
     return await (await page.$(s)).boundingBox();
   }
+
   try {
     await page.goto(url);
     await page.waitForSelector('.two1');
@@ -90,7 +94,6 @@ async function main() {
     await page.mouse.click(1300, 780);
     await wait();
     check('click away without typing: it vanishes, and nothing new appears', (await bl()) === 0);
-    const v = await evaluate(() => ({ ...R.plane.view }));
     await page.mouse.click(1200, 700);
     await wait();
     check(
@@ -240,7 +243,6 @@ why?`),
     await wait(300);
     const rid = await evaluate(() => 'q' + prepNow().turns.at(-1).id);
     const h = await box(`[data-box=${rid}] .pbh`);
-    const z = await evaluate(() => R.plane.view.z);
     const pos = (i) => evaluate(`(()=>{const b=R.plane.box.get(${JSON.stringify(i)});return [b.x,b.y]})()`);
     const b0 = await pos(rid);
     const kid = `a${rid.slice(1)}`;
@@ -405,4 +407,5 @@ why?`),
   await browser.close();
   server.kill();
 }
+
 screenTest(main);

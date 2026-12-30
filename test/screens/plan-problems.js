@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -22,8 +23,10 @@ const env = {
   PATH: `${dir}/bin:${process.env.PATH}`,
   FAKE_LOG: path.join(dir, 'log'),
 };
+
 async function main() {
-  let n, f;
+  let n;
+  let f;
   fs.writeFileSync(path.join(dir, 'log'), '');
   fake('claude', path.join(dir, 'bin'));
   const project = path.join(dir, 'shop');
@@ -38,7 +41,7 @@ async function main() {
     path.join(root, 'test', 'fixtures', 'plan-with-problems.md'),
     path.join(dir, 'home', 'prep-plans', 'ship.md'),
   );
-  let { server, url } = await startServer([project], env);
+  const { server, url } = await startServer([project], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1300, height: 860 } });
   const page = await context.newPage();
@@ -175,4 +178,5 @@ async function main() {
     server.kill('SIGKILL');
   }
 }
+
 screenTest(main);

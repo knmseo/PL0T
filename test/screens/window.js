@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -27,10 +28,12 @@ for (const program of ['Xvfb', 'google-chrome']) {
 const dir = tempDir('window');
 fs.mkdirSync(path.join(dir, 'hans', 'Desktop'), { recursive: true });
 bigProject(path.join(dir, 'hans', 'Desktop', 'toys'));
+
 function sh(...args) {
   const options = typeof args.at(-1) === 'object' ? args.pop() : {};
   return run(args, { ...options, check: true }).stdout;
 }
+
 fs.cpSync(root, path.join(dir, 'src'), {
   recursive: true,
   filter: (p) => !p.split(path.sep).includes('.git'),
@@ -43,10 +46,12 @@ sh(...G, 'commit', '-qm', 'one', { cwd: path.join(dir, 'src') });
 sh('git', 'clone', '-q', '--bare', path.join(dir, 'src'), path.join(dir, 'far.git'));
 sh('git', 'clone', '-q', path.join(dir, 'far.git'), path.join(dir, 'PL0T'));
 sh('git', 'remote', 'add', 'origin', path.join(dir, 'far.git'), { cwd: path.join(dir, 'src') });
+
 function f(n, s) {
   fs.writeFileSync(`${dir}/bin/${n}`, s);
   fs.chmodSync(`${dir}/bin/${n}`, 0o755);
 }
+
 f(
   'chrome',
   `#!/bin/sh
@@ -74,6 +79,7 @@ const note = () =>
     ? JSON.parse(fs.readFileSync(path.join(dir, 'hans', '.pl0t', 'running.json'), 'utf8'))
     : undefined;
 const shot = (n) => run(['import', '-window', 'root', shotPath('window', n)], { env: env });
+
 /** Whether a program still runs. One that has ended can stay in the list for a while, marked Z. */
 function alive(pid) {
   try {
@@ -100,6 +106,7 @@ async function until(fn, seconds = 12) {
   }
   throw last ?? new Error('it took too long');
 }
+
 async function main() {
   await sleep(1000);
   icon();
@@ -363,6 +370,7 @@ async function main() {
   await until(() => !alive(n.me), 45);
   check('also when the window crashes', true);
 }
+
 async function withScreen() {
   try {
     await main();
@@ -373,4 +381,5 @@ async function withScreen() {
     x.kill('SIGKILL');
   }
 }
+
 screenTest(withScreen);

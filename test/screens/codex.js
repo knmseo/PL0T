@@ -1,4 +1,5 @@
 'use strict';
+
 const fs = require('fs');
 const path = require('path');
 const {
@@ -23,12 +24,17 @@ const env = {
   CODEX_HOME: path.join(dir, 'codex'),
   PATH: `${B}:${process.env.PATH}`,
 };
+
 function fake(n) {
   fs.copyFileSync(path.join(root, 'test', `fake-${n}.js`), `${B}/${n}`);
   fs.chmodSync(`${B}/${n}`, 0o755);
 }
+
 async function main() {
-  let x, q, n, r;
+  let x;
+  let q;
+  let n;
+  let r;
   fs.mkdirSync(B, { recursive: true });
   fs.mkdirSync(path.join(dir, 'codex'), { recursive: true });
   fake('claude');
@@ -41,7 +47,7 @@ async function main() {
   ]) {
     run(['git', '-C', path.join(dir, 'shop'), ...a], { check: true });
   }
-  let { server, url } = await startServer([path.join(dir, 'shop')], env);
+  const { server, url } = await startServer([path.join(dir, 'shop')], env);
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const errors = [];
@@ -50,6 +56,7 @@ async function main() {
   page.setDefaultTimeout(7000);
   const evaluate = (s) => page.evaluate(s);
   const shot = (n, x = undefined) => (x || page).screenshot({ path: shotPath('codex', n) });
+
   async function until(f, ms = 9000) {
     for (const _ of [...Array(Math.floor(ms / 50)).keys()]) {
       const r = await f();
@@ -60,6 +67,7 @@ async function main() {
     }
     throw new Error('waited too long');
   }
+
   async function win(do_) {
     const x = context.waitForEvent('page');
     await do_();
@@ -69,6 +77,7 @@ async function main() {
     await q.waitForTimeout(400);
     return q;
   }
+
   try {
     await page.goto(url);
     await page.waitForSelector('#empty');
@@ -266,4 +275,5 @@ async function main() {
   await browser.close();
   server.kill();
 }
+
 screenTest(main);
