@@ -18,4 +18,4 @@ async function check() {
 }
 /* Never overwrites: if you changed PL0T's own files in the same places, git refuses and says which */
 async function update() { const r = await git('merge', '--ff-only', '--quiet', '@{upstream}'); return r.code === 0 ? { ok: true } : { why: 'noupdate', said: (r.err || r.out).trim().slice(-600) }; }
-module.exports = { version, check, update, notes, parse, newer };
+module.exports = { version, check, update, notes, parse };

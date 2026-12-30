@@ -15,7 +15,7 @@ class Blueprint {
   static count = 0; // each drawing has an arrowhead of its own: one that sits in a hidden panel can't be used
   get act() { return this.sel?.t === 'act' ? PLAN.actsOf(this.doc).find((b) => b.id === this.sel.id) : null; }
   get step() { return this.sel?.t === 'step' ? PLAN.stepsOf(this.doc).find((s) => s.id === this.sel.id) : null; }
-  get can() { return !this.s.old && !T.offline; }
+  get can() { return !this.s.old; }
   keep() { if (this.key) store.set('bp:' + this.key, { at: this.at, shut: this.shut }); }
 
   // ---------- drawing ----------

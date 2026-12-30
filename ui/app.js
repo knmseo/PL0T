@@ -8,7 +8,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 /* Your settings. The app keeps them in a file (window.PREFS); a preview without the app uses the browser instead. */
 const store = window.PREFS ? { get: (k, d) => structuredClone(window.PREFS[k] ?? d), set(k, v) { window.PREFS[k] = v == null ? null : structuredClone(v); bus?.postMessage({ do: 'pref', k, v }); fetch('api/do/pref' + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k, v }) }).catch(() => {}); } }
   : { get(k, d) { try { return JSON.parse(localStorage.getItem('map:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('map:' + k, JSON.stringify(v)); } catch { /* not kept */ } } };
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform || ''), CTRL = isMac ? '⌘' : 'Ctrl ';
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
 let lang = store.get('lang', 'en');
 /* Who does the work: Claude Code or Codex. Without a choice of your own it's Claude, unless only Codex is installed. HAS: which of them are. */
 let HAS = { claude: true, codex: false }, ENGINE = 'claude'; const AI = { claude: 'Claude', codex: 'Codex' };
@@ -445,7 +445,7 @@ function drawTitles() {
   for (const el of document.querySelectorAll('.pane')) {
     const id = el.dataset.pane, big = S.full === id, d = id === 'code' ? codeDoc() : docOf(id), k = /^f\d/.test(id) ? 'file' : /^c\d|^code/.test(id) ? 'code' : id;
     const [name, sub] = k === 'file' ? [base(d.path), dirOf(d.path)] : k === 'code' ? [w('p_code'), d ? base(d.path) : ''] : [w('p_' + id), id === 'info' ? (S.pick ? base(S.pick) : P.name) : id === 'git' || id === 'diff' ? gitTitle(id) : id === 'preview' || id === 'design' ? frameTitle(id) : id === 'blueprint' ? blueTitle() : talkTitle(id)];
-    el.firstElementChild.innerHTML = `<b>${esc(name)}</b><span>${sub ? `<i>${esc(sub)}</i>` : ''}</span>` + (TEXTY.test(id) && !(id === 'chat' && !chatNow()) ? `<button class="cp" data-cp="pane:${id}" tabindex="-1" title="${w('cp_pane')}">${w('cp')}</button>` : '') + (k === 'code' ? `<button data-pin="${id}" tabindex="-1" title="${w('pinWhy')}">${w(id === 'code' ? 'pin' : 'unpin')}</button>` : '') + (SOLO && id === PANE ? tb(`data-shut="${id}"`, '&lt;-', 'w_back', 'close') : (SOLO || T.offline || !bus ? '' : tb(`data-out="${id}"`, '-&gt;', 'w_out', 'popout')) + tb(`data-full="${id}"`, big ? 'v' : '^', big ? 'unfull' : 'full', 'full') + tb(`data-shut="${id}"`, 'x', k === 'file' ? 'closeFile' : 'closePane', 'close'));
+    el.firstElementChild.innerHTML = `<b>${esc(name)}</b><span>${sub ? `<i>${esc(sub)}</i>` : ''}</span>` + (TEXTY.test(id) && !(id === 'chat' && !chatNow()) ? `<button class="cp" data-cp="pane:${id}" tabindex="-1" title="${w('cp_pane')}">${w('cp')}</button>` : '') + (k === 'code' ? `<button data-pin="${id}" tabindex="-1" title="${w('pinWhy')}">${w(id === 'code' ? 'pin' : 'unpin')}</button>` : '') + (SOLO && id === PANE ? tb(`data-shut="${id}"`, '&lt;-', 'w_back', 'close') : (SOLO || !bus ? '' : tb(`data-out="${id}"`, '-&gt;', 'w_out', 'popout')) + tb(`data-full="${id}"`, big ? 'v' : '^', big ? 'unfull' : 'full', 'full') + tb(`data-shut="${id}"`, 'x', k === 'file' ? 'closeFile' : 'closePane', 'close'));
     el.setAttribute('aria-label', name + (sub ? ', ' + sub : ''));
   }
 }

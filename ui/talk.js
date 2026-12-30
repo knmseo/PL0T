@@ -1,7 +1,7 @@
 'use strict';
 /* Two panes. Chat: conversations and their plans; a switch by the prompt says whether the next message plans or codes.
    Inquiries: a forum of questions with branching replies. They run side by side. */
-const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, picks: {}, stick: true, offline: !!window.MAP_DATA, sample: false };
+const T = { chats: [], posts: [], chat: null, post: null, refs: { chat: [], ask: [] }, sort: 'active', find: '', writing: false, replyTo: null, folded: new Set(), full: new Set(), more: new Set(), draft: {}, picks: {}, stick: true };
 const api = async (what, body = {}) => { const r = await fetch('api/do/' + what + location.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw Error(await r.text()); return r.json(); };
 const agentOptions = () => ({ ...store.get('agent', {}), engine: ENGINE });
 /* Who answers next. Only shown when there is a choice. Both see the same chat, plan and files: the one that joins is told what was said. */
@@ -10,7 +10,6 @@ function setEngine(e) { if (e === ENGINE) return; store.set('agent', { ...store.
 document.addEventListener('click', (e) => { const t = e.target.closest('[data-engine]'); if (!t) return; e.stopPropagation(); e.preventDefault(); const b = t.getBoundingClientRect(); openMenu(b.left, b.bottom + 4, Object.keys(AI).map((k) => ['', HAS[k] ? () => setEngine(k) : null, '', `${k === ENGINE ? '&gt;' : '&nbsp;'} ${k === 'claude' ? 'Claude Code' : 'Codex'}${HAS[k] ? '' : ` <small>${w('notInstalled')}</small>`}`])); }, true);
 const chatNow = () => T.chats.find((c) => c.id === T.chat) || null;
 const running = () => { const c = T.chats.find((x) => x.turns.some((t) => t.running)); return c ? { chat: c, turn: c.turns.find((t) => t.running) } : null; };
-const mayRun = () => { if (T.offline) say(w('offline'), 5000); return !T.offline; };
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); if (m < 1) return w('justNow'); const [n, u] = m < 60 ? [m, 'minute'] : m < 1440 ? [Math.round(m / 60), 'hour'] : [Math.round(m / 1440), 'day']; return new Intl.RelativeTimeFormat(lang).format(-n, u); };
 
 // ---------- small pieces ----------
@@ -78,7 +77,7 @@ const planState = (c) => c.building || c.turns.some((t) => t.running) ? 'working
 const stateTag = (c) => { const s = planState(c); return `<span class="tag ${{ working: 'answering', done: 'solved', paused: 'warn' }[s] || ''}">${w('pl_' + s)}</span>`; };
 const planSource = (c) => { const x = c.from && typeof R !== 'undefined' && R.preps.find((y) => y.id === c.from.prep); return !c.from ? '' : `${w('fromPrep')}: ${esc(x?.title || c.from.title)}`; };
 const prepNewer = (c) => { const x = c.from && R.preps.find((y) => y.id === c.from.prep), v = x?.log.at(-1)?.v || 0; return x && v > c.from.v && x.plan.parts.length ? v : 0; };
-const howTo = () => `<div class="blank">${smallLogo()}<p class="hi">${w(S.mode === 'code' ? 'blank_code' : 'blank_plan')}</p><ol class="how">${[1, 2, 3].map((n) => `<li>${w('how' + n)}</li>`).join('')}</ol>${T.sample ? `<p class="dim">${w('samplePlans')}</p>` : ''}${T.offline ? `<p class="warn">${w('offline')}</p>` : ''}</div>`;
+const howTo = () => `<div class="blank">${smallLogo()}<p class="hi">${w(S.mode === 'code' ? 'blank_code' : 'blank_plan')}</p><ol class="how">${[1, 2, 3].map((n) => `<li>${w('how' + n)}</li>`).join('')}</ol></div>`;
 const buildBtn = (c) => `<button class="main" data-run${running() || T.chats.some((x) => x.building) ? ' disabled' : ''}>${esc(buildText(c.plan))}</button>`;
 /* Above the prompt: one line at most, with what comes next. The plan itself, its steps and where to stop are on the plan line (planline.js). */
 function todo(c) {
@@ -183,7 +182,7 @@ function drawChat() {
   const now = c?.id || ''; if (c && T.stick) sc.scrollTop = sc.scrollHeight; else if (now !== sc.dataset.of) sc.scrollTop = 0; sc.dataset.of = now;
 }
 async function sendChat(text, more = {}) {
-  text = text.trim(); if (!text || !mayRun()) return false; if (running()) { say(w('busy')); return false; }
+  text = text.trim(); if (!text) return false; if (running()) { say(w('busy')); return false; }
   const refs = more.refs || T.refs.chat; if ((more.mode || S.mode) === 'design') {
     const at = more.design || { screen: screenNow()?.id || null, version: verNow(screenNow())?.id || null }; T.follow = true; const x = await api('draw', { chat: T.chat, text, refs, options: agentOptions(), ...at }).catch((e) => { say(e.message, 5000); return { failed: true }; }); if (x.failed || x.empty) return false; if (x.busy) { say(w('busy')); return false; }
     if (!more.refs) T.refs.chat = []; T.stick = true; S.mode = 'design'; if (!Tiles.has(S.tree, 'design') && !elsewhere('design', { do: 'see' }) && !narrow()) { showPane('design'); focusPane('chat'); } drawTalk(); return true;
@@ -194,8 +193,8 @@ async function sendChat(text, more = {}) {
 let talkOf = '';
 const pickChat = (id) => { if (id !== T.chat) toAll({ do: 'chat', id }); T.chat = id; store.set('chat:' + talkOf, id); };
 function setMode(m, focus = true) { if (elsewhere('chat', { do: 'mode', m })) return; S.mode = m; keepPanes(); if (!Tiles.has(S.tree, 'chat')) showPane('chat'); drawTalk(); if (focus) focusPrompt('chat'); }
-const savePlan = (c) => { if (!T.offline) api('plan', { chat: c.id, plan: c.plan }).catch(() => {}); drawTalk(); };
-async function buildPlan() { const c = chatNow(), to = untilStep(c.plan); if (to < 0 || !mayRun()) return; S.mode = 'code'; keepPanes(); T.stick = true; drawTalk(); const r = await api('build', { chat: c.id, until: c.plan.steps[to].id, options: agentOptions() }).catch((e) => { say(e.message, 5000); return {}; }); if (r.busy) say(w('busy')); if (r.trouble) say(w('pf_' + r.trouble), 6000); }
+const savePlan = (c) => { api('plan', { chat: c.id, plan: c.plan }).catch(() => {}); drawTalk(); };
+async function buildPlan() { const c = chatNow(), to = untilStep(c.plan); if (to < 0) return; S.mode = 'code'; keepPanes(); T.stick = true; drawTalk(); const r = await api('build', { chat: c.id, until: c.plan.steps[to].id, options: agentOptions() }).catch((e) => { say(e.message, 5000); return {}; }); if (r.busy) say(w('busy')); if (r.trouble) say(w('pf_' + r.trouble), 6000); }
 
 // ---------- Ask: inquiries as posts and threads ----------
 const stateOf = (p) => p.comments.some((c) => c.running) ? 'answering' : p.solved ? 'solved' : 'open';
@@ -225,10 +224,10 @@ function drawAsk() {
   const [a, sc] = el.children, p = T.posts.find((x) => x.id === T.post), key = p ? p.id : 'list', at = sc.dataset.of === key ? sc.scrollTop : p ? 0 : T.listTop || 0; if (sc.dataset.of === 'list' && p) T.listTop = sc.scrollTop;
   if (p) {
     put(a, `<div class="r bar2"><button data-posts>&lt; ${w('allPosts')}</button><span class="gap"></span><button data-solved>${w(p.solved ? 'reopenPost' : 'markSolved')}</button><button data-droppost title="${w('deletePost')}" aria-label="${w('deletePost')}">x</button></div>`);
-    put(sc, `${T.sample ? `<p class="dim">${w('sample')}</p>` : ''}<article class="post big">${upBtn(p, p.id)}<div><h1>${esc(p.title)}</h1><div class="meta">${pState(p)}<span>${num(p.comments.length, 'replies')}</span><span>${ago(p.at)}</span>${p.refs.map((r) => (r.el ? refChip(r) : fileChip(r.path))).join('')}</div>${p.text ? `<div class="md">${md(p.text)}</div>` : ''}</div></article>${replyBox(p, null)}<div class="thread">${p.comments.filter((c) => !c.parent).map((c) => commentHtml(p, c, 0)).join('')}</div>`);
+    put(sc, `<article class="post big">${upBtn(p, p.id)}<div><h1>${esc(p.title)}</h1><div class="meta">${pState(p)}<span>${num(p.comments.length, 'replies')}</span><span>${ago(p.at)}</span>${p.refs.map((r) => (r.el ? refChip(r) : fileChip(r.path))).join('')}</div>${p.text ? `<div class="md">${md(p.text)}</div>` : ''}</div></article>${replyBox(p, null)}<div class="thread">${p.comments.filter((c) => !c.parent).map((c) => commentHtml(p, c, 0)).join('')}</div>`);
   } else {
     put(a, `<div class="r bar2"><button class="main" data-write>+ ${w('newPost')}</button><input type="search" data-keep="findpost" placeholder="${w('findPost')}" aria-label="${w('findPost')}"><select data-sort aria-label="${w('sort')}">${['active', 'new', 'useful', 'open'].map((k) => `<option value="${k}"${T.sort === k ? ' selected' : ''}>${w('sort_' + k)}</option>`).join('')}</select></div>`);
-    put(sc, (T.writing ? `<form class="write newpost" data-form="post">${refsBox('ask')}<input data-keep="title" placeholder="${w('hint_title')}" aria-label="${w('hint_title')}" maxlength="300"><textarea rows="2" data-keep="body" placeholder="${w('hint_body')}" aria-label="${w('hint_body')}"></textarea><div class="r"><button type="button" data-cancel>${w('cancel')}</button><button class="main">${w('postIt')}</button></div></form>` : '') + (T.sample ? `<p class="dim">${w('sample')}</p>` : '') + postList());
+    put(sc, (T.writing ? `<form class="write newpost" data-form="post">${refsBox('ask')}<input data-keep="title" placeholder="${w('hint_title')}" aria-label="${w('hint_title')}" maxlength="300"><textarea rows="2" data-keep="body" placeholder="${w('hint_body')}" aria-label="${w('hint_body')}"></textarea><div class="r"><button type="button" data-cancel>${w('cancel')}</button><button class="main">${w('postIt')}</button></div></form>` : '') + postList());
   }
   sc.dataset.of = key; sc.scrollTop = at;
 }
@@ -242,8 +241,8 @@ function drawTalk() {
 /* The first block of the bottom line: what Claude is doing. Click it to go there. */
 function drawState() {
   const el = $('state'); if (!el) return; const r = running(), b = T.chats.find((c) => c.building), asks = T.posts.filter((p) => stateOf(p) === 'answering').length, held = T.chats.find((c) => c.paused), st = r?.turn.step;
-  const text = T.offline ? w('st_preview') : st ? `${w('building')} ${st.n} / ${st.of}` : r ? w(r.turn.mode === 'plan' ? 'st_planning' : r.turn.mode === 'design' ? 'st_drawing' : 'st_coding', r.turn.engine || 'claude') : b ? w('do_work') : asks ? `${w('st_answers')} ${asks}` : held ? w('st_held') : w('st_idle');
-  const busy = !!(r || b || asks); el.className = busy ? 'busy' : held && !T.offline ? 'held' : ''; el.textContent = text; el.title = ''; el.onclick = () => { if (r || b || held) { pickChat((r?.chat || b || held).id); showPane('chat'); } else showPane(asks ? 'ask' : 'chat'); drawTalk(); };
+  const text = st ? `${w('building')} ${st.n} / ${st.of}` : r ? w(r.turn.mode === 'plan' ? 'st_planning' : r.turn.mode === 'design' ? 'st_drawing' : 'st_coding', r.turn.engine || 'claude') : b ? w('do_work') : asks ? `${w('st_answers')} ${asks}` : held ? w('st_held') : w('st_idle');
+  const busy = !!(r || b || asks); el.className = busy ? 'busy' : held ? 'held' : ''; el.textContent = text; el.title = ''; el.onclick = () => { if (r || b || held) { pickChat((r?.chat || b || held).id); showPane('chat'); } else showPane(asks ? 'ask' : 'chat'); drawTalk(); };
   document.title = (busy ? '* ' : '') + P.name + ' - PL0T';
 }
 function resetTalk() { for (const e of document.querySelectorAll('.body.talk')) e.innerHTML = ''; $('prep').innerHTML = ''; drawPrep(); }
@@ -273,8 +272,8 @@ async function sendBox(key, send) {
 async function submitTalk(form) {
   const v = (k) => (T.draft[k] || '').trim(), clear = (...ks) => { for (const k of ks) { delete T.draft[k]; for (const x of document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`)) x.value = ''; } };
   if (form === 'chat') { const t = chatNow()?.turns.at(-1), set = t?.report?.asks.length ? answersText(t) : '', ok = await sendBox('chat', (x) => sendChat([set, x].filter(Boolean).join('\n\n'))); if (ok) { if (set) dropAnswers(t); drawTalk(); } return; }
-  if (form === 'post') { if (!v('title') || !mayRun()) return; const r = await api('post', { title: v('title'), text: v('body'), refs: T.refs.ask, options: agentOptions(), chat: T.chat }).catch((x) => say(x.message, 5000)); if (r?.post) { clear('title', 'body'); T.refs.ask = []; T.writing = false; T.post = r.post; drawTalk(); focusPane('ask'); } return; }
-  const id = form.slice(6); if (!v(form) || !mayRun()) return; const ok = await sendBox(form, async (x1) => !!(await api('reply', { post: T.post, parent: id === T.post ? null : id, text: x1 + (T.refs.ask.length ? '\n\n' + T.refs.ask.map((x) => (x.el ? `"${x.el.text || x.el.name}" (${x.el.sel})` : '`' + x.path + '`' + (x.fn ? ` (${x.fn})` : ''))).join(' ') : ''), options: agentOptions(), chat: T.chat }).catch((x) => say(x.message, 5000)))?.comment); if (ok) { T.refs.ask = []; T.replyTo = null; drawTalk(); }
+  if (form === 'post') { if (!v('title')) return; const r = await api('post', { title: v('title'), text: v('body'), refs: T.refs.ask, options: agentOptions(), chat: T.chat }).catch((x) => say(x.message, 5000)); if (r?.post) { clear('title', 'body'); T.refs.ask = []; T.writing = false; T.post = r.post; drawTalk(); focusPane('ask'); } return; }
+  const id = form.slice(6); if (!v(form)) return; const ok = await sendBox(form, async (x1) => !!(await api('reply', { post: T.post, parent: id === T.post ? null : id, text: x1 + (T.refs.ask.length ? '\n\n' + T.refs.ask.map((x) => (x.el ? `"${x.el.text || x.el.name}" (${x.el.sel})` : '`' + x.path + '`' + (x.fn ? ` (${x.fn})` : ''))).join(' ') : ''), options: agentOptions(), chat: T.chat }).catch((x) => say(x.message, 5000)))?.comment); if (ok) { T.refs.ask = []; T.replyTo = null; drawTalk(); }
 }
 function talkKey(e) { // true when handled. Enter sends, Shift+Enter makes a new line
   const f = e.target.closest('[data-form]'); if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return false;
@@ -282,7 +281,7 @@ function talkKey(e) { // true when handled. Enter sends, Shift+Enter makes a new
   if (!f || e.shiftKey) return false; if (e.target.matches('[data-keep="title"]')) { e.preventDefault(); f.querySelector('textarea').focus(); return true; } if (e.target.matches('textarea')) { e.preventDefault(); f.closest('#prep') ? f.requestSubmit() : submitTalk(f.dataset.form); return true; } return false;
 }
 $('main').addEventListener('click', async (e) => {
-  const t = e.target.closest('.talk button'); if (!t) return; const d = t.dataset, c = chatNow(), p = T.posts.find((x) => x.id === T.post), has = (k) => k in d, go = (a, b) => { if (!T.offline) api(a, b).catch((x) => say(x.message, 5000)); };
+  const t = e.target.closest('.talk button'); if (!t) return; const d = t.dataset, c = chatNow(), p = T.posts.find((x) => x.id === T.post), has = (k) => k in d, go = (a, b) => { api(a, b).catch((x) => say(x.message, 5000)); };
   if (has('unref')) { T.refs[t.closest('.pane').dataset.pane].splice(+d.unref, 1); drawTalk(); } else if (has('mode')) setMode(d.mode); else if (has('stop')) go('stop', { id: d.stop }); else if (has('accounts')) openSettings('accounts'); else if (has('gcommit')) commitTurn(d.gcommit);
   else if (has('newscreen')) { pickScreen(null); focusPrompt('chat'); } else if (has('screens')) { e.stopPropagation(); const b = t.getBoundingClientRect(); openMenu(b.left, b.bottom + 4, screens().map((x) => ['', () => pickScreen(x.id), '', `${esc(screenName(x))} <small>${num(x.versions.length, 'ds_versionsN')}</small>`])); }
   else if (has('newchat')) { pickChat(null); focusPrompt('chat'); } else if (has('allchats')) { e.stopPropagation(); const b = t.getBoundingClientRect(); chatMenu(b.left, b.bottom + 4); }
@@ -306,7 +305,7 @@ function sure(text, yes = w('yes')) { return new Promise((ok) => { const b = doc
 /* Pointing at a step shows its files on the map */
 const hintFiles = (list, n) => { const want = new Set(list.filter((f) => files.has(f)).map(visible)); for (const b of document.querySelectorAll('.blk')) b.classList.toggle('hint', want.has(b.dataset.id)); const on = want.size ? n : 0; if (on !== hinted) { hinted = on; drawLegend(on); } }; let hinted = 0;
 
-function takeTalk(d, root) { talkOf = root; T.chats = d.chats || []; T.posts = d.posts || []; T.sample = !!d.sample; T.chat = store.get('chat:' + root, null); if (!chatNow()) T.chat = [...T.chats].sort((a, b) => (b.active || b.at) - (a.active || a.at))[0]?.id || null; }
+function takeTalk(d, root) { talkOf = root; T.chats = d.chats || []; T.posts = d.posts || []; T.chat = store.get('chat:' + root, null); if (!chatNow()) T.chat = [...T.chats].sort((a, b) => (b.active || b.at) - (a.active || a.at))[0]?.id || null; }
 function hear(m) { // news from the app's engine
   const swap = (list, x) => { const i = list.findIndex((y) => y.id === x.id); if (i < 0) list.unshift(x); else list[i] = x; };
   if (m.type === 'chat') { const isNew = !T.chats.some((c) => c.id === m.chat.id); swap(T.chats, m.chat); if (isNew && !m.quiet) { T.chat = m.chat.id; T.stick = true; if (!SOLO) store.set('chat:' + talkOf, T.chat); } const t = m.chat.turns.at(-1); if (t?.design && T.chat === m.chat.id && (t.running || t.design.version) && D.screen !== t.design.screen && T.follow) pickScreen(t.design.screen); if (t && !t.running) T.follow = false; drawTalk(); if (t?.design) drawDesign(); }

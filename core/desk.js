@@ -3,11 +3,7 @@
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { SKIP } = require('./project.js');
 
-/* Before it was called PL0T, the data was kept in .project-map. It's copied once, and the old folder is left as it was. */
-function home() {
-  if (process.env.PL0T_HOME) return process.env.PL0T_HOME; const now = path.join(os.homedir(), '.pl0t'), before = path.join(os.homedir(), '.project-map');
-  if (!fs.existsSync(now) && fs.existsSync(before)) try { fs.cpSync(before, now, { recursive: true }); } catch { /* start empty */ } return now;
-}
+const home = () => process.env.PL0T_HOME || path.join(os.homedir(), '.pl0t');
 const read = (name, none) => { try { return JSON.parse(fs.readFileSync(path.join(home(), name), 'utf8')) ?? none; } catch { return none; } };
 const write = (name, x) => { fs.mkdirSync(home(), { recursive: true, mode: 0o700 }); const f = path.join(home(), name), tmp = f + '.new'; fs.writeFileSync(tmp, JSON.stringify(x), { mode: 0o600 }); fs.renameSync(tmp, f); };
 

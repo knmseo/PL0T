@@ -4,7 +4,7 @@ const N = { fresh: false, notes: null, at: 0 };
 /* Looks when a window opens, and every six hours while it stays open. Only in PL0T's own window, which can also restart itself. */
 async function lookForNews() {
   const was = store.get('version', ''); if (window.VERSION && was !== window.VERSION) { N.fresh = !!was || H.list.length > 0; if (!N.fresh) store.set('version', window.VERSION); drawNew(); }
-  if (T.offline || !window.WINDOW) return; const look = async () => { if (store.get('updates', true) === false || V.state) return; const v = await api('check').catch(() => null); if (v && !v.why) { V.now = v; drawNew(); drawSettings(); } }; look(); setInterval(look, 6 * 3600e3);
+  if (!window.WINDOW) return; const look = async () => { if (store.get('updates', true) === false || V.state) return; const v = await api('check').catch(() => null); if (v && !v.why) { V.now = v; drawNew(); drawSettings(); } }; look(); setInterval(look, 6 * 3600e3);
 }
 function drawNew() { const b = $('bNew'), next = V.now?.latest; b.hidden = !next && !N.fresh; b.className = next ? 'main' : ''; b.textContent = next ? `${next} ${w('n_out')}` : `${w('n_new')} ${window.VERSION || ''}`; if (P && !SOLO) fitBar(); }
 const oneNote = (x) => `<section><h2>${esc(x.v)}${x.date ? `<span class="dim">${esc(x.date)}</span>` : ''}</h2><ul class="md">${x.items.map((i) => `<li>${inlineText(i)}</li>`).join('')}</ul></section>`;

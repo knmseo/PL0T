@@ -65,7 +65,7 @@ function previewNote(s) {
 }
 function drawPreview() {
   if (!P || !bodyOf('preview')) return; if (!Tiles.has(S.tree, 'preview')) { if (FR.preview) showIn('preview', ''); return; } const f = frameOf('preview'), s = PV.s;
-  if (T.offline || !s) { f.box.hidden = f.top.hidden = f.foot.hidden = true; put(f.note, `<p class="dim">${w(T.offline ? 'offline' : 'loading')}</p>`); if (!T.offline) loadPreview(); return; }
+  if (!s) { f.box.hidden = f.top.hidden = f.foot.hidden = true; put(f.note, `<p class="dim">${w('loading')}</p>`); loadPreview(); return; }
   const live = livePage(s) && !PV.setup, n = PV.errs.reduce((a, x) => a + x.n, 0); f.box.hidden = f.top.hidden = !live; f.note.hidden = live; if (!live) put(f.note, previewNote(s)); if (!livePage(s)) { showIn('preview', ''); PV.errs = []; }
   if (live) {
     const typing = f.top.contains(document.activeElement) && document.activeElement.matches('input') && document.activeElement.value !== document.activeElement.defaultValue;
@@ -100,7 +100,7 @@ function seeVersion(sid, v) { const s = D.d?.screens.find((x) => x.id === sid); 
 function showDesign(ref) { const [sid, v] = ref.split(':'); if (!elsewhere('design', { do: 'see', sid, v })) showPane('design'); seeVersion(sid, v); }
 function drawDesign() {
   if (!P || !bodyOf('design')) return; if (!Tiles.has(S.tree, 'design')) { if (FR.design) showIn('design', ''); return; } const f = frameOf('design');
-  if (T.offline || !D.d) { f.box.hidden = f.top.hidden = f.foot.hidden = true; put(f.note, `<p class="dim">${w(T.offline ? 'offline' : 'loading')}</p>`); if (!T.offline) loadDesign(); return; }
+  if (!D.d) { f.box.hidden = f.top.hidden = f.foot.hidden = true; put(f.note, `<p class="dim">${w('loading')}</p>`); loadDesign(); return; }
   const s = screenNow(), v = verNow(s), all = screens(), t = drawing(), mine = t && s && t.design.screen === s.id ? t : null, takes = s ? [...new Set(s.versions.map((x) => x.take))] : [], same = v ? s.versions.filter((x) => x.take === v.take) : [], at = same.indexOf(v);
   f.top.hidden = !s && !all.length; f.box.hidden = !v; f.note.hidden = !!v;
   if (!f.top.hidden) put(f.top, `<div class="fbar"><button class="pick1 big" data-ds="screens" title="${w('ds_screens')}"><span>${esc(s ? screenName(s) : w('ds_new'))}</span> v</button>${takes.length > 1 ? `<div class="seg" role="group" aria-label="${w('ds_takes')}">${takes.map((x) => `<button data-ds="take" data-take="${x}" aria-pressed="${x === v.take}">${x}</button>`).join('')}</div>` : ''}<span class="gap"></span>${v && same.length < 2 ? `<button class="pick1" data-ds="versions" title="${w('ds_versions')}">${v.id}</button>` : v ? `<button data-ds="prev" aria-label="${w('ds_prev')}" title="${w('ds_prev')}"${at ? '' : ' disabled'}>&lt;</button><button class="pick1" data-ds="versions" title="${w('ds_versions')}">${v.id} <span class="dim">${at + 1} / ${same.length}</span></button><button data-ds="next" aria-label="${w('ds_next')}" title="${w('ds_next')}"${at < same.length - 1 ? '' : ' disabled'}>&gt;</button>` : ''}${v ? `<button data-ds="more" aria-label="${w('f_more')}" title="${w('f_more')}">...</button>` : ''}</div>${v ? `<div class="fbar">${sizeSeg('design')}<span class="gap"></span>${pickBtn('design')}<button data-ds="another"${t ? ' disabled' : ''}>+ ${w('ds_another')}</button><button class="main" data-ds="use"${t ? ' disabled' : ''}>${w('ds_use')}</button></div>` : ''}`);

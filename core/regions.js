@@ -41,4 +41,4 @@ class RegionFiles {
   }
   drop(r) { if (r.file) fs.rmSync(this.at(r), { force: true }); }
 }
-module.exports = { RegionFiles, write, parse, take, rootsIn, titleOf, shared, kindOf, WORD };
+module.exports = { RegionFiles, write, parse, take, titleOf, shared, kindOf };

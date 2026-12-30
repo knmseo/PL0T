@@ -348,8 +348,8 @@ async function main() {
   await sleep(1500);
   me = note().me;
   await sleep(2000);
-  await page.close();
-  await until(() => !alive(me), 60); // about 45 seconds when the goodbye gets lost, as after a crash
+  await page.close({ runBeforeUnload: true }); // the way a person closes it, so the page can say goodbye
+  await until(() => !alive(me), 30);
   check(`closing the window ends PL0T`, note() == null);
   icon();
   const n = await until(note);

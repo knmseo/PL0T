@@ -2,7 +2,7 @@
 /* The Git and Diff panes. Git has four tabs: Changes (tick what to commit, grouped by the plan step that made it),
    History, Branches and GitHub (hub.js). Diff shows whatever you clicked there: a changed file, a commit, or a conflict to settle. */
 const G = { s: null, tab: store.get('gitTab', 'changes'), view: null, d: null, log: null, all: false, q: '', file: '', n: 200, now: '', err: null, open: new Set(), shut: new Set(), picks: [], amend: false, then: store.get('thenPush', false), wrote: '', lost: null };
-const gitGet = async (what, q = {}) => { if (T.offline) { const x = G.sample; return !x ? null : what === '' ? x.state : what === '/log' ? x.log : what === '/diff' ? x.diffs[q.file] : x.shows[q.hash]; } const u = new URLSearchParams(location.search); for (const [k, v] of Object.entries(q)) u.set(k, v); const r = await fetch('api/git' + what + '?' + u); if (!r.ok) throw Error(await r.text()); return r.json(); };
+const gitGet = async (what, q = {}) => { const u = new URLSearchParams(location.search); for (const [k, v] of Object.entries(q)) u.set(k, v); const r = await fetch('api/git' + what + '?' + u); if (!r.ok) throw Error(await r.text()); return r.json(); };
 const inMap = (p) => { const x = G.s?.prefix || ''; return p.startsWith(x) && files.has(p.slice(x.length)) ? p.slice(x.length) : null; };
 const seen = (id) => !!placed.panes[id];
 /* Reads everything again. Asked while already reading, it reads once more, and everyone waits for the newest answer. */
@@ -21,7 +21,7 @@ async function look2(v, show = true) { // a file { file } or a commit { hash }
 }
 /* Runs one git action. What went wrong stays on screen, in plain words, with git's own message under it. */
 async function gitDo(op, b = {}, done = '') {
-  if (!mayRun() || G.now) return {}; G.now = op; G.err = null; drawGit(); let r; try { r = await api('git', { op, ...b }); } catch (e) { r = { why: 'failed', said: e.message }; } G.now = '';
+  if (G.now) return {}; G.now = op; G.err = null; drawGit(); let r; try { r = await api('git', { op, ...b }); } catch (e) { r = { why: 'failed', said: e.message }; } G.now = '';
   if (r.ok) { if (done) say(done); } else if (r.why === 'conflict') { G.tab = 'changes'; say(w('g_conflicts'), 4000); } else G.err = { op, b, ...r };
   await loadGit(); if (!r.ok && !seen('git')) showPane('git'); if (r.why === 'conflict') { const f = G.s.files?.find((x) => x.conflict); if (f) look2({ file: f.path }); } return r;
 }
@@ -47,7 +47,7 @@ function groupsNow() {
   const rest = s.files.filter((f) => !used.has(f.path)); if (rest.length) out.push({ id: 'rest', name: w(out.length ? 'g_other' : 'g_changes'), files: rest }); return out;
 }
 function changesHtml() {
-  const s = G.s, gs = groupsNow(); let h = T.offline ? `<p class="dim">${w('g_sample')}</p>` : '';
+  const s = G.s, gs = groupsNow(); let h = '';
   if (s.safety) h += `<p class="dim">${w('g_safety')} ${num(s.safety.n, 'files')} ${gbtn('putBack', w('g_putBack'))}</p>`;
   if (!s.files.length) return h + `<div class="blank"><p class="hi">${w('g_clean')}</p>${s.stashes.length ? `<p class="dim">${w('g_hasStash')}</p>` : ''}</div>`;
   h += gs.map((g) => { const can = g.files.filter((f) => !f.conflict), on = can.length && can.every((f) => f.staged && !f.work), some = can.some((f) => f.staged), shut = G.shut.has(g.id);
@@ -77,7 +77,7 @@ function errorHtml() {
 }
 function drawGit() {
   drawDiff(); const el = bodyOf('git'); if (!el || !seen('git') || !P) return; if (!el.firstChild) el.innerHTML = '<div class="t1"></div><div class="scroll" tabindex="-1"></div><div class="t4"></div>'; const [a, sc, d] = el.children, s = G.s;
-  if (!s?.files) { put(a, errorHtml()); a.hidden = !G.err; d.hidden = true; put(sc, `<div class="blank">${!s ? `<p class="dim">${T.offline ? w('offline') : w('checking')}</p>` : s.missing ? `<p class="hi">${w('ge_nogit')}</p><div class="acts"><a class="btn" href="https://git-scm.com/downloads" target="_blank" rel="noopener noreferrer">${w('getIt')}</a></div>` : s.none ? `<p class="hi">${w('g_none')}</p><p class="dim">${w('g_noneWhy')}</p><div class="acts">${gbtn('init', w('g_init'), 'main')}</div>` : `<p class="warn">${w('ge_failed')}</p><pre>${esc(s.error || '')}</pre>`}</div>`); return; }
+  if (!s?.files) { put(a, errorHtml()); a.hidden = !G.err; d.hidden = true; put(sc, `<div class="blank">${!s ? `<p class="dim">${w('checking')}</p>` : s.missing ? `<p class="hi">${w('ge_nogit')}</p><div class="acts"><a class="btn" href="https://git-scm.com/downloads" target="_blank" rel="noopener noreferrer">${w('getIt')}</a></div>` : s.none ? `<p class="hi">${w('g_none')}</p><p class="dim">${w('g_noneWhy')}</p><div class="acts">${gbtn('init', w('g_init'), 'main')}</div>` : `<p class="warn">${w('ge_failed')}</p><pre>${esc(s.error || '')}</pre>`}</div>`); return; }
   const has = s.remotes.length, linked = s.upstream && s.tracked, left = s.files.filter((f) => f.conflict).length, next = s.doing ? '' : linked && s.behind ? 'pull' : (linked ? s.ahead : has && s.oid && !s.detached) ? 'push' : ''; a.hidden = false;
   put(a, `<div class="gtop"><span class="gwhere"><b class="ok">${esc(s.head)}</b>${s.upstream ? ` <span class="dim">-&gt; ${esc(s.upstream)}${linked ? '' : ` (${w('g_upGone')})`}</span>` : ''}</span><span class="gbs">${G.now || s.busy ? `<span class="dim"><span class="spin"></span> ${w('gb_' + (G.now || s.busy)) === 'gb_' + (G.now || s.busy) ? w('do_work') : w('gb_' + (G.now || s.busy))}</span>` : ''}${has ? gbtn('fetch', w('g_fetch')) + (linked ? gbtn('pull', w('g_pull') + (s.behind ? ' ' + s.behind : ''), next === 'pull' ? 'main' : '', !!s.doing) : '') + gbtn('push', linked ? w('g_push') + (s.ahead ? ' ' + s.ahead : '') : w('g_publish'), next === 'push' ? 'main' : '', s.detached || !!s.doing || !s.oid) : gbtn('addRemote', '+ ' + w('g_addRemote'))}<button class="ic" data-gmenu="top:" aria-label="${w('g_moreFor')} git">...</button></span></div>`
     + `<div class="seg" role="group">${[['changes', s.total], ['history', 0], ['branches', 0], ['github', 0]].map(([k, n]) => `<button data-gtab="${k}" aria-pressed="${G.tab === k}">${w('gt_' + k)}${n ? ' ' + n : ''}</button>`).join('')}</div>`
@@ -188,4 +188,4 @@ $('main').addEventListener('keydown', (e) => {
 /* Up and down move through the rows; Enter opens one, Space ticks it */
 function stepGit(dy) { if (S.focus === 'diff') { bodyOf('diff').querySelector('.scroll')?.scrollBy(0, dy * 70); return; } const l = [...bodyOf('git').querySelectorAll('.scroll :is(.gn,.gc[data-gshow],.gb button:not(.ic))')], i = l.indexOf(document.activeElement); l[i < 0 ? 0 : Math.max(0, Math.min(l.length - 1, i + dy))]?.focus(); }
 $('branch').onclick = () => showGit('branches');
-addEventListener('focus', () => { if (P && !T.offline) loadGit(); });
+addEventListener('focus', () => { if (P) loadGit(); });

@@ -3,7 +3,7 @@
    plan  reads and proposes steps     design  draws a screen as a mockup, read-only (design.js)     code  edits files
    ask  answers inquiries, read-only     prep  thinks a project through (prep.js)
    Everything is kept on this computer, in the .pl0t folder of your home folder. */
-const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const programs = require('./programs.js'), snaps = require('./snapshots.js'), { dataDir } = require('./desk.js'), { pageIn, apply } = require('./design.js'), codex = require('./codex.js'), plans = require('./plan.js'), { PlanFiles } = require('./plan-files.js'), { readProject } = require('./project.js'), { brief } = require('./brief.js');
 const id = () => crypto.randomBytes(5).toString('hex');
 
@@ -121,11 +121,10 @@ class Agent {
   save() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 200); }
 
   // ---------- plans as files in the project: .pl0t/plans, one for each ----------
-  /* Plans from before 1.5 get a file. Files without a chat, such as a teammate's, get one here. */
+  /* Plans that couldn't be saved last time get another try. Files without a chat, such as a teammate's, get one here. */
   keepPlans() {
-    this.files = new PlanFiles(path.join(this.root, '.pl0t', 'plans'), this.root); const old = this.data.chats.filter((c) => c.plan && !c.file);
-    if (old.length && this.files.ok) try { const f = path.join(this.dir, 'talk-before-1.5.json'); if (!fs.existsSync(f)) fs.copyFileSync(this.file, f); } catch { /* nothing saved yet */ }
-    this.readPlans(true); for (const c of old) this.keep(c); this.save();
+    this.files = new PlanFiles(path.join(this.root, '.pl0t', 'plans'), this.root); const loose = this.data.chats.filter((c) => c.plan && !c.file);
+    this.readPlans(true); for (const c of loose) this.keep(c); this.save();
   }
   readPlans(quiet = false) {
     if (!this.files) return; const names = this.files.names(), tell = (c) => { if (!quiet) this.send({ type: 'chat', chat: c, quiet: true }); };
@@ -158,7 +157,7 @@ class Agent {
 
   plain(text) { return split(text).text; }
   /* The map, read again only when a file was saved since */
-  project() { if (!this.seen || Date.now() - this.seen.readAt > 120000) try { this.seen = readProject(this.root); } catch { return null; } return this.seen; }
+
   /* One run. on(): small updates while it works. Resolves with what came out. */
   run(key, mode, prompt, { session, fork, allow = [], options = {} }, on) {
     if (engineOf(options) === 'codex') { fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); return codex.run(this, key, mode, prompt, { session, fork, allow, options }, on, SYSTEM[mode] + '\n'); }
@@ -298,7 +297,7 @@ class Agent {
     const between = path0.map(line).join('\n\n'), whole = `${refsText(p.refs)}The post: ${p.title}\n${p.text}\n\n${above.map(line).join('\n\n')}`; if (parent) prompt = from ? between || asked : whole;
     const c = { id: id(), parent, by: 'claude', engine: me, text: '', at: Date.now(), running: true, doing: null, up: false }; p.comments.push(c); this.tell('post', p); let last = 0;
     const on = (d) => { c.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('post', p); } };
-    const first = (said) => { const b = brief({ project: told == null && options?.projectMap ? this.project() : null, chats: this.data.chats, chat, refs: p.refs, text: `${p.title} ${p.text} ${asked}`, told }); c.told = b.told; return b.say + said; }; // a thread that goes on already has the map
+    const first = (said) => { const b = brief({ chats: this.data.chats, chat, told }); c.told = b.told; return b.say + said; }; // a thread that goes on already has the map
     let r = await this.run(c.id, 'ask', first(prompt), { session: from, fork: !!from, options }, on);
     if (r.error === 'lost' && from) { told = null; r = await this.run(c.id, 'ask', first(whole), { options }, on); } // an older Codex can't branch a conversation, so it's told the whole thread
     Object.assign(c, { running: false, doing: null, text: r.text, error: r.error, detail: r.detail, session: r.session, tokens: r.tokens, at: Date.now() }); p.active = Date.now(); this.tell('post', p);
@@ -327,4 +326,4 @@ function signIn(who, send) {
 const stopSignIn = () => { for (const c of signing.values()) programs.kill(c); signing.clear(); };
 /* Which of the two are on this computer */
 const installed = () => ({ claude: !!programs.find('claude'), codex: !!programs.find('codex') });
-module.exports = { installed, engineOf, plus, by, SLOT, Agent, accounts, signIn, stopSignIn, split, tidy };
+module.exports = { installed, engineOf, by, Agent, accounts, signIn, stopSignIn, split, tidy };

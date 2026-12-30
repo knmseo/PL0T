@@ -2,6 +2,10 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.11.2, 30 December 2026
+- Gone: the switch that gave new inquiries a map of the project. It was off, and cost more tokens than it saved.
+- Gone: code for a web page that showed PL0T without installing it, texts and styles nothing used, and the steps that moved data from before 1.9.
+
 ## 1.11.1, 30 December 2026
 - **Press a function or a line** in the details panel and the code goes there again. It had stopped since 1.10.0. The line you went to now stays marked.
 - The start of a big cleanup of the code. The next few updates change how PL0T is built, not what it does.

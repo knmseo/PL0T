@@ -28,23 +28,16 @@ const SAYS = { decision: 'DECIDED: ', rejected: 'REJECTED: ', open: 'STILL OPEN:
 const lineTo = (p, t) => { const out = [], met = new Set(); for (let x = t; x && !met.has(x.id); x = x.from && p.turns.find((y) => y.id === x.from)) { met.add(x.id); out.unshift(x); } return out; };
 const below = (p, id) => { const out = new Set([id]); for (let n = 0; n !== out.size;) { n = out.size; for (const t of p.turns) if (out.has(t.from)) out.add(t.id); } return out; };
 const spot = (x) => (Array.isArray(x) && x.length === 2 && x.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6) ? x.map(Math.round) : null);
-/* Before 1.9 a project had chats side by side. Each becomes a line: its last answer still has the conversation, the ones before it are told again when continued. */
-function fromChats(p) {
-  p.regions ||= []; p.links ||= []; if (!Array.isArray(p.chats)) { p.turns ||= []; for (const n of p.notes) if (n.by !== 'you' && !n.line && !n.region) { const t = p.turns.find((x) => x.notes?.includes(n.id)); if (t) { n.turn = t.id; n.line = lineTo(p, t)[0].id; } } return false; } const turns = [];
-  for (const c of p.chats) {
-    let from = null; const l = (c.turns || []).map((t) => { const x = { ...t, from }; from = t.id; return x; }); if (l[0] && c.title) l[0].name = c.title; turns.push(...l);
-    for (const [me, m] of [['claude', c], ['codex', c.codex]]) { const t = m?.session && l.findLast((y) => (y.engine || 'claude') === me && y.gist); if (t) Object.assign(t, { session: m.session, seen: m.seen }); }
-  }
-  for (const v of p.log) if (v.chat) { v.turn = turns.find((t) => t.v === v.v)?.id || null; delete v.chat; } p.turns = turns; delete p.chats;
-  /* The chats knew each other's notes, so they go on in one region */
-  const roots = turns.filter((t) => !t.from); if (roots.length) { const rid = id(); p.regions = [{ id: rid, name: str(p.title, 80) || 'All of it', pos: null, size: [0, 0] }]; for (const t of roots) t.region = rid; for (const n of p.notes) if (n.by !== 'you') n.region = rid; }
-  return true;
+/* Projects from before 1.11 have no regions yet, and their notes don't say which line they came from */
+function complete(p) {
+  whole(p.plan); for (const v of p.log) whole(v.plan); p.turns ||= []; p.regions ||= []; p.links ||= [];
+  for (const n of p.notes) if (n.by !== 'you' && !n.line && !n.region) { const t = p.turns.find((x) => x.notes?.includes(n.id)); if (t) { n.turn = t.id; n.line = lineTo(p, t)[0].id; } }
 }
 
 class Prep {
   constructor(agent, send) {
     this.agent = agent; this.send = send; this.file = path.join(agent.dir, 'prep.json'); this.data = { preps: [] };
-    try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (Array.isArray(d.preps)) this.data = d; let old = false; for (const p of this.data.preps) { whole(p.plan); for (const v of p.log) whole(v.plan); old = fromChats(p) || old; } if (old) { fs.copyFileSync(this.file, path.join(agent.dir, 'prep-before-1.9.json')); this.save(); } } catch { /* first time here */ }
+    try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (Array.isArray(d.preps)) this.data = d; for (const p of this.data.preps) complete(p); } catch { /* first time here */ }
     for (const t of this.data.preps.flatMap((p) => p.turns)) if (t.running) { t.running = false; t.error = 'stopped'; }
   }
   save() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 200); }
@@ -153,11 +146,9 @@ class Prep {
     this.tell(p); return { turn: t.id };
   }
 }
-/* Prep has one agent of its own, working in an empty folder. Plans made when Prep was still part of a code project are copied here once. */
+/* Prep has one agent of its own, working in an empty folder */
 function openPrep(send) {
-  const root = path.join(home(), 'prep'); fs.mkdirSync(root, { recursive: true, mode: 0o700 }); const agent = new Agent(root, send), first = !fs.existsSync(path.join(agent.dir, 'prep.json')), prep = new Prep(agent, send); if (!first) { prep.keepFiles(path.join(home(), 'prep-plans')); return prep; }
-  for (const d of fs.readdirSync(home(), { withFileTypes: true })) { if (!d.isDirectory()) continue; let old; try { old = JSON.parse(fs.readFileSync(path.join(home(), d.name, 'prep.json'), 'utf8')).preps; } catch { continue; }
-    for (const p of list(old)) if (p?.plan && Array.isArray(p.chats) && Array.isArray(p.log) && (p.log.length || p.chats.some((c) => c.turns.length))) { const x = { ...p, plan: whole(p.plan), log: p.log.map((v) => ({ ...v, plan: whole(v.plan) })), title: p.title || d.name.replace(/-[0-9a-f]{8}$/, ''), chats: p.chats.map((c) => ({ ...c, session: null, codex: undefined, seen: { v: 0, at: 0 }, turns: c.turns.map((t) => (t.running ? { ...t, running: false, error: 'stopped' } : t)) })) }; fromChats(x); prep.data.preps.push(x); } } // Claude's own memory of a chat stays with the old folder, so it is told again
-  prep.data.preps.sort((a, b) => (b.active || 0) - (a.active || 0)); prep.flush(); prep.keepFiles(path.join(home(), 'prep-plans')); return prep;
+  const root = path.join(home(), 'prep'); fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  const prep = new Prep(new Agent(root, send), send); prep.keepFiles(path.join(home(), 'prep-plans')); return prep;
 }
-module.exports = { Prep, openPrep, tidyPlan, diff, merge, stepsOf, planText, fromChats };
+module.exports = { Prep, openPrep, tidyPlan, diff, merge, stepsOf, planText };

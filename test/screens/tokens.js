@@ -114,14 +114,7 @@ async function main() {
     await page.screenshot({ path: shotPath('tokens', '2') });
     await evaluate(() => openSettings('agent'));
     await wait();
-    await page.click('[data-toggle2=projectMap]');
-    check(
-      'the map switch turns on, and stays with the agent settings',
-      (await evaluate(() => store.get('agent').projectMap)) === true &&
-        (await page.getAttribute('[data-toggle2=projectMap]', 'aria-checked')) === 'true',
-    );
-    await page.screenshot({ path: shotPath('tokens', '3') });
-    await page.click('[data-toggle2=projectMap]');
+    check('no switch for a project map any more', (await page.locator('[data-toggle2=projectMap]').count()) === 0);
     await page.keyboard.press('Escape');
     await evaluate(() => setLang('ko'));
     await wait();

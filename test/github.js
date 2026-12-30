@@ -3,7 +3,7 @@
 const { install } = require('./stand-in.js');
 const assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process'); const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ph-')), hub = path.join(tmp, 'hub'), bin = path.join(tmp, 'bin'), root = path.join(tmp, 'shop'); fs.mkdirSync(bin); fs.mkdirSync(path.join(hub, 'boss'), { recursive: true }); fs.mkdirSync(path.join(hub, 'hans'));
 install('gh', bin); Object.assign(process.env, { PATH: bin + path.delimiter + process.env.PATH, FAKE_HUB: hub, PL0T_HOME: path.join(tmp, 'home'), GIT_CONFIG_GLOBAL: path.join(tmp, 'config'), GIT_CONFIG_NOSYSTEM: '1' });
-fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[user]\nname=Hans\nemail=h@x.y\n[init]\ndefaultBranch=main\n[url "${hub}/"]\ninsteadOf=https://github.com/\n`);
+fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[user]\nname=Hans\nemail=h@x.y\n[init]\ndefaultBranch=main\n[url "${hub.replaceAll(path.sep, '/')}/"]\ninsteadOf=https://github.com/\n`);
 const sh = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(), write = (f, t) => fs.writeFileSync(path.join(root, f), t), DB = path.join(hub, 'db.json'), db = () => JSON.parse(fs.readFileSync(DB, 'utf8')), set = (f) => { const d = db(); f(d); fs.writeFileSync(DB, JSON.stringify(d)); };
 fs.writeFileSync(DB, JSON.stringify({ me: 'hans', id: 100, n: 0, repos: [], prs: [], issues: [], people: ['hans', 'boss', 'mina'] }));
 fs.cpSync(path.join(__dirname, 'sample'), root, { recursive: true }); sh(tmp, 'init', '-q', root); sh(root, 'add', '-A'); sh(root, 'commit', '-qm', 'start');

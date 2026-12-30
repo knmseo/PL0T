@@ -1,6 +1,6 @@
 'use strict';
 /* Opens the list of projects, or the project that is already open. Then listens for saves and for news from Claude Code. */
-async function load() { const r = await fetch(window.MAP_DATA || 'api/project' + location.search); if (!r.ok) throw Error(r.status); return r.json(); }
+async function load() { const r = await fetch('api/project' + location.search); if (!r.ok) throw Error(r.status); return r.json(); }
 applyLook();
 /* In PL0T's own window, web pages open in your normal browser, where you are signed in */
 const openPage = (url) => { if (window.WINDOW) api('link', { url }).catch(() => {}); else window.open(url, '_blank', 'noopener'); };
@@ -12,10 +12,9 @@ function movedAway() { if (SOLO) return close(); leaveDraft(); window.close(); s
 let restarting = false;
 async function enterProject() {
   say(w('loading'), 60000);
-  try { const [p, t] = await Promise.all([load(), (window.TALK_DATA ? fetch(window.TALK_DATA) : window.MAP_DATA ? Promise.reject() : fetch('api/talk' + location.search)).then((r) => r.json()).catch(() => ({}))]); $('home').hidden = true; document.body.classList.remove('nohome'); document.activeElement?.blur?.(); takeTalk(t, p.root || p.name); take(p); if (window.GIT_DATA) G.sample = await fetch(window.GIT_DATA).then((r) => r.json()).catch(() => null); loadGit(); drawNew(); $('note').classList.remove('on'); } catch (e) { console.error(e.stack); say(w('failed') + ' ' + e.message, 60000); }
+  try { const [p, t] = await Promise.all([load(), fetch('api/talk' + location.search).then((r) => r.json()).catch(() => ({}))]); $('home').hidden = true; document.body.classList.remove('nohome'); document.activeElement?.blur?.(); takeTalk(t, p.root || p.name); take(p); loadGit(); drawNew(); $('note').classList.remove('on'); } catch (e) { console.error(e.stack); say(w('failed') + ' ' + e.message, 60000); }
 }
 (async () => {
-  if (T.offline) { $('live').hidden = true; H.list = window.HOME_DATA || []; return H.list.length ? drawHome() : enterProject(); }
   let h; try { h = await (await fetch('api/home' + location.search)).json(); } catch (e) { return say(w('failed') + ' ' + e.message, 60000); } H.list = h.list; HAS = h.has || HAS; findEngine(); await loadPreps(); const at = pageSession.get(); if (SOLO) { if (PREP) { if (!R.preps.some((p) => p.id === PREP.id)) return close(); openPrep(PREP.id); } else { if (!h.open) return close(); await enterProject(); } post({ do: 'hello', panel: SOLO }); } else if (h.open) await enterProject(); else if (R.preps.some((p) => p.id === at)) openPrep(at); else drawHome(); if (!SOLO) { lookForNews(); takeLate(); }
   let es, was = true, lost = []; if (window.WINDOW) { if (!SOLO) api('onlyMe', { me: ME }).catch(() => {}); addEventListener('pagehide', () => navigator.sendBeacon('api/do/bye' + location.search, new Blob([JSON.stringify({ me: ME })], { type: 'application/json' }))); if (!SOLO && (P || R.on)) setTimeout(takeDraft, 500); }
   const again = async () => { if (!P) return; try { const next = await load(), keep = [...document.querySelectorAll('.pane>.body')].map((x) => [x, x.scrollTop]); if (next.root !== P.root) return location.reload(); take(next); for (const [x, t] of keep) x.scrollTop = t; } catch { /* the next save tries again */ } };
