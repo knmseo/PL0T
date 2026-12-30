@@ -117,7 +117,14 @@ const turnOf2 = (id) => T.chats.flatMap((c) => c.turns).find((t) => t.id === id)
 async function sendAnswers(t) { const x = answersText(t); if (!x) return; if (t.mode ? await sendChat(x, { refs: [], mode: t.mode, ...(t.design ? { design: { screen: t.design.screen, version: t.design.version || t.design.from } } : {}) }) : await prepSay(chatOfTurn(t.id), x)) { dropAnswers(t); t.mode ? drawTalk() : drawPrep(); } }
 /* What you said, then what came back: a block each, with the answer in short sections that each have a heading */
 const youSaid = (t, tag = '') => `<div class="who1"><b>${w('you')}</b>${tag}<span class="dim">${ago(t.at)}</span></div><div class="said">${esc(t.text).replace(/\n/g, '<br>')}${t.refs?.length ? `<div class="chips">${t.refs.map((x) => refChip(x)).join('')}</div>` : ''}</div>`;
-const claudeSaid = (t) => `<div class="who1 cl"><b>${AI[t.engine] || 'Claude'}</b>${t.took ? `<span class="dim">${Math.max(1, Math.round(t.took / 1000))}s</span>` : ''}</div>`;
+const claudeSaid = (t) => `<div class="who1 cl"><b>${AI[t.engine] || 'Claude'}</b>${t.took ? `<span class="dim">${Math.max(1, Math.round(t.took / 1000))}s</span>` : ''}${tokensHtml(t.tokens)}</div>`;
+/* What an answer used. The number is what was new; a click shows all of it, on every answer at once, so two can be compared. */
+const kilo = (n) => (n < 1000 ? String(n) : n < 99950 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : n < 999500 ? Math.round(n / 1000) + 'k' : (n / 1e6).toFixed(1) + 'M');
+function tokensHtml(u) {
+  if (!u || !(u.fresh + u.again + u.out)) return ''; const all = store.get('tokens', false), n = (x) => `<b>${kilo(x)}</b>`;
+  return `<button class="tok" data-tokens aria-expanded="${all}" title="${w('tk_why')}">${all ? `${w('tk_fresh')} ${n(u.fresh)}, ${w('tk_again')} ${n(u.again)}, ${w('tk_out')} ${n(u.out)}` : lang === 'ko' ? `${w('tk')} ${kilo(u.fresh + u.out)}` : `${kilo(u.fresh + u.out)} ${w('tk')}`}</button>`;
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('[data-tokens]')) return; e.preventDefault(); store.set('tokens', !store.get('tokens', false)); R.on ? drawPrep() : drawTalk(); });
 const diffText = (d) => (d.order ? w('r_order') : (d.part ? `${w('r_part')}: ` : d.goal ? `${w('goal')}: ` : d.act ? `<span class="dim">${w('k_' + d.act)}</span> ` : '') + esc(d.t)) + (d.was ? `<br><span class="dim">${w('r_was')} ${esc(d.was)}</span>` : '');
 function turnHtml(c, t, last) {
   const r = t.report, sec = (k, v, cls = '') => `<section class="sec ${cls}"><h3>${w(k)}</h3>${v}</section>`, many = (l) => l.length === 1 ? `<p>${inlineText(l[0])}</p>` : `<ul>${l.map((x) => `<li>${inlineText(x)}</li>`).join('')}</ul>`;
@@ -197,7 +204,7 @@ function postList() {
 }
 function commentHtml(p, c, depth) {
   const kids = p.comments.filter((x) => x.parent === c.id), shut = T.folded.has(c.id), below = (x) => p.comments.filter((y) => y.parent === x.id).reduce((n, y) => n + 1 + below(y), 0);
-  let h = `<div class="cm ${c.by}"><button class="rail" data-fold2="${c.id}" aria-label="${w(shut ? 'unfold' : 'fold')}"></button><div><div class="who"><button data-fold2="${c.id}">${shut ? '[+]' : '[-]'}</button> <b>${c.by === 'claude' ? AI[c.engine] || 'Claude' : w('you')}</b> <span class="dim">${c.running ? '' : ago(c.at)}${shut && kids.length ? ', ' + num(below(c), 'replies') : ''}</span></div>`;
+  let h = `<div class="cm ${c.by}"><button class="rail" data-fold2="${c.id}" aria-label="${w(shut ? 'unfold' : 'fold')}"></button><div><div class="who"><button data-fold2="${c.id}">${shut ? '[+]' : '[-]'}</button> <b>${c.by === 'claude' ? AI[c.engine] || 'Claude' : w('you')}</b> <span class="dim">${c.running ? '' : ago(c.at)}${shut && kids.length ? ', ' + num(below(c), 'replies') : ''}</span>${c.running || shut ? '' : tokensHtml(c.tokens)}</div>`;
   if (shut) return h + '</div></div>';
   if (c.running) h += doing(c.doing, c.at, c.id);
   else if (c.error) h += trouble(c, `<button data-retry="${c.id}">${w('again')}</button>`);
@@ -261,8 +268,8 @@ async function sendBox(key, send) {
 async function submitTalk(form) {
   const v = (k) => (T.draft[k] || '').trim(), clear = (...ks) => { for (const k of ks) { delete T.draft[k]; for (const x of document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`)) x.value = ''; } };
   if (form === 'chat') { const t = chatNow()?.turns.at(-1), set = t?.report?.asks.length > 1 ? answersText(t) : '', ok = await sendBox('chat', (x) => sendChat([set, x].filter(Boolean).join('\n\n'))); if (ok) { if (set) dropAnswers(t); drawTalk(); } return; }
-  if (form === 'post') { if (!v('title') || !mayRun()) return; const r = await api('post', { title: v('title'), text: v('body'), refs: T.refs.ask, options: agentOptions() }).catch((x) => say(x.message, 5000)); if (r?.post) { clear('title', 'body'); T.refs.ask = []; T.writing = false; T.post = r.post; drawTalk(); focusPane('ask'); } return; }
-  const id = form.slice(6); if (!v(form) || !mayRun()) return; const ok = await sendBox(form, async (x1) => !!(await api('reply', { post: T.post, parent: id === T.post ? null : id, text: x1 + (T.refs.ask.length ? '\n\n' + T.refs.ask.map((x) => (x.el ? `"${x.el.text || x.el.name}" (${x.el.sel})` : '`' + x.path + '`' + (x.fn ? ` (${x.fn})` : ''))).join(' ') : ''), options: agentOptions() }).catch((x) => say(x.message, 5000)))?.comment); if (ok) { T.refs.ask = []; T.replyTo = null; drawTalk(); }
+  if (form === 'post') { if (!v('title') || !mayRun()) return; const r = await api('post', { title: v('title'), text: v('body'), refs: T.refs.ask, options: agentOptions(), chat: T.chat }).catch((x) => say(x.message, 5000)); if (r?.post) { clear('title', 'body'); T.refs.ask = []; T.writing = false; T.post = r.post; drawTalk(); focusPane('ask'); } return; }
+  const id = form.slice(6); if (!v(form) || !mayRun()) return; const ok = await sendBox(form, async (x1) => !!(await api('reply', { post: T.post, parent: id === T.post ? null : id, text: x1 + (T.refs.ask.length ? '\n\n' + T.refs.ask.map((x) => (x.el ? `"${x.el.text || x.el.name}" (${x.el.sel})` : '`' + x.path + '`' + (x.fn ? ` (${x.fn})` : ''))).join(' ') : ''), options: agentOptions(), chat: T.chat }).catch((x) => say(x.message, 5000)))?.comment); if (ok) { T.refs.ask = []; T.replyTo = null; drawTalk(); }
 }
 function talkKey(e) { // true when handled. Enter sends, Shift+Enter makes a new line
   const f = e.target.closest('[data-form]'); if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return false;
@@ -287,7 +294,7 @@ $('main').addEventListener('click', async (e) => {
   else if (has('undo')) { if (await sure(w('undoSure'))) go('undo', { chat: c.id, turn: d.undo }); } else if (has('more')) { T.stick = false; T.more.has(d.more) ? T.more.delete(d.more) : T.more.add(d.more); drawTalk(); } else if (has('full2')) { T.stick = false; T.full.has(d.full2) ? T.full.delete(d.full2) : T.full.add(d.full2); drawTalk(); }
   else if (has('write')) { T.writing = !T.writing; drawTalk(); if (T.writing) focusPrompt('ask'); } else if (has('post')) { T.post = d.post; T.writing = false; T.replyTo = null; drawTalk(); } else if (has('posts')) { T.post = null; T.replyTo = null; drawTalk(); }
   else if (has('cancel')) { T.writing = false; T.replyTo = null; T.refs.ask = []; drawTalk(); } else if (has('reply')) { T.replyTo = T.replyTo === d.reply ? null : d.reply; drawTalk(); if (T.replyTo) bodyOf('ask').querySelector(`[data-keep="reply:${T.replyTo}"]`)?.focus(); }
-  else if (has('fold2')) { T.folded.has(d.fold2) ? T.folded.delete(d.fold2) : T.folded.add(d.fold2); drawTalk(); } else if (has('retry')) go('retry', { post: p.id, comment: d.retry, options: agentOptions() });
+  else if (has('fold2')) { T.folded.has(d.fold2) ? T.folded.delete(d.fold2) : T.folded.add(d.fold2); drawTalk(); } else if (has('retry')) go('retry', { post: p.id, comment: d.retry, options: agentOptions(), chat: T.chat });
   else if (has('up')) { const [pid, cid] = d.up.split(':'), q = T.posts.find((x) => x.id === pid), x = cid ? q.comments.find((y) => y.id === cid) : q; x.up = !x.up; go('mark', { post: pid, comment: cid, what: 'up', on: x.up }); drawTalk(); }
   else if (has('solved')) { p.solved = !p.solved; go('mark', { post: p.id, what: 'solved', on: p.solved }); drawTalk(); } else if (has('droppost')) { if (await sure(w('deletePostSure'))) go('dropPost', { post: p.id }); }
   else if (has('toprompt')) { const x = p.comments.find((y) => y.id === d.toprompt); T.draft.chat = `${w('fromAsk')} "${p.title}":\n${x.text}\n\n`; T.refs.chat = [...p.refs]; setMode('code'); const f = bodyOf('chat').querySelector('[data-keep="chat"]'); f.value = T.draft.chat; tall(f); }

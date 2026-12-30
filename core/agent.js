@@ -4,7 +4,7 @@
    ask  answers inquiries, read-only     prep  thinks a project through (prep.js)
    Everything is kept on this computer, in the .pl0t folder of your home folder. */
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
-const programs = require('./programs.js'), snaps = require('./snapshots.js'), { dataDir } = require('./desk.js'), { pageIn, apply } = require('./design.js'), codex = require('./codex.js'), plans = require('./plan.js'), { PlanFiles } = require('./plan-files.js');
+const programs = require('./programs.js'), snaps = require('./snapshots.js'), { dataDir } = require('./desk.js'), { pageIn, apply } = require('./design.js'), codex = require('./codex.js'), plans = require('./plan.js'), { PlanFiles } = require('./plan-files.js'), { readProject } = require('./project.js'), { brief } = require('./brief.js');
 const id = () => crypto.randomBytes(5).toString('hex');
 
 const SHARED = `You are working inside an app that shows the user a map of this project's files. They see your reply split into short labelled parts, so keep each part to one plain sentence. Refer to files by their path from the project root.`;
@@ -41,6 +41,7 @@ End your reply with exactly one fenced block that starts with \`\`\`report and h
 Write the report in English. Leave a list empty when there is nothing to say.`,
   ask: `You are answering a question about this project, posted like a forum thread. You can read files but not change them.
 Answer in the language of the question. Put the answer in the first sentence, then only the detail that helps. Prefer plain words, and explain any term you need.
+The message may start with a short map of the project and where the plan stands. Use it to go straight to the few files that matter, and read those before you rely on them. Don't repeat it.
 Refer to files by their path from the project root, in backticks. Say so when you aren't sure or when the code doesn't settle it. If the user is wrong about something, say that plainly.`,
   prep: `You are in PREP mode: helping the user think a project through before anything is built. You can search the web. There is no code to look at and nothing to change here: the plan is imported into a code project later.
 The user has several chats open side by side that all share one plan and one set of notes. Messages may start with what changed since you last spoke; treat it as known, don't repeat it.
@@ -93,6 +94,8 @@ const partText = (e) => `- This part of the page${e.at ? ` ${str(e.at, 300)}` : 
 const refsText = (refs) => list(refs).length ? 'The user is pointing at:\n' + refs.map((r) => (r.el ? partText(r.el) : `- @${r.path}${r.fn ? ` (${r.fn}, line ${r.line})` : ''}`)).join('\n') + '\n\n' : '';
 
 /* Claude and Codex each remember only their own part of a conversation. When you switch, the other one is told what it missed. */
+/* What one answer used: read for the first time, read again from the provider's memory (much cheaper), and written */
+const count = (u) => (u ? { fresh: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), again: u.cache_read_input_tokens || 0, out: u.output_tokens || 0 } : null), plus = (a, b) => (a && b ? { fresh: a.fresh + b.fresh, again: a.again + b.again, out: a.out + b.out } : a || b || undefined);
 const engineOf = (o) => (o?.engine === 'codex' ? 'codex' : 'claude'), by = (t) => t.engine || 'claude', SLOT = { claude: 'session', codex: 'codex' };
 function missed(c, me, now) {
   const all = c.turns.filter((t) => t !== now && t.mode !== 'design'), knows = c[SLOT[me]], from = knows ? all.findLastIndex((t) => by(t) === me && !['signin', 'missing', 'lost'].includes(t.error)) + 1 : 0, l = all.slice(from).filter((t) => t.full || t.report).slice(-8);
@@ -147,6 +150,8 @@ class Agent {
   tell(type, thing) { if (type === 'chat') this.keep(thing); this.send({ type, [type]: thing }); this.save(); }
 
   plain(text) { return split(text).text; }
+  /* The map, read again only when a file was saved since */
+  project() { if (!this.seen || Date.now() - this.seen.readAt > 120000) try { this.seen = readProject(this.root); } catch { return null; } return this.seen; }
   /* One run. on(): small updates while it works. Resolves with what came out. */
   run(key, mode, prompt, { session, fork, allow = [], options = {} }, on) {
     if (engineOf(options) === 'codex') { fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 }); return codex.run(this, key, mode, prompt, { session, fork, allow, options }, on, SYSTEM[mode] + '\n'); }
@@ -172,7 +177,7 @@ class Agent {
           }
         }
         if (mode === 'design' && e.type === 'user') on({ k: 'draw', t: '' }); // it has read something and goes on
-        if (e.type === 'result') { if (e.is_error) { if (!out.error) { out.error = e.subtype === 'error_max_budget_usd' ? 'budget' : 'failed'; out.detail = str(e.result || list(e.errors).join('\n') || e.subtype); } } else out.text = [...list(e.earlier_results), e.result || said].filter(Boolean).pop() || ''; out.cost = e.total_cost_usd; out.denied = list(e.permission_denials).filter((d) => /^(Bash|PowerShell)$/.test(d.tool_name)).map((d) => ({ tool: d.tool_name, command: str(d.tool_input?.command, 500) })).filter((d, i, all) => d.command && i === all.findIndex((x) => x.command === d.command)); }
+        if (e.type === 'result') { if (e.is_error) { if (!out.error) { out.error = e.subtype === 'error_max_budget_usd' ? 'budget' : 'failed'; out.detail = str(e.result || list(e.errors).join('\n') || e.subtype); } } else out.text = [...list(e.earlier_results), e.result || said].filter(Boolean).pop() || ''; out.cost = e.total_cost_usd; out.tokens = plus(out.tokens, count(e.usage)); out.denied = list(e.permission_denials).filter((d) => /^(Bash|PowerShell)$/.test(d.tool_name)).map((d) => ({ tool: d.tool_name, command: str(d.tool_input?.command, 500) })).filter((d, i, all) => d.command && i === all.findIndex((x) => x.command === d.command)); }
       };
       child.stdout.setEncoding('utf8'); child.stdout.on('data', (d) => { rest += d; let n; while ((n = rest.indexOf('\n')) >= 0) { read(rest.slice(0, n)); rest = rest.slice(n + 1); } });
       child.stderr.setEncoding('utf8'); child.stderr.on('data', (d) => { err = (err + d).slice(-4000); });
@@ -197,7 +202,7 @@ class Agent {
     const before = mode === 'code' ? await snaps.snap(this.root) : null; let last = 0;
     const go = () => this.run(t.id, mode, full(), { session: c[slot], allow: list(allow).filter((a) => /^(Bash|PowerShell)\([^\n]{1,500}\)$/.test(a)), options }, (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.send({ type: 'chat', chat: c }); } });
     let r = await go(); if (r.error === 'lost' && c[slot]) { c[slot] = null; r = await go(); } // it no longer has this conversation, so it's told again
-    const s = split(r.text), rep = tidy(s.report); Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: s.text, report: rep, error: r.error, detail: r.detail, denied: r.denied, cost: r.cost });
+    const s = split(r.text), rep = tidy(s.report); Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: s.text, report: rep, error: r.error, detail: r.detail, denied: r.denied, cost: r.cost, tokens: r.tokens });
     if (r.session && r.error !== 'signin' && r.error !== 'missing') c[slot] = r.session; const sent = this.sent.get(c.id); this.sent.delete(c.id); if (sent) { if (r.error) delete c.knows?.[me]; else (c.knows ||= {})[me] = { h: sent.h, n: sent.n, odd: sent.odd }; }
     if (mode === 'code') { const after = before && await snaps.snap(this.root); t.files = before ? await snaps.changes(this.root, before, after) : [...new Set(r.touched)].map((p) => ({ path: p, how: 'changed' })); if (before && t.files.length) t.undo = { before, after }; }
     if (mode === 'plan' && s.plan && !r.error) {
@@ -217,9 +222,9 @@ class Agent {
     const plan = c.plan ? `The plan this belongs to: ${c.plan.goal}\n${c.plan.steps.slice(0, 20).map((s, i) => `${i + 1}. ${s.title}`).join('\n')}\n\n` : ''; let last = 0; const on = (d) => { t.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.send({ type: 'chat', chat: c }); } };
     let r = await this.run(t.id, 'design', plan + b.prompt + refsText(refs) + text, { options }, on), got = pageIn(split(r.text).text); if (!got.html && !got.edits && !got.cut) { const all = pageIn(split(r.all).text); if (all.html || all.edits) got = { ...all, text: got.text }; }
     let html = got.html || (got.edits && b.html ? apply(b.html, got.edits) : null), rep = tidy(split(r.text).report), title = split(r.text).report?.title;
-    if (!html && got.edits && !r.error) { on({ k: 'draw', t: '' }); const again = await this.run(t.id, 'design', `${b.prompt}${refsText(refs)}${text}\n\nEdits didn't fit the page. Answer with the whole page in one html block.`, { options }, on); got = pageIn(split(again.text).text); html = got.html || null; rep = tidy(split(again.text).report) || rep; r = { ...again, cost: (r.cost || 0) + (again.cost || 0) }; }
+    if (!html && got.edits && !r.error) { on({ k: 'draw', t: '' }); const again = await this.run(t.id, 'design', `${b.prompt}${refsText(refs)}${text}\n\nEdits didn't fit the page. Answer with the whole page in one html block.`, { options }, on); got = pageIn(split(again.text).text); html = got.html || null; rep = tidy(split(again.text).report) || rep; r = { ...again, cost: (r.cost || 0) + (again.cost || 0), tokens: plus(r.tokens, again.tokens) }; }
     if (!html && !r.error && (got.cut || got.edits)) r.error = 'cut'; const v = this.design.done(b, r.error ? null : html, { name: title, ask: text }); if (r.error && !b.s.versions.length) this.design.drop({ screen: b.s.id }); // nothing came of it
-    Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: got.text, report: rep, error: r.error, detail: r.detail, denied: [], cost: r.cost }); t.design = { ...t.design, name: b.s.name, version: v?.id || null }; c.active = Date.now(); this.tell('chat', c); return { chat: c.id, turn: t, screen: b.s.id };
+    Object.assign(t, { running: false, doing: null, took: Date.now() - t.at, full: got.text, report: rep, error: r.error, detail: r.detail, denied: [], cost: r.cost, tokens: r.tokens }); t.design = { ...t.design, name: b.s.name, version: v?.id || null }; c.active = Date.now(); this.tell('chat', c); return { chat: c.id, turn: t, screen: b.s.id };
   }
   /* The chosen mockup goes to a step of the plan. Without a plan, or with step 'new', it gets a step of its own. */
   use({ chat: cid, screen, version, step }) {
@@ -267,28 +272,30 @@ class Agent {
   dropChat(cid) { const c = this.data.chats.find((x) => x.id === cid); if (!c) return; for (const t of c.turns) this.stop(t.id); if (c.file) this.files?.drop(c.file); this.data.chats = this.data.chats.filter((x) => x !== c); this.send({ type: 'gone', gone: cid }); this.save(); }
 
   // ---------- inquiries: posts with replies that branch ----------
-  async post({ title, text, refs, options }) {
+  async post({ title, text, refs, options, chat }) {
     title = str(title, 300).trim(); if (!title) return { empty: true };
     const p = { id: id(), title, text: str(text, 20000).trim(), refs: list(refs), at: Date.now(), active: Date.now(), solved: false, up: false, comments: [] }; this.data.posts.unshift(p); this.tell('post', p);
-    this.answer(p, null, `${refsText(refs)}${title}\n\n${p.text}`, options); return { post: p.id };
+    this.answer(p, null, `${refsText(refs)}${title}\n\n${p.text}`, options, chat); return { post: p.id };
   }
-  async reply({ post: pid, parent, text, options }) {
+  async reply({ post: pid, parent, text, options, chat }) {
     const p = this.data.posts.find((x) => x.id === pid); text = str(text, 20000).trim(); if (!p || !text) return { empty: true };
     const c = { id: id(), parent: p.comments.some((x) => x.id === parent) ? parent : null, by: 'you', text, at: Date.now(), up: false }; p.comments.push(c); p.active = Date.now(); p.solved = false; this.tell('post', p);
-    this.answer(p, c.id, text, options); return { comment: c.id };
+    this.answer(p, c.id, text, options, chat); return { comment: c.id };
   }
   /* Each branch is its own conversation: it continues from the nearest answer above it, and never sees sibling branches */
-  async answer(p, parent, prompt, options) {
-    const me = engineOf(options), asked = prompt; let up = parent && p.comments.find((x) => x.id === parent), from = null; const path0 = []; while (up) { if (up.by === 'claude' && up.session && !up.error && by(up) === me) { from = up.session; break; } path0.unshift(up); up = up.parent && p.comments.find((x) => x.id === up.parent); }
+  async answer(p, parent, prompt, options, chat) {
+    const me = engineOf(options), asked = prompt; let up = parent && p.comments.find((x) => x.id === parent), from = null, told = null; const path0 = []; while (up) { if (up.by === 'claude' && up.session && !up.error && by(up) === me) { from = up.session; told = up.told ?? ''; break; } path0.unshift(up); up = up.parent && p.comments.find((x) => x.id === up.parent); }
     const line = (x) => (x.by === 'claude' ? `An earlier answer: ${x.text}` : x.text), above = []; for (let x = parent && p.comments.find((y) => y.id === parent); x; x = x.parent && p.comments.find((y) => y.id === x.parent)) if (x.text) above.unshift(x);
-    const told = path0.map(line).join('\n\n'), whole = `${refsText(p.refs)}The post: ${p.title}\n${p.text}\n\n${above.map(line).join('\n\n')}`; if (parent) prompt = from ? told || asked : whole;
+    const between = path0.map(line).join('\n\n'), whole = `${refsText(p.refs)}The post: ${p.title}\n${p.text}\n\n${above.map(line).join('\n\n')}`; if (parent) prompt = from ? between || asked : whole;
     const c = { id: id(), parent, by: 'claude', engine: me, text: '', at: Date.now(), running: true, doing: null, up: false }; p.comments.push(c); this.tell('post', p); let last = 0;
-    const on = (d) => { c.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('post', p); } }; let r = await this.run(c.id, 'ask', prompt, { session: from, fork: !!from, options }, on);
-    if (r.error === 'lost' && from) r = await this.run(c.id, 'ask', whole, { options }, on); // an older Codex can't branch a conversation, so it's told the whole thread
-    Object.assign(c, { running: false, doing: null, text: r.text, error: r.error, detail: r.detail, session: r.session, at: Date.now() }); p.active = Date.now(); this.tell('post', p);
+    const on = (d) => { c.doing = d; if (Date.now() - last > 150) { last = Date.now(); this.tell('post', p); } };
+    const first = (said) => { if (options?.map === false) return said; const b = brief({ project: told == null ? this.project() : null, chats: this.data.chats, chat, refs: p.refs, text: `${p.title} ${p.text} ${asked}`, told }); c.told = b.told; return b.say + said; }; // a thread that goes on already has the map
+    let r = await this.run(c.id, 'ask', first(prompt), { session: from, fork: !!from, options }, on);
+    if (r.error === 'lost' && from) { told = null; r = await this.run(c.id, 'ask', first(whole), { options }, on); } // an older Codex can't branch a conversation, so it's told the whole thread
+    Object.assign(c, { running: false, doing: null, text: r.text, error: r.error, detail: r.detail, session: r.session, tokens: r.tokens, at: Date.now() }); p.active = Date.now(); this.tell('post', p);
   }
   mark({ post: pid, comment, what, on }) { const p = this.data.posts.find((x) => x.id === pid); if (!p) return; const t = comment ? p.comments.find((c) => c.id === comment) : p; if (!t) return; if (what === 'up') t.up = !!on; if (what === 'solved' && !comment) p.solved = !!on; this.tell('post', p); }
-  retry({ post: pid, comment, options }) { const p = this.data.posts.find((x) => x.id === pid), c = p?.comments.find((x) => x.id === comment); if (!c?.error || c.by !== 'claude') return; p.comments = p.comments.filter((x) => x !== c); const q = c.parent && p.comments.find((x) => x.id === c.parent); this.answer(p, c.parent, q ? q.text : `${refsText(p.refs)}${p.title}\n\n${p.text}`, options); }
+  retry({ post: pid, comment, options, chat }) { const p = this.data.posts.find((x) => x.id === pid), c = p?.comments.find((x) => x.id === comment); if (!c?.error || c.by !== 'claude') return; p.comments = p.comments.filter((x) => x !== c); const q = c.parent && p.comments.find((x) => x.id === c.parent); this.answer(p, c.parent, q ? q.text : `${refsText(p.refs)}${p.title}\n\n${p.text}`, options, chat); }
   dropPost(pid) { const p = this.data.posts.find((x) => x.id === pid); if (!p) return; for (const c of p.comments) this.stop(c.id); this.data.posts = this.data.posts.filter((x) => x !== p); this.send({ type: 'gone', gone: pid }); this.save(); }
 }
 
@@ -311,4 +318,4 @@ function signIn(who, send) {
 const stopSignIn = () => { for (const c of signing.values()) programs.kill(c); signing.clear(); };
 /* Which of the two are on this computer */
 const installed = () => ({ claude: !!programs.find('claude'), codex: !!programs.find('codex') });
-module.exports = { installed, engineOf, by, SLOT, Agent, accounts, signIn, stopSignIn, split, tidy };
+module.exports = { installed, engineOf, plus, by, SLOT, Agent, accounts, signIn, stopSignIn, split, tidy };

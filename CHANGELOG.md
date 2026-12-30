@@ -2,6 +2,12 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.8.0, 30 December 2026
+- A new inquiry starts with a short map of the project and the current plan step, so it can go straight to the right files. PL0T makes the map itself, about 1,000 tokens at most. Replies only hear when the plan has moved on.
+- **Every answer shows its tokens**, in Chat, Inquiries and Prep. Click the number to see what was new, what was read again and what was written.
+- Settings, Coding agent has a switch for the map, so you can compare inquiries with and without it.
+- The buttons at the top no longer cover each other in a narrower window. The panel names get a line of their own when they don't fit.
+
 ## 1.7.0, 30 December 2026
 - Problems in a blueprint open as a list: what is wrong, where, and what to do about it. Click one to see its block, Edit it right there, or press **Ask Claude to fix them**.
 - Claude and Codex now know that you see the plan as a blueprint, and hear which problems PL0T found in it.

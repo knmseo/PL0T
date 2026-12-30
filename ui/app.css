@@ -44,6 +44,7 @@ select{max-width:100%}option{background:var(--up);color:var(--hi)}
 header{display:flex;align-items:center;gap:4px calc(14px*var(--sp));padding:calc(7px*var(--sp)) 14px 3px;flex:none}
 #name{color:var(--hi);font-weight:700;padding:2px 0}#name::before{content:"~/";color:var(--ok)}#name::after{content:" v";color:var(--dim);font-weight:400}
 #branch{color:var(--ok);overflow:hidden;text-overflow:ellipsis;margin-left:-6px}#branch::before,#branch::after{content:none}
+header.shorter{column-gap:10px}header.shorter :is(#kFind,#live){display:none}header.shorter #branch{max-width:9ch;white-space:nowrap}header.barfold{flex-wrap:wrap}header.barfold #panes{order:9;flex:1 0 100%;flex-wrap:wrap}
 footer{display:flex;align-items:stretch;flex:none;background:var(--pick);white-space:nowrap;overflow:hidden;line-height:25px}
 footer>*{padding:0 12px;overflow:hidden;text-overflow:ellipsis}footer>button{border-radius:0;color:var(--ink);flex:none}footer>button+button:not(:nth-child(2)){box-shadow:-1px 0 0 var(--line2)}footer .keys{white-space:pre;color:var(--ink);flex:none}footer .gap{padding:0}footer kbd{margin-left:3px}footer button:hover{background:var(--line);color:var(--hi)}
 #state{background:var(--ok);color:var(--bg);font-weight:700;flex:none}#state:hover{background:var(--hi);color:var(--bg)}#state.busy{background:var(--acc);color:var(--onacc)}#state.held{background:var(--warn)}
@@ -199,7 +200,6 @@ pre{border:1px dashed var(--line2);border-radius:var(--round);padding:8px 10px;m
 
 @media(max-width:1240px){.keys{display:none}}
 @media(max-width:1120px){#live{display:none}}
-@media(max-width:1000px){header{flex-wrap:wrap}}
 @media(max-width:820px){.tbar{cursor:default}footer kbd{display:none}.fn dl{grid-template-columns:1fr;gap:2px}.fn dd{margin-bottom:6px}:is(#tools,header,.bar2,.t4 .r) button{padding-top:7px;padding-bottom:7px}footer{line-height:36px}
 #settings{padding:0}.box{height:100%;border:0;grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.box nav{display:flex;gap:4px;padding:8px 46px 8px 8px;border-right:0;border-bottom:1px dashed var(--line2);overflow-x:auto}.box nav .dim{display:none}.box nav button{width:auto;flex:none}.page{padding:14px 16px 30px}.set{flex-wrap:wrap}.set .ctl{max-width:100%}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -222,7 +222,7 @@ pre{border:1px dashed var(--line2);border-radius:var(--round);padding:8px 10px;m
 .body.talk{display:grid;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr)}.body.talk>.t2{overflow:auto;max-height:42vh;border-bottom:1px solid var(--line2);padding:calc(5px*var(--sp)) var(--in-x);scrollbar-width:thin}
 .body.talk>.t1{grid-row:1;grid-column:1/-1}.body.talk>.t2{grid-row:2}.body.talk>.scroll{grid-row:3}.body.talk>.t4{grid-row:4}
 .body.talk.wide{grid-template-columns:minmax(0,1fr) minmax(300px,36%)}.body.talk.wide>.t2{grid-row:2/5;grid-column:2;max-height:none;border-bottom:0;border-left:1px solid var(--line2)}
-.who1{display:flex;align-items:baseline;gap:12px;margin:0 0 4px}.who1 b{color:var(--ok)}.who1.cl{margin-top:calc(12px*var(--sp))}.who1.cl b{color:var(--acc)}
+.who1{display:flex;align-items:baseline;gap:12px;margin:0 0 4px}.who1 b{color:var(--ok)}.who1.cl{margin-top:calc(12px*var(--sp))}.who1.cl>b{color:var(--acc)}.who .tok{margin-left:8px}.tok{color:var(--dim);padding:0;font-weight:400;text-align:left}.tok::before,.tok::after{content:none!important}.tok b{color:var(--ink)!important;font-weight:400}.tok:hover{color:var(--hi)}
 .turn{padding:calc(14px*var(--sp)) 0}.ans{padding-left:14px;border-left:2px solid var(--line)}.ans>.md:first-child>:first-child{margin-top:0}
 .sec{margin:0 0 calc(10px*var(--sp))}.sec h3{color:var(--dim);font-weight:400;margin:0 0 2px}.sec p{margin:0;overflow-wrap:anywhere}.sec p+p{margin-top:5px}.sec ul{list-style:none;margin:0;padding-left:2ch}.sec li{overflow-wrap:anywhere}.sec ul li{position:relative}.sec ul li::before{content:"*";position:absolute;left:-2ch;color:var(--acc)}.sec.lead{color:var(--hi)}.sec .warn{margin-top:4px}
 .askbox{border:1px solid var(--acc);padding:calc(7px*var(--sp)) 14px calc(9px*var(--sp));margin:calc(8px*var(--sp)) 0 0}.askbox h3{color:var(--acc);margin:0 0 6px}.askbox.past{border-color:var(--line)}.askbox.past h3{color:var(--dim)}

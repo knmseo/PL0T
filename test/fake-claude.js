@@ -7,7 +7,7 @@ if (a[0] === '--version') { console.log('9.9.9 (Claude Code)'); process.exit(0);
 if (a[0] === 'auth' && a[1] === 'status') { console.log(JSON.stringify({ loggedIn: !fs.existsSync('/tmp/fake-signed-out'), email: 'test@example.com', subscriptionType: 'pro' })); process.exit(0); }
 if (a[0] === 'auth') { console.log('Opening browser to sign in…\nIf it did not open, visit: https://claude.ai/oauth/authorize?x=1\nand not https://evil.example/claude.ai/'); setTimeout(() => process.exit(0), 700); return; }
 if (process.env.FAKE_LOG) fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ args: a }) + '\n');
-const wait = (ms) => new Promise((r) => setTimeout(r, ms)), end = (result, extra) => say({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: 0.01, permission_denials: [], ...extra }), report = (o) => '\n```report\n' + JSON.stringify(o) + '\n```\n', mem = require('path').join(require('os').tmpdir(), 'fakeplan-'), lines = (t) => { fs.writeFileSync(mem + sid, ''); return '\n```plan\n' + t.trim() + '\n```\n'; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)), end = (result, extra) => say({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: 0.01, usage: { input_tokens: 40, cache_creation_input_tokens: 1160, cache_read_input_tokens: 8000, output_tokens: 300 }, permission_denials: [], ...extra }), report = (o) => '\n```report\n' + JSON.stringify(o) + '\n```\n', mem = require('path').join(require('os').tmpdir(), 'fakeplan-'), lines = (t) => { fs.writeFileSync(mem + sid, ''); return '\n```plan\n' + t.trim() + '\n```\n'; };
 const PREP1 = `pl0t 1 | A shop that remembers the cart
 part p1 | Foundations
 step s1 | Choose where data lives

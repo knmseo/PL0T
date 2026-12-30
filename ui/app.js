@@ -274,9 +274,11 @@ function drawBars() {
   for (const e of document.querySelectorAll('[data-w]')) e.textContent = w(e.dataset.w);
   const c = changedSet(); $('bChanged').textContent = w('changed') + ' ' + c.set.size; $('bChanged').title = w(c.why); $('bChanged').classList.toggle('on', S.litName === 'changed');
   $('bLines').textContent = w(S.lines ? 'linesOn' : 'linesOff');
-  drawTabs(); if (SOLO) return;
+  drawTabs(); if (SOLO) return; fitBar();
   $('foot').innerHTML = '<button id="state"></button>' + [['open', 'kOpen'], ['back', 'kBack'], ['attach', 'kAttach'], ['lines', 'kLines'], ['copy', 'kCopy']].map(([a, t]) => `<button data-do="${a}">${w(t)} <kbd>${keyText(a)}</kbd></button>`).join('') + `<span class="gap"></span><span class="dim keys">${[['kPane', 'focusRight'], ['kMovePane', 'moveRight'], ['kSize', 'grow'], ['kFull', 'full']].map(([t, k]) => keyText(k) ? w(t) + ' ' + keyText(k) : '').filter(Boolean).join('  ')}</span><span class="dim keys">${num(P.files.length, 'files')}</span>`; drawState();
 }
+/* The top line gets shorter when its buttons don't fit, and only then a second row. How much fits depends on the language, the font and the names. */
+function fitBar() { const h = $('bar'), p = $('panes'), over = () => p.scrollWidth > p.clientWidth + 1 || h.scrollWidth > h.clientWidth + 1; h.classList.remove('shorter', 'barfold'); if (over()) h.classList.add('shorter'); if (over()) h.classList.add('barfold'); }
 /* The panes you can switch on and off, at the top. A bracket means it's open. */
 function drawTabs() { $('panes').innerHTML = FIXED.filter((id) => (id !== 'diff' || Tiles.has(S.tree, 'diff')) && (id !== 'code' || S.docs.length)).map((id) => { const code = id === 'code', on = OUT.has(id) || narrow() ? !!placed.panes[id] : code ? Tiles.has(S.tree, 'code') || S.pins.size > 0 : Tiles.has(S.tree, id), none = code && !S.docs.length, k = keyText('pane_' + id); return `<button data-tab="${id}" aria-pressed="${on}"${none ? ' disabled' : ''} title="${none ? w('p_code') + ', ' + w('needFile') : w('why_p_' + id) + (k ? ` (${k})` : '')}">${w('p_' + id)}</button>`; }).join(''); }
 /* One line above the map says what the colours mean right now */
@@ -464,7 +466,7 @@ function closePane(id) {
 }
 function fullPane(id) { if (SOLO) return; S.full = S.full === id ? null : id; placePanes(); drawTitles(); focusPane(id); }
 function movePane(id, target, side) { S.full = null; S.tree = Tiles.move(S.tree, id, target, side); keepPanes(); placePanes(); drawTitles(); focusPane(id); }
-new ResizeObserver(() => { if (P) placePanes(); }).observe($('main'));
+new ResizeObserver(() => { if (P) placePanes(); }).observe($('main')); addEventListener('resize', () => { if (P && !SOLO) fitBar(); }); document.fonts?.ready.then(() => { if (P && !SOLO) fitBar(); });
 
 // dragging a pane by its title (or anywhere in it with Alt held), and dragging the borders
 let lifted = null;

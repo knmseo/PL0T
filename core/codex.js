@@ -34,6 +34,11 @@ function heard(agent, out, was, mode, net, full, r) {
   if (!out.session) return; const all = (agent.data.told ||= {}), shaped = !out.error && (mode === 'ask' || /```report\s*\n/.test(out.text)); delete all[out.session]; if (shaped) all[out.session] = { mode, net, r, n: full ? 1 : was.n + 1 };
   const k = Object.keys(all); for (const x of k.slice(0, Math.max(0, k.length - 300))) delete all[x]; agent.save();
 }
+/* Codex counts a whole conversation, also what was used before it was picked up again. What was counted already is taken off. */
+function spent(agent, out, was, u) {
+  if (!u || !out.session) return; const all = (agent.data.spent ||= {}), now = [u.input_tokens || 0, u.cached_input_tokens || 0, u.output_tokens || 0], old = was && all[was], d = old && now.every((x, i) => x >= old[i]) ? now.map((x, i) => x - old[i]) : now; out.tokens = { fresh: Math.max(0, d[0] - d[1]), again: d[1], out: d[2] };
+  delete all[out.session]; all[out.session] = now; const k = Object.keys(all); for (const x of k.slice(0, Math.max(0, k.length - 300))) delete all[x];
+}
 const why = (m) => (/not logged in|log ?in|sign in|401|unauthorized|refresh token|missing bearer/i.test(m) ? 'signin' : /unrecognized subcommand|unexpected argument|no rollout found|session not found|thread.{0,40}not found/i.test(m) ? 'lost' : 'failed');
 /* What went wrong, without Codex's own wrapping */
 const clean = (m) => { try { const x = JSON.parse(m); return str(x.error?.message || x.detail || x.message || m, 600); } catch { return str(m, 600); } };
@@ -43,14 +48,14 @@ function run(agent, key, mode, prompt, { session, fork, allow = [], options = {}
   const was = session && agent.data.told?.[session], r = edition(system), full = !knows(was, mode, net, r), rules = full ? `${system}${more}` : AGAIN[mode] + '\n';
   return new Promise((done) => {
     const out = { session: null, text: '', all: '', error: null, denied: [], touched: [] }, child = programs.start('codex', argsFor(agent.root, mode, { session, fork, net, model: options.cxModel, effort: options.cxEffort }), { cwd: agent.root, stdio: ['pipe', 'pipe', 'pipe'] });
-    if (!child) return done({ ...out, error: 'missing' }); agent.live.set(key, child); let rest = '', err = '', bad = '', final = '', said = '', over = false;
+    if (!child) return done({ ...out, error: 'missing' }); agent.live.set(key, child); let rest = '', err = '', bad = '', final = '', said = '', over = false, used = null;
     const finish = (code) => {
       if (over) return; over = true; agent.live.delete(key); out.text = final || said; if (child.stoppedByUser) out.error = 'stopped';
-      else if (bad || (!out.text && !out.error)) { const m = bad || err.replace(/^Reading .*stdin.*$/gm, '').trim().slice(-600) || `Codex ended with code ${code}`; out.error = why(m); out.detail = clean(m); } heard(agent, out, was, mode, net, full, r); done(out);
+      else if (bad || (!out.text && !out.error)) { const m = bad || err.replace(/^Reading .*stdin.*$/gm, '').trim().slice(-600) || `Codex ended with code ${code}`; out.error = why(m); out.detail = clean(m); } spent(agent, out, session, used); heard(agent, out, was, mode, net, full, r); done(out);
     };
     const read = (line) => {
       let e; try { e = JSON.parse(line); } catch { return; } const i = e.item || {};
-      if (e.type === 'thread.started') out.session = str(e.thread_id, 80) || null; else if (e.type === 'turn.failed') bad = str(e.error?.message, 2000) || 'failed'; else if (e.type === 'error') err = str(e.message, 2000); // it may still recover from this
+      if (e.type === 'thread.started') out.session = str(e.thread_id, 80) || null; else if (e.type === 'turn.completed') used = e.usage; else if (e.type === 'turn.failed') bad = str(e.error?.message, 2000) || 'failed'; else if (e.type === 'error') err = str(e.message, 2000); // it may still recover from this
       else if (i.type === 'agent_message' && e.type === 'item.completed' && i.text?.trim()) { said = i.text; out.all += i.text + '\n'; if (i.phase === 'final_answer') final = i.text; on({ k: 'said', t: agent.plain(i.text).slice(0, 200) }); }
       else if (i.type === 'command_execution') {
         const c = bare(str(i.command, 2000)); if (e.type === 'item.started') return on({ k: kindOf(c), t: str(c, 160) }); if (e.type !== 'item.completed') return;
