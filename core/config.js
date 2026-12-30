@@ -1,0 +1,145 @@
+'use strict';
+
+/* Every number, name and place you may want to change, in one file. What belongs to the screen is in ui/config.js.
+   The limits of a plan are in plan.js, because the page uses that file too. */
+const os = require('os');
+const path = require('path');
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const WINDOWS = process.platform === 'win32';
+const MAC = process.platform === 'darwin';
+
+/* Only this computer can reach PL0T. Changing this would open your projects to your whole network. */
+const HOST = '127.0.0.1';
+
+/* Environment variables. The first two are for you; the others are how the desktop icon talks to the program it starts. */
+const ENV = {
+  home: 'PL0T_HOME', // a different folder for PL0T's own files
+  browser: 'PL0T_BROWSER', // the browser to show the window with
+  run: 'PL0T_RUN', // this is the program in the background, not the icon
+  again: 'PL0T_AGAIN', // it was restarted for an update: use the same address
+  reuse: 'PL0T_REUSE', // it stopped unexpectedly: use the same address if it is free
+  say: 'PL0T_SAY', // the text of a message box on Windows
+};
+
+/* Places. These are functions because the environment can be set after this file was read. */
+const home = () => process.env[ENV.home] || path.join(os.homedir(), '.pl0t');
+const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+
+/* How long to wait for something, in milliseconds */
+const WAIT = {
+  // after the last change, before acting on it
+  save: 200,
+  settings: 250,
+  files: 250, // project files changed: tell the page
+  plans: 200, // a plan file changed: read it again
+  git: 300, // something in .git changed: read the state again
+
+  // between two updates on screen
+  progress: 150, // while an agent works
+  download: 200, // while a project is downloaded
+
+  // for another program to finish
+  program: 20 * SECOND, // a short question to git, gh or an agent
+  kill: 3 * SECOND, // before ending it the hard way
+  gitNear: MINUTE, // everything that stays on this computer
+  gitFar: 5 * MINUTE, // pulling, pushing, rebasing
+  gitCommit: 10 * MINUTE, // a project's own checks may run first
+  snapshot: MINUTE,
+  github: 45 * SECOND,
+  githubAgain: 1.5 * SECOND, // when GitHub is still working something out
+  update: 90 * SECOND,
+  signIn: 10 * MINUTE,
+
+  // before PL0T ends itself because its window is gone
+  firstPage: 2 * MINUTE,
+  nextPage: MINUTE, // the page is loading again
+  closed: 6 * SECOND, // the window said goodbye
+  lost: 20 * SECOND, // it didn't, but the browser has ended
+
+  // in the preview
+  previewTry: 300, // between two looks whether the project's own server answers
+  previewReload: { files: 150, server: 700 }, // its own server needs a moment first
+  previewKill: 2.5 * SECOND,
+};
+
+/* How much of something is kept or sent. Texts are in characters, files in bytes. */
+const MOST = {
+  message: 20_000, // what you type
+  quoted: 4_000, // the words of an answer you reply to
+  plan: 400_000,
+  notes: 12_000, // decisions that go along to a new conversation
+  otherNotes: 7_000, // what other lines of a region know, for one question
+  notesPerLine: 12,
+  notesPerAnswer: 8,
+  versions: 300, // of a plan in Prep
+
+  request: 2e6, // from the page to the server
+  output: 3e7, // from another program
+  errors: 4_000, // the end of what a program said when it failed
+  readFile: 1.5e6, // a bigger file is on the map, but isn't read
+  showFile: 4e5,
+  diffFile: 2e6,
+  diffText: 1e6,
+  gitFiles: 3_000,
+  previewLines: 500,
+  previewPages: 400,
+
+  conversations: 300, // Codex conversations it remembers the rules and cost of
+};
+
+/* An agent hears its rules, and the whole plan, again after this many messages: a long conversation gets shortened, and they may be lost */
+const REMIND_EVERY = 12;
+
+/* What Claude Code may use. Codex works in a sandbox instead (codex.js). */
+const TOOLS = {
+  read: 'Read,Grep,Glob',
+  write: 'Read,Grep,Glob,Edit,Write,NotebookEdit,Bash,PowerShell,Task,TodoWrite,WebSearch,WebFetch',
+  web: 'WebSearch,WebFetch',
+  // PL0T shows questions and plans itself
+  off: ['AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode'],
+};
+
+/* Commands that never run, whatever you allowed: whoever owns the repository pushes and merges */
+const NEVER = ['git push', 'git merge', 'gh pr merge'];
+
+/* Commands that run without asking: they check or look, and change nothing */
+const FREE = [
+  'npm test',
+  'npm run test',
+  'npm run build',
+  'npm run lint',
+  'pnpm test',
+  'yarn test',
+  'pytest',
+  'python -m pytest',
+  'node tests',
+  'node test',
+  'node --test',
+  'node --check',
+  'npx tsc --noEmit',
+  'cargo test',
+  'cargo check',
+  'go test',
+  'git status',
+  'git diff',
+  'git log',
+];
+
+module.exports = {
+  SECOND,
+  MINUTE,
+  WINDOWS,
+  MAC,
+  HOST,
+  ENV,
+  WAIT,
+  MOST,
+  REMIND_EVERY,
+  TOOLS,
+  NEVER,
+  FREE,
+  home,
+  codexHome,
+};

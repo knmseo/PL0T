@@ -16,7 +16,8 @@ const zlib = require('zlib');
 const { spawn } = require('child_process');
 const { places } = require('./programs.js');
 const { SKIP } = require('./project.js');
-const WIN = process.platform === 'win32';
+const { HOST, MINUTE, MOST, WAIT, WINDOWS } = require('./config.js');
+const { readJson, writeText } = require('./shared/disk.js');
 const INSIDE = path.join(__dirname, 'inside.js');
 const TYPES = {
   html: 'text/html',
@@ -127,7 +128,7 @@ const listen = (server, port) =>
         if (p) go(0);
         else no(e);
       });
-      server.listen(p, '127.0.0.1', () => {
+      server.listen(p, HOST, () => {
         server.removeAllListeners('error');
         server.on('error', () => {});
         ok(server.address().port);
@@ -151,18 +152,13 @@ class Preview {
     this.target = null;
     this.hot = false;
     this.port = 0;
-    try {
-      this.set = JSON.parse(fs.readFileSync(this.file, 'utf8')) || {};
-    } catch {
-      this.set = {};
-    }
+    this.set = readJson(this.file, {});
     if (this.set.kind === 'address') this.target = this.set.url;
   }
 
   keep() {
     try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-      fs.writeFileSync(this.file, JSON.stringify(this.set), { mode: 0o600 });
+      writeText(this.file, JSON.stringify(this.set));
     } catch {
       /* asked again next time */
     }
@@ -207,7 +203,7 @@ class Preview {
       }
       if (has('manage.py'))
         out.push({
-          cmd: `${WIN ? 'python' : 'python3'} manage.py runserver`,
+          cmd: `${WINDOWS ? 'python' : 'python3'} manage.py runserver`,
           dir: rel,
           does: 'Django',
           pm: '',
@@ -240,7 +236,7 @@ class Preview {
         const p = rel ? rel + '/' + e.name : e.name;
         if (e.isDirectory()) {
           if (deep < 6 && !e.name.startsWith('.') && !SKIP.has(e.name)) walk(p, deep + 1);
-        } else if (/\.html?$/i.test(e.name) && all.length < 400) all.push(p);
+        } else if (/\.html?$/i.test(e.name) && all.length < MOST.previewPages) all.push(p);
       }
     };
     walk('', 0);
@@ -276,7 +272,7 @@ class Preview {
     return {
       kind,
       status: kind === 'files' || kind === 'address' ? 'ready' : kind === 'none' ? 'off' : this.status,
-      origin: `http://127.0.0.1:${this.port}`,
+      origin: `http://${HOST}:${this.port}`,
       real: this.target || '',
       cmd,
       dir,
@@ -384,7 +380,7 @@ class Preview {
     const c = (this.child = spawn(cmd, {
       shell: true,
       cwd: dir,
-      detached: !WIN,
+      detached: !WINDOWS,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
@@ -401,7 +397,7 @@ class Preview {
       const l = rest.split('\n');
       rest = l.pop().slice(-2000);
       for (const x of l) if (x.trim()) this.log.push(x.trimEnd().slice(0, 500));
-      if (this.log.length > 500) this.log.splice(0, this.log.length - 400);
+      if (this.log.length > MOST.previewLines) this.log.splice(0, this.log.length - MOST.previewLines * 0.8);
       if (!install) this.find(l.join('\n') + '\n' + rest, c);
       this.tell();
     };
@@ -445,7 +441,7 @@ class Preview {
     if (this.child !== c || n > 300) return;
     const u = new URL(a);
     const q = (u.protocol === 'https:' ? https : http).get(
-      { hostname: u.hostname, port: u.port, path: '/', timeout: 60000, rejectUnauthorized: false },
+      { hostname: u.hostname, port: u.port, path: '/', timeout: MINUTE, rejectUnauthorized: false },
       (r) => {
         r.destroy();
         if (this.child !== c || this.target) return;
@@ -454,7 +450,7 @@ class Preview {
         this.tell();
       },
     );
-    q.on('error', () => setTimeout(() => this.wait(a, c, n + 1), 300));
+    q.on('error', () => setTimeout(() => this.wait(a, c, n + 1), WAIT.previewTry));
   }
 
   stop() {
@@ -467,7 +463,7 @@ class Preview {
   }
 
   static end(c) {
-    if (WIN)
+    if (WINDOWS)
       spawn('taskkill', ['/pid', String(c.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {});
     else {
       const hit = (s) => {
@@ -478,7 +474,7 @@ class Preview {
         }
       };
       hit('SIGTERM');
-      setTimeout(() => hit('SIGKILL'), 2500).unref();
+      setTimeout(() => hit('SIGKILL'), WAIT.previewKill).unref();
     }
   }
 
@@ -509,7 +505,7 @@ class Preview {
         this.names = null;
         for (const r of this.pages) r.write(`data: ${css ? 'css' : 'page'}\n\n`);
       },
-      this.kind === 'files' ? 150 : 700,
+      this.kind === 'files' ? WAIT.previewReload.files : WAIT.previewReload.server,
     );
   }
 

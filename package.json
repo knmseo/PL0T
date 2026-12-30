@@ -1,6 +1,7 @@
 {
   "name": "pl0t",
-  "version": "1.11.3",
+  "version": "1.11.4",
+  "license": "MIT",
   "description": "See a code project as a live map while Claude Code or Codex plans and codes in the background",
   "bin": {
     "pl0t": "core/server.js"

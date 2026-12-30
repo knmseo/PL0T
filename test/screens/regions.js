@@ -255,6 +255,9 @@ async function main() {
     await ask('go on', `R.plane.ask({from:'a${a}'})`);
     x = runs().at(-1).prompt;
     check('that line now knows the answer', x.includes('THE USER LINKED THIS FROM ANOTHER LINE'));
+    check('an answer says how many notes it left', (await page.locator('[data-r=seenotes]').count()) > 0);
+    await page.click('[data-r=fit]');
+    await wait(350);
     await page.click('.pah [data-r=regionnotes] >> nth=0');
     await wait(300);
     await shot('notes');

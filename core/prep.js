@@ -7,12 +7,15 @@
    Every change to the plan is kept as a version, like a commit, so any of them can be looked at and brought back. */
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
-const { split, Agent, engineOf } = require('./agent.js');
-const { home } = require('./desk.js');
+const { MOST, WAIT, home } = require('./config.js');
+const { id: newId, list, str } = require('./shared/values.js');
+const { makeDir, readJson, writeJson } = require('./shared/disk.js');
+const { split, tidyAsks, Agent, engineOf } = require('./agent.js');
+const { progress } = require('./run-agent.js');
 const { PlanFiles } = require('./plan-files.js');
 const { RegionFiles, titleOf, shared, kindOf } = require('./regions.js');
 const {
+  LIMIT,
   whole,
   EMPTY,
   stepsOf,
@@ -29,10 +32,8 @@ const {
   idsOf,
   nextId,
   KINDS,
-  list,
-  str,
 } = require('./plan.js');
-const id = (n = 4) => crypto.randomBytes(n).toString('hex');
+const id = (bytes = 4) => newId(bytes);
 
 /* Your plan from the page, or one in the older shape, in the shape kept here. An id is only trusted when the plan already has it. */
 function tidyPlan(x, was = EMPTY()) {
@@ -47,29 +48,29 @@ function tidyPlan(x, was = EMPTY()) {
   const act = (b) => ({
     id: keep(b.id, 'a'),
     kind: Object.hasOwn(KINDS, b.kind) ? b.kind : 'edit',
-    target: str(b.target, 300),
-    ...(b.fn ? { fn: str(b.fn, 200) } : {}),
-    ...(b.out ? { out: str(b.out, 200) } : {}),
-    role: str(b.role, 400),
-    why: str(b.why, 600),
+    target: str(b.target, LIMIT.target),
+    ...(b.fn ? { fn: str(b.fn, LIMIT.fn) } : {}),
+    ...(b.out ? { out: str(b.out, LIMIT.out) } : {}),
+    role: str(b.role, LIMIT.role),
+    why: str(b.why, LIMIT.why),
   });
   const plan = {
-    goal: str(x?.goal, 400) || was.goal,
+    goal: str(x?.goal, LIMIT.goal) || was.goal,
     parts: list(x?.parts)
       .filter((p) => p && (p.title || list(p.steps).length))
       .slice(0, 30)
       .map((p) => ({
         id: keep(p.id, 'p'),
-        title: str(p.title, 160) || 'Part',
+        title: str(p.title, LIMIT.part) || 'Part',
         steps: list(p.steps)
           .filter((s) => s && s.title)
           .slice(0, 40)
           .map((s) =>
             sum({
               id: keep(s.id, 's'),
-              title: str(s.title, 200),
-              detail: str(s.detail, 3000),
-              check: str(s.check, 600),
+              title: str(s.title, LIMIT.title),
+              detail: str(s.detail, LIMIT.detail),
+              check: str(s.check, LIMIT.check),
               files: list(s.files),
               ...(s.touch ? { touch: s.touch } : {}),
               blocks: list(s.blocks)
@@ -156,6 +157,7 @@ function complete(p) {
   p.turns ||= [];
   p.regions ||= [];
   p.links ||= [];
+  for (const t of p.turns) if (t.notes) t.notes = t.notes.map((n) => n.id ?? n); // 1.11.0 to 1.11.3 kept the whole note here
   for (const n of p.notes)
     if (n.by !== 'you' && !n.line && !n.region) {
       const t = p.turns.find((x) => x.notes?.includes(n.id));
@@ -166,19 +168,29 @@ function complete(p) {
     }
 }
 
+/* A project with nothing in it yet */
+const newPrep = (more) => ({
+  id: id(),
+  title: '',
+  at: Date.now(),
+  active: Date.now(),
+  plan: EMPTY(),
+  notes: [],
+  log: [],
+  turns: [],
+  regions: [],
+  links: [],
+  ...more,
+});
+
 class Prep {
   constructor(agent, send) {
     this.agent = agent;
     this.send = send;
     this.file = path.join(agent.dir, 'prep.json');
-    this.data = { preps: [] };
-    try {
-      const d = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      if (Array.isArray(d.preps)) this.data = d;
-      for (const p of this.data.preps) complete(p);
-    } catch {
-      /* first time here */
-    }
+    const kept = readJson(this.file);
+    this.data = Array.isArray(kept?.preps) ? kept : { preps: [] };
+    for (const p of this.data.preps) complete(p);
     for (const t of this.data.preps.flatMap((p) => p.turns))
       if (t.running) {
         t.running = false;
@@ -188,15 +200,12 @@ class Prep {
 
   save() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), 200);
+    this.timer = setTimeout(() => this.flush(), WAIT.save);
   }
 
   flush() {
     clearTimeout(this.timer);
-    fs.mkdirSync(this.agent.dir, { recursive: true, mode: 0o700 });
-    const tmp = this.file + '.new';
-    fs.writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 });
-    fs.renameSync(tmp, this.file);
+    writeJson(this.file, this.data);
   }
 
   /* Each plan is also a file, with its notes. A change made there counts as yours. A file you put there becomes a project. */
@@ -211,7 +220,7 @@ class Prep {
     try {
       this.seeing = fs.watch(dir, () => {
         clearTimeout(this.again);
-        this.again = setTimeout(() => this.readFiles(), 250);
+        this.again = setTimeout(() => this.readFiles(), WAIT.plans);
       });
       this.seeing.on('error', () => {});
       this.seeing.unref();
@@ -246,19 +255,7 @@ class Prep {
       if (!this.data.preps.some((p) => p.file && this.files.has([n], p.file))) {
         const f = this.files.look(n, true);
         if (!f || f.trouble) continue;
-        const p = {
-          id: id(),
-          title: f.doc.goal.slice(0, 80),
-          at: Date.now(),
-          active: Date.now(),
-          plan: EMPTY(),
-          notes: [],
-          log: [],
-          turns: [],
-          regions: [],
-          links: [],
-          file: n,
-        };
+        const p = newPrep({ title: f.doc.goal.slice(0, 80), file: n });
         this.took(p, f);
         this.data.preps.unshift(p);
         if (!quiet) this.tell(p);
@@ -355,18 +352,7 @@ class Prep {
   }
 
   make({ title } = {}) {
-    const p = {
-      id: id(),
-      title: str(title, 120).trim(),
-      at: Date.now(),
-      active: Date.now(),
-      plan: EMPTY(),
-      notes: [],
-      log: [],
-      turns: [],
-      regions: [],
-      links: [],
-    };
+    const p = newPrep({ title: str(title, 120).trim() });
     this.data.preps.unshift(p);
     this.tell(p);
     return { prep: p.id };
@@ -380,10 +366,16 @@ class Prep {
     this.tell(p);
   }
 
+  /* Stops one answer. The agent doesn't know Prep's answers, so it's told whether this one is being made. */
+  stop({ id }) {
+    const t = this.data.preps.flatMap((p) => p.turns).find((x) => x.id === id);
+    if (t?.running) this.agent.stop(id, true);
+  }
+
   drop({ prep }) {
     const p = this.get(prep);
     if (!p) return;
-    for (const t of p.turns) if (t.running) this.agent.stop(t.id);
+    for (const t of p.turns) this.stop(t);
     if (p.file) this.files?.drop(p.file);
     for (const r of p.regions) this.spaces?.drop(r);
     this.data.preps = this.data.preps.filter((x) => x !== p);
@@ -457,7 +449,7 @@ class Prep {
     const p = this.get(prep);
     if (!p?.turns.some((t) => t.id === turn)) return;
     const gone = below(p, turn);
-    for (const t of p.turns) if (gone.has(t.id) && t.running) this.agent.stop(t.id);
+    for (const t of p.turns) if (gone.has(t.id)) this.stop(t);
     p.turns = p.turns.filter((t) => !gone.has(t.id));
     p.links = p.links.filter((l) => !gone.has(l.from) && !gone.has(l.to));
     p.notes = p.notes.filter((n) => !gone.has(n.line));
@@ -499,7 +491,7 @@ class Prep {
       plan,
     };
     p.log.push(v);
-    if (p.log.length > 300) p.log.shift();
+    if (p.log.length > MOST.versions) p.log.shift();
     p.plan = plan;
     if (!p.title && plan.goal) p.title = plan.goal.slice(0, 80);
     return v;
@@ -521,7 +513,7 @@ class Prep {
     if (p.trouble) return { trouble: p.trouble };
     const before = write(p.plan);
     let plan;
-    text = str(text, 400000);
+    text = str(text, MOST.plan);
     if (was != null) {
       if (was !== before) return { moved: true };
       const a = parse(text);
@@ -554,7 +546,7 @@ class Prep {
     const p = this.get(prep);
     if (!p) return;
     const n = p.notes.find((x) => x.id === nid);
-    text = str(text, 600).trim();
+    text = str(text, LIMIT.note).trim();
     if (drop) {
       if (n) {
         p.notes = p.notes.filter((x) => x !== n);
@@ -617,7 +609,7 @@ class Prep {
       out.push(`${first ? 'NOTES KEPT SO FAR' : 'NEW NOTES'}:\n${mine.map(noteText).join('\n')}`);
     const l = fresh.filter(other);
     for (const k of ['fact', 'open', 'rejected'])
-      while (l.reduce((n, x) => n + x.text.length + 14, 0) > 7000 && l.some((x) => x.kind === k))
+      while (l.reduce((n, x) => n + x.text.length + 14, 0) > MOST.otherNotes && l.some((x) => x.kind === k))
         l.splice(
           l.findIndex((x) => x.kind === k),
           1,
@@ -674,8 +666,8 @@ class Prep {
   async say({ prep, from = null, text, words, pos, key, reply, region, links, options }) {
     const p = this.get(prep);
     const up = from && p?.turns.find((x) => x.id === from);
-    text = str(text, 20000).trim();
-    words = str(words, 4000).trim();
+    text = str(text, MOST.message).trim();
+    words = str(words, MOST.quoted).trim();
     if (!p || !text || (from && !up)) return { empty: true };
     if (up?.running) return { busy: true };
     this.readFiles();
@@ -746,15 +738,9 @@ class Prep {
       delete t[k];
     Object.assign(t, { running: true, doing: null, engine: me, seen, at: Date.now() });
     this.tell(p);
-    let last = 0;
+    const on = progress(t, () => this.send({ type: 'prepDoing', prep: p.id, turn: t.id, doing: t.doing }));
     const go = (prompt, from) =>
-      this.agent.run(t.id, 'prep', prompt, { session: from, fork: !!from, options }, (d) => {
-        t.doing = d;
-        if (Date.now() - last > 150) {
-          last = Date.now();
-          this.send({ type: 'prepDoing', prep: p.id, turn: t.id, doing: d });
-        }
-      });
+      this.agent.run(t.id, 'prep', prompt, { session: from, fork: !!from, options }, on);
     let r = await go(news.say + said, base?.session);
     if (r.error === 'lost' && base)
       r = await go(this.news(p, whole1, { v: 0, at: 0 }, line, said).say + said); // it no longer has this conversation, so it's told again
@@ -771,16 +757,7 @@ class Prep {
       tokens: r.tokens,
       title: str(rep.title, 60).trim(),
       gist: str(rep.gist, 500) || s.text.slice(0, 300),
-      report: {
-        asks: list(rep.asks)
-          .filter((a) => a && a.question)
-          .map((a) => ({
-            question: str(a.question),
-            options: list(a.options)
-              .map((o) => ({ label: str(o?.label ?? o), changes: [] }))
-              .filter((o) => o.label),
-          })),
-      },
+      report: { asks: tidyAsks(rep.asks) },
     });
     if (r.error) delete t.gist;
     if (r.session && r.error !== 'signin' && r.error !== 'missing') t.session = r.session;
@@ -789,15 +766,16 @@ class Prep {
     const root = whole1[0].id;
     p.notes = p.notes.filter((n) => !gone.has(n.id) || n.by === 'you' || (n.line && n.line !== root)); // a line only takes back its own
     t.notes = list(rep.notes)
-      .map((n) => ({ text: str(n?.text ?? n, 600).trim(), kind: kindOf(n?.kind) }))
+      .map((n) => ({ text: str(n?.text ?? n, LIMIT.note).trim(), kind: kindOf(n?.kind) }))
       .filter((n) => n.text && !p.notes.some((x) => x.text === n.text))
-      .slice(0, 8)
+      .slice(0, MOST.notesPerAnswer)
       .map((n) => ({ id: id(2), ...n, by: 'claude', line: root, turn: t.id, at: Date.now() }));
     p.notes.push(...t.notes);
-    for (let l; (l = p.notes.filter((n) => n.line === root && n.by !== 'you')).length > 12;) {
+    for (let l; (l = p.notes.filter((n) => n.line === root && n.by !== 'you')).length > MOST.notesPerLine;) {
       const x = l.find((n) => n.kind === 'fact') || l.find((n) => n.kind === 'open') || l[0];
       p.notes = p.notes.filter((n) => n !== x);
-    } // a line's part stays short, also when the agent forgets to t.notes = t.notes.map((n) => n.id);
+    } // a line's part stays short, also when the agent forgets to
+    t.notes = t.notes.map((n) => n.id);
     const same = seen.v === (p.log[p.log.length - 1]?.v || 0);
     const made =
       r.error || p.trouble
@@ -824,7 +802,7 @@ class Prep {
 /* Prep has one agent of its own, working in an empty folder */
 function openPrep(send) {
   const root = path.join(home(), 'prep');
-  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  makeDir(root);
   const prep = new Prep(new Agent(root, send), send);
   prep.keepFiles(path.join(home(), 'prep-plans'));
   return prep;

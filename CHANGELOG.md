@@ -2,6 +2,13 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.11.4, 30 December 2026
+- PL0T now has a license, MIT: use it, change it and share it.
+- An answer in Prep says how many notes it left again. It had stopped since 1.11.0.
+- Stop works from the first moment. Pressed right after sending, it was ignored and the answer ran on.
+- Two fingers move the map and the blueprint while they zoom, as they already did in Prep.
+- For whoever changes PL0T: limits, waiting times, allowed commands, models and settings are now in `core/config.js` and `ui/config.js`, and what was written two or three times is written once.
+
 ## 1.11.3, 30 December 2026
 - Nothing changes in the app. All its code is now laid out the same way, one thing per line, so you and your agent can read and change it.
 - A check on GitHub keeps it that way: `npm run style`.

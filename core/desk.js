@@ -4,24 +4,13 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const crypto = require('crypto');
+const { WAIT, WINDOWS, home } = require('./config.js');
+const { mark } = require('./shared/values.js');
+const { readJson, writeJson } = require('./shared/disk.js');
 const { SKIP } = require('./project.js');
 
-const home = () => process.env.PL0T_HOME || path.join(os.homedir(), '.pl0t');
-const read = (name, none) => {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(home(), name), 'utf8')) ?? none;
-  } catch {
-    return none;
-  }
-};
-const write = (name, x) => {
-  fs.mkdirSync(home(), { recursive: true, mode: 0o700 });
-  const f = path.join(home(), name);
-  const tmp = f + '.new';
-  fs.writeFileSync(tmp, JSON.stringify(x), { mode: 0o600 });
-  fs.renameSync(tmp, f);
-};
+const read = (name, none) => readJson(path.join(home(), name), none);
+const write = (name, x) => writeJson(path.join(home(), name), x);
 
 /* Settings live in a file, not in the browser: the app gets a new address on every start, and a browser keeps things by address */
 let prefs = null;
@@ -34,7 +23,7 @@ function setPref(k, v) {
   if (v == null) allPrefs().delete(k);
   else allPrefs().set(k, v);
   clearTimeout(timer);
-  timer = setTimeout(savePrefs, 250);
+  timer = setTimeout(savePrefs, WAIT.settings);
 }
 
 function savePrefs() {
@@ -46,12 +35,7 @@ function savePrefs() {
 
 /* Where one project's chats and plans are kept */
 const dataDir = (root) =>
-  path.join(
-    home(),
-    path.basename(root).replace(/[^\w.-]/g, '_') +
-      '-' +
-      crypto.createHash('sha1').update(root).digest('hex').slice(0, 8),
-  );
+  path.join(home(), path.basename(root).replace(/[^\w.-]/g, '_') + '-' + mark(root, 8));
 const isDir = (p) => {
   try {
     return fs.statSync(p).isDirectory();
@@ -59,7 +43,7 @@ const isDir = (p) => {
     return false;
   }
 };
-const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+const same = (a, b) => (WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b);
 const recent = () => {
   const l = read('projects.json', []);
   return (Array.isArray(l) ? l : []).filter((x) => x && typeof x.path === 'string');
@@ -138,7 +122,7 @@ function browse(p) {
   const places = [
     h,
     ...['Desktop', 'Documents', 'Projects', 'OneDrive'].map((n) => path.join(h, n)),
-    ...(process.platform === 'win32' ? [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => c + ':\\') : []),
+    ...(WINDOWS ? [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => c + ':\\') : []),
   ]
     .filter(isDir)
     .map((x) => ({ name: same(x, h) ? '~' : path.basename(x) || x, path: x }));

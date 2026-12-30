@@ -1,6 +1,7 @@
 'use strict';
 
 /* Every command, its shortcut and what it does. Shortcuts go by key position, so they work while Hangul typing is on. */
+const WAYS = Object.entries(ARROWS).map(([key, way]) => [key.replace('Arrow', ''), way]); // ['Left', [-1, 0]] and so on
 const COMMANDS = [
   {
     id: 'find',
@@ -74,23 +75,13 @@ const COMMANDS = [
       if (S.focus === 'map') fit();
     },
   },
-  ...[
-    ['Left', -1, 0],
-    ['Right', 1, 0],
-    ['Up', 0, -1],
-    ['Down', 0, 1],
-  ].map(([n, x, y]) => ({
+  ...WAYS.map(([n, [x, y]]) => ({
     id: 'focus' + n,
     group: 'panes',
     keys: ['Alt+Arrow' + n],
     run: () => goPane(x, y),
   })),
-  ...[
-    ['Left', -1, 0],
-    ['Right', 1, 0],
-    ['Up', 0, -1],
-    ['Down', 0, 1],
-  ].map(([n, x, y]) => ({
+  ...WAYS.map(([n, [x, y]]) => ({
     id: 'move' + n,
     group: 'panes',
     keys: ['Alt+Shift+Arrow' + n],
@@ -158,7 +149,7 @@ const cmdName = (c) =>
     : w(c.id.startsWith('mode_') || c.id.startsWith('pane_') ? 'c_' + c.id : 'c_' + c.id);
 const byId = Object.fromEntries(COMMANDS.map((c) => [c.id, c]));
 const runCommand = (id) => byId[id]?.run();
-let ownKeys = store.get('keys', {}); // only the shortcuts that were changed
+let ownKeys = store.get('keys'); // only the shortcuts that were changed
 const keysOf = (id) => ownKeys[id] ?? byId[id]?.keys ?? [];
 
 function setKeys(id, keys) {
@@ -322,7 +313,7 @@ addEventListener('keydown', (e) => {
     cmd.run();
     return;
   }
-  const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[c];
+  const go = ARROWS[c];
   if (go && !hot && !e.shiftKey) {
     e.preventDefault();
     step(...go);

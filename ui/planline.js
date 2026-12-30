@@ -2,7 +2,7 @@
 
 /* The plan line: the plan of the chat you're in, down the left edge of Dev, whichever panels are open. Each step is a dot. Pressing one shows what is in that step.
    Where building stops is a mark on the line: drag it, or set it from a step. This is the only place where you choose a plan, a step or a stop. */
-const LN = { open: null, wide: store.get('lineWide', false), drag: null, sig: '' }; // open: 'plan' or the id of a step
+const LN = { open: null, wide: store.get('lineWide'), drag: null, sig: '' }; // open: 'plan' or the id of a step
 const lineStep = () => {
   const p = chatNow()?.plan;
   const i = p ? p.steps.findIndex((s) => s.id === LN.open) : -1;
@@ -10,7 +10,7 @@ const lineStep = () => {
 };
 const progress = (p) => `${p.steps.filter((s) => s.done).length}/${p.steps.length}`;
 /* Chats and plans, the ones you used last first */
-const chatsNow = () => [...T.chats].sort((a, b) => (b.active || b.at) - (a.active || a.at));
+const chatsNow = () => chatsByUse();
 
 function drawLine() {
   const el = $('line');
@@ -184,11 +184,7 @@ async function lineDo(what, d) {
     closeStep();
     return buildPlan();
   }
-  if (what === 'halt') {
-    const r = running();
-    if (r) api('stop', { id: r.turn.id }).catch(() => {});
-    return;
-  }
+  if (what === 'halt') return stopRun();
   if (what === 'refresh') {
     closeStep();
     return takePlan(c.from.prep, c.from.parts, c.id);
@@ -431,7 +427,7 @@ function chatMenu(x, y) {
             'deleteChat',
             async () => {
               if (await sure(w(c.file ? 'pf_dropSure' : 'deleteChatSure')))
-                api('dropChat', { chat: c.id }).catch((e) => say(e.message, 5000));
+                api('dropChat', { chat: c.id }).catch(complain);
             },
             '',
             `&nbsp; ${w('deleteChat')}`,

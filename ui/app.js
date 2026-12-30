@@ -3,51 +3,38 @@
 /* The map, the Inside view and the side panel. Reads the project; never changes it. */
 const FIXED = ['map', 'blueprint', 'info', 'chat', 'ask', 'preview', 'design', 'git', 'diff', 'code']; // plus one pane per open file (f1, f2 …) and one per pinned code (c1, c2 …)
 const SOLO = new URLSearchParams(location.search).get('panel'); // set in a window that shows one panel (windows.js)
-const bus = typeof BroadcastChannel === 'function' && window.PREFS ? new BroadcastChannel('pl0t') : null; // to PL0T's other windows
+const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pl0t') : null; // to PL0T's other windows
 const $ = (id) => document.getElementById(id);
 const esc = (s) =>
   String(s ?? '').replace(
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
-/* Your settings. The app keeps them in a file (window.PREFS); a preview without the app uses the browser instead. */
-const store = window.PREFS
-  ? {
-      get: (k, d) => structuredClone(window.PREFS[k] ?? d),
-      set(k, v) {
-        window.PREFS[k] = v == null ? null : structuredClone(v);
-        bus?.postMessage({ do: 'pref', k, v });
-        fetch('api/do/pref' + location.search, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ k, v }),
-        }).catch(() => {});
-      },
-    }
-  : {
-      get(k, d) {
-        try {
-          return JSON.parse(localStorage.getItem('map:' + k)) ?? d;
-        } catch {
-          return d;
-        }
-      },
-      set(k, v) {
-        try {
-          localStorage.setItem('map:' + k, JSON.stringify(v));
-        } catch {
-          /* not kept */
-        }
-      },
-    };
+/* What the page remembers. The app keeps it in a file and hands it over as window.PREFS. What there is, is listed in config.js. */
+const store = {
+  get(key, none) {
+    const name = key.includes(':') ? key.slice(0, key.indexOf(':') + 1) : key;
+    if (!(name in REMEMBERED)) throw new Error(`"${name}" isn't in REMEMBERED in ui/config.js`);
+    return structuredClone(window.PREFS[key] ?? none ?? REMEMBERED[name]);
+  },
+  set(key, value) {
+    window.PREFS[key] = value == null ? null : structuredClone(value);
+    bus?.postMessage({ do: 'pref', k: key, v: value });
+    fetch('api/do/pref' + location.search, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ k: key, v: value }),
+    }).catch(() => {});
+  },
+};
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
-let lang = store.get('lang', 'en');
+let lang = store.get('lang');
 /* Who does the work: Claude Code or Codex. Without a choice of your own it's Claude, unless only Codex is installed. HAS: which of them are. */
 let HAS = { claude: true, codex: false };
 let ENGINE = 'claude';
 const AI = { claude: 'Claude', codex: 'Codex' };
 const findEngine = () => {
-  const e = store.get('agent', {}).engine;
+  const e = store.get('agent').engine;
   ENGINE = AI[e] ? e : HAS.codex && !HAS.claude ? 'codex' : 'claude';
 };
 /* Menu text says Claude; with Codex at work it says Codex. e: who did it, for something that was done before */
@@ -84,7 +71,7 @@ const S = {
   act: null,
   codeOf: null,
   pins: new Set(),
-  lines: store.get('lines', true),
+  lines: store.get('lines'),
   view: { x: 0, y: 0, z: 1 },
   fresh: new Set(),
   auto: true,
@@ -175,9 +162,9 @@ function take(project) {
   tree = buildTree(P.files);
   if (first) {
     defaultClosed = quietFolders(tree, P.links, FOLD[level()]);
-    const kept = store.get('closed:' + here(), null);
+    const kept = store.get('closed:' + here());
     closed = new Set(kept || defaultClosed);
-    spots = new Map(kept ? Object.entries(store.get('spots:' + here(), {})) : []);
+    spots = new Map(kept ? Object.entries(store.get('spots:' + here())) : []);
     startPanes();
   } else
     for (const f of P.files) {
@@ -405,13 +392,7 @@ function fit(box) {
 function zoom(f, cx, cy) {
   S.auto = false;
   const r = $('mapPane').getBoundingClientRect();
-  cx ??= r.width / 2;
-  cy ??= r.height / 2;
-  const v = S.view;
-  const z = Math.min(2.5, Math.max(0.12, v.z * f));
-  v.x = cx - ((cx - v.x) * z) / v.z;
-  v.y = cy - ((cy - v.y) * z) / v.z;
-  v.z = z;
+  zoomView(S.view, f, cx ?? r.width / 2, cy ?? r.height / 2, 0.12, 2.5);
   look();
 }
 
@@ -505,6 +486,12 @@ function linkRows(m, me) {
     .join('');
 }
 
+/* What the comment at the top of a file says */
+const noteHtml = (f) =>
+  f.note
+    ? `<div class="say"><small>${w(f.lang === 'HTML' ? 'pageNote' : 'comment')}</small>${esc(f.note)}</div>`
+    : '';
+
 function drawInfo() {
   const el = $('info');
   const top = (list, val) => list.map((f) => row(`data-go="${esc(f.path)}"`, esc(f.path), val(f))).join('');
@@ -534,8 +521,7 @@ function drawInfo() {
   let h = `<h1>${esc(base(S.pick) || P.name)}${isDir ? '/' : ''}</h1><div class="dim">${esc(dirOf(S.pick.replace(/\/$/, '')) || P.name)}</div>`;
   if (f) {
     h += `<div class="dim">${esc(f.lang)}, ${num(f.lines, 'lines')}</div><div class="acts"><button data-open="${esc(f.path)}">${w('open')}</button><button data-copy="${esc(f.path)}">${w('copy')}</button></div>`;
-    if (f.note)
-      h += `<div class="say"><small>${w(f.lang === 'HTML' ? 'pageNote' : 'comment')}</small>${esc(f.note)}</div>`;
+    h += noteHtml(f);
     if (last) h += `<div class="say"><small>${w('movers')}</small>${esc(last.title)}</div>`;
   } else {
     const c = closed.has(S.pick.slice(0, -1));
@@ -686,8 +672,7 @@ function drawInside(keep) {
       ? `<input class="fq" placeholder="${w('filter')}" aria-label="${w('filter')}" value="${esc(q)}"><button data-all="${S.shown.size ? 0 : 1}">${w(S.shown.size ? 'collapseAll' : 'expandAll')}</button>`
       : '') +
     `${S.off.has('code') && /Script|HTML|CSS|SQL|Python/.test(f.lang) ? `<button data-show="code">${w('p_code')}</button>` : ''}<button data-copy="${esc(f.path)}">${w('copy')}</button></div>`;
-  if (f.note)
-    h += `<div class="say"><small>${w(f.lang === 'HTML' ? 'pageNote' : 'comment')}</small>${esc(f.note)}</div>`;
+  h += noteHtml(f);
   if (f.failed) h += `<p class="warn">${w('syntax')}</p>`;
   const structured = /Script|HTML|CSS|SQL|Python/.test(f.lang);
   if (!structured)
@@ -1223,76 +1208,21 @@ const useHit = (i) => {
 
 // ---------- mouse ----------
 const pane = $('mapPane');
-const touches = new Map();
-let drag = null;
-pane.addEventListener('pointerdown', (e) => {
-  hideMenu();
-  if (e.target.closest('#tools,#legend') || e.button > 1) return;
-  touches.set(e.pointerId, e);
-  drag = { x: e.clientX, y: e.clientY, vx: S.view.x, vy: S.view.y, moved: false, id: e.pointerId };
-});
-addEventListener('pointermove', (e) => {
-  if (!touches.has(e.pointerId)) return;
-  if (touches.size === 2) {
-    const [a, b] = [...touches.values()];
-    const d0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-    touches.set(e.pointerId, e);
-    const [c, d] = [...touches.values()];
-    const d1 = Math.hypot(c.clientX - d.clientX, c.clientY - d.clientY);
-    const r = pane.getBoundingClientRect();
-    zoom(d1 / (d0 || 1), (c.clientX + d.clientX) / 2 - r.left, (c.clientY + d.clientY) / 2 - r.top);
-    if (drag) drag.moved = true;
-    return;
-  }
-  touches.set(e.pointerId, e);
-  if (!drag) return;
-  const dx = e.clientX - drag.x;
-  const dy = e.clientY - drag.y;
-  if (!drag.moved && Math.hypot(dx, dy) < 5) return;
-  drag.moved = true;
-  pane.classList.add('drag');
-  S.auto = false;
-  S.view.x = drag.vx + dx;
-  S.view.y = drag.vy + dy;
-  look();
-});
-const lift = (e) => {
-  touches.delete(e.pointerId);
-  if (touches.size) return;
-  pane.classList.remove('drag');
-  const d = drag;
-  setTimeout(() => {
-    if (drag === d) drag = null;
-  }, 0);
-};
-addEventListener('pointerup', lift);
-addEventListener('pointercancel', lift);
-pane.addEventListener(
-  'wheel',
-  (e) => {
-    e.preventDefault();
-    const r = pane.getBoundingClientRect();
-    const how = store.get('wheel', 'auto');
-    const pad =
-      !e.ctrlKey &&
-      (how === 'scroll' ||
-        (how === 'auto' && e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 40)));
-    if (pad) {
-      S.auto = false;
-      S.view.x -= e.deltaX;
-      S.view.y -= e.deltaY;
-      look();
-    } else
-      zoom(
-        Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : e.deltaMode ? 0.05 : 0.0016)),
-        e.clientX - r.left,
-        e.clientY - r.top,
-      );
+const mapHand = moveAround(pane, {
+  view: () => S.view,
+  look() {
+    S.auto = false;
+    look();
   },
-  { passive: false },
-);
+  zoom,
+  wheel: () => store.get('wheel'),
+  down(e) {
+    hideMenu();
+    return e.target.closest('#tools,#legend') ? false : { what: 'view' };
+  },
+});
 pane.addEventListener('click', (e) => {
-  if (drag?.moved || e.target.closest('#tools,#legend')) return;
+  if (mapHand.dragged || e.target.closest('#tools,#legend')) return;
   const b = e.target.closest('[data-id],[data-folder]');
   pane.focus({ preventScroll: true });
   if (!b) {
@@ -1566,14 +1496,14 @@ function restorePanes(k) {
 /* A project opens without panels, on the page in arrange.js. After a page reload, or when PL0T moved to a new window, it carries on where it was. */
 function startPanes() {
   if (SOLO) return soloPanes();
-  S.saved = store.get('tiles:' + here(), null);
+  S.saved = store.get('tiles:' + here());
   if (S.saved?.mode === 'code') S.mode = 'code';
   S.off = new Set(FIXED);
   if (
     S.saved?.tree &&
     (session.get() === here() ||
       (window.WINDOW && session.get() === null) ||
-      store.get('openWith', 'choose') === 'last')
+      store.get('openWith') === 'last')
   )
     restorePanes(S.saved);
   else syncPanes();
@@ -1742,8 +1672,7 @@ function placePanes() {
       el.insertAdjacentHTML('beforeend', '<i class="corner" aria-hidden="true">+</i>'.repeat(4));
     const b = placed.panes[el.dataset.pane];
     el.hidden = !b;
-    if (b)
-      Object.assign(el.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
+    if (b) putAt(el, b);
   }
   markFocus();
   if ($('bars').children.length !== placed.bars.length)
@@ -1752,7 +1681,7 @@ function placePanes() {
     const e = $('bars').children[i];
     e.className = 'split ' + b.dir + (e.classList.contains('on') ? ' on' : '');
     e.dataset.i = i;
-    Object.assign(e.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
+    putAt(e, b);
   });
   $('empty').hidden = !!tree;
   document.body.classList.toggle('blankpage', !tree);
@@ -2018,12 +1947,7 @@ addEventListener('pointermove', (e) => {
   $('drop').hidden = !at;
   if (at) {
     const b = Tiles.preview(at.target ? placed.panes[at.target] : boxes(), at.side, at.target ? 0.5 : 0.35);
-    Object.assign($('drop').style, {
-      left: b.x + 'px',
-      top: b.y + 'px',
-      width: b.w + 'px',
-      height: b.h + 'px',
-    });
+    putAt($('drop'), b);
   }
 });
 

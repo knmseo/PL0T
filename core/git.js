@@ -4,16 +4,15 @@
    Paths here start at the top of the repository, which can be above the open folder. */
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
+const { MOST, WAIT } = require('./config.js');
+const { list, mark } = require('./shared/values.js');
 const programs = require('./programs.js');
 const snaps = require('./snapshots.js');
 const { SECRET } = require('./project.js');
-const list = (x) => (Array.isArray(x) ? x : []);
-const sum = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 16);
+const sum = (text) => mark(text, 16);
 const HASH = /^[0-9a-f]{7,64}$/;
 const STASH = /^stash@\{\d+\}$/;
 const F = '\x1f';
-const MINUTE = 60000;
 
 /* What went wrong, in one word the screen can explain. The order matters: the first match wins. */
 const WHY = [
@@ -96,7 +95,7 @@ class Git {
         ...args,
       ],
       {
-        timeout: MINUTE,
+        timeout: WAIT.gitNear,
         ...o,
         env: {
           GIT_OPTIONAL_LOCKS: '0',
@@ -311,7 +310,7 @@ class Git {
       ...s,
       prefix: this.prefix,
       total: s.files.length,
-      files: s.files.slice(0, 3000),
+      files: s.files.slice(0, MOST.gitFiles),
       groups: await this.groups(s.files),
       doing: op,
       message: op ? this.pending() : '',
@@ -422,7 +421,7 @@ class Git {
       }
       if (!/^[ +\-\\]/.test(l)) continue;
       size += l.length;
-      if (size > 2e6) {
+      if (size > MOST.diffFile) {
         f.cutoff = true;
         continue;
       }
@@ -464,7 +463,7 @@ class Git {
       }
       if (b.subarray(0, 8000).includes(0))
         return { ...f, unstaged: { path: file, binary: true, hunks: [], add: 0, del: 0 } };
-      const t = b.toString('utf8').slice(0, 1e6).split(/\r?\n/);
+      const t = b.toString('utf8').slice(0, MOST.diffText).split(/\r?\n/);
       if (t[t.length - 1] === '') t.pop();
       return {
         ...f,
@@ -644,13 +643,23 @@ class Git {
 
   /* Talks to a remote. If git has no working sign-in for GitHub but the gh program does, that is used for this one command. */
   async far(args) {
-    const o = { timeout: 5 * MINUTE, env: {} };
+    const o = { timeout: WAIT.gitFar, env: {} };
     if (!process.env.GIT_SSH_COMMAND && !(await this.git(['config', 'core.sshCommand'])).out.trim())
       o.env.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes';
     const r = await this.git(args, o);
     if (r.code === 0 || !WHY.find((x) => x[0] === 'signin')[1].test(r.err)) return r;
     const key = await require('./github.js').ghKey();
     return key ? this.git([...key, ...args], o) : r;
+  }
+
+  /* One piece of a change, and the file it is in. Neither when it changed since you saw it. */
+  async hunk(file, id, staged = false) {
+    const f = await this.parts(staged ? ['--cached'] : [], file);
+    return [f, f?.hunks.find((h) => h.id === id)];
+  }
+
+  async conflicted(file) {
+    return (await this.status()).files.find((f) => f.path === file && f.conflict);
   }
 
   async good(name) {
@@ -718,8 +727,7 @@ const OPS = {
     false,
     async function ({ path: file, id, from }) {
       // from: 'work' stages it, 'staged' unstages it
-      const f = await this.parts(from === 'staged' ? ['--cached'] : [], file);
-      const h = f?.hunks.find((x) => x.id === id);
+      const [f, h] = await this.hunk(file, id, from === 'staged');
       if (!h) return { why: 'moved' };
       return this.git(
         [
@@ -738,8 +746,7 @@ const OPS = {
     true,
     async function ({ path: file, id }) {
       // the file is written out again from everything except this piece, so line endings come out right
-      const f = await this.parts([], file);
-      const h = f?.hunks.find((x) => x.id === id);
+      const [f, h] = await this.hunk(file, id);
       if (!h) return { why: 'moved' };
       const tmp = path.join(this.dir, 'pl0t-index-' + process.pid);
       const env = { GIT_INDEX_FILE: tmp };
@@ -810,7 +817,7 @@ const OPS = {
         if (g.files.some((p) => staged.includes(p))) from.push({ chat: g.chat, n: g.n, title: g.title });
       const r = await this.git(['commit', '-F', '-', ...(amend ? ['--amend'] : [])], {
         input: message + '\n',
-        timeout: 10 * MINUTE,
+        timeout: WAIT.gitCommit,
       });
       if (r.code !== 0) return r;
       const h = (await this.git(['rev-parse', 'HEAD'])).out.trim();
@@ -931,7 +938,7 @@ const OPS = {
   rebase: [
     true,
     async function ({ name }) {
-      return (await this.good(name)) ? this.git(['rebase', name], { timeout: 5 * MINUTE }) : null;
+      return (await this.good(name)) ? this.git(['rebase', name], { timeout: WAIT.gitFar }) : null;
     },
   ],
   cherry: [
@@ -964,9 +971,9 @@ const OPS = {
       if ((await this.status()).files.some((f) => f.conflict)) return { why: 'left' };
       if (d === 'merge')
         return message?.trim()
-          ? this.git(['commit', '-F', '-'], { input: message, timeout: 10 * MINUTE })
-          : this.git(['commit', '--no-edit'], { timeout: 10 * MINUTE });
-      return this.git([d, '--continue'], { timeout: 5 * MINUTE });
+          ? this.git(['commit', '-F', '-'], { input: message, timeout: WAIT.gitCommit })
+          : this.git(['commit', '--no-edit'], { timeout: WAIT.gitCommit });
+      return this.git([d, '--continue'], { timeout: WAIT.gitFar });
     },
   ],
   skip: [
@@ -987,7 +994,7 @@ const OPS = {
     true,
     async function ({ path: file, picks, whole, sum: was }) {
       // picks: ours, theirs, both, or both the other way round, one for each conflict
-      const f = (await this.status()).files.find((x) => x.path === file && x.conflict);
+      const f = await this.conflicted(file);
       if (!f) return { why: 'moved' };
       const c = this.conflict(f);
       const full = path.join(this.top, file);
@@ -1033,7 +1040,7 @@ const OPS = {
   resolved: [
     false,
     async function ({ path: file }) {
-      const f = (await this.status()).files.find((x) => x.path === file && x.conflict);
+      const f = await this.conflicted(file);
       if (!f) return { why: 'moved' };
       if (this.conflict(f).left) return { why: 'left' };
       return this.git(['add', '--', file]);

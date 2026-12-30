@@ -312,7 +312,6 @@ const HEAR = {
     });
   },
   pref: (m) => {
-    if (!window.PREFS) return;
     window.PREFS[m.k] = m.v;
     if (m.k === 'look') {
       applyLook();

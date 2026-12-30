@@ -22,12 +22,25 @@ const str = (x, n = 600) =>
 const EMPTY = () => ({ goal: '', parts: [], wires: [], passes: [] });
 const stepsOf = (doc) => doc.parts.flatMap((p) => p.steps);
 const actsOf = (doc) => stepsOf(doc).flatMap((s) => list(s.blocks));
+/* How long each text can be, in characters */
+const LIMIT = {
+  goal: 400,
+  part: 160,
+  title: 200,
+  detail: 3000,
+  check: 600,
+  target: 300,
+  fn: 200,
+  out: 200,
+  role: 400,
+  why: 600,
+  note: 600,
+};
 const path1 = (f) =>
-  str(f, 300)
+  str(f, LIMIT.target)
     .trim()
     .replace(/\\/g, '/')
     .replace(/^(\+?)\s*(?:\.\/)?/, '$1');
-const LIMIT = { title: 200, detail: 3000, check: 600, target: 300, role: 400, why: 600 };
 
 // ---------- one action ----------
 /* lib/count.js#countItems(cart) > number  ->  file, function and what it gives back */
@@ -42,8 +55,8 @@ function aim(kind, text) {
   const m = /^(.*?\.\w+)#(.+)$/.exec(t) || /^([^#]+)#(.+)$/.exec(t);
   return {
     target: path1(m ? m[1] : t),
-    ...(m ? { fn: str(m[2].trim(), 200) } : {}),
-    ...(out ? { out: str(out, 200) } : {}),
+    ...(m ? { fn: str(m[2].trim(), LIMIT.fn) } : {}),
+    ...(out ? { out: str(out, LIMIT.out) } : {}),
   };
 }
 
@@ -236,7 +249,7 @@ function apply(doc, r, known = null) {
   };
   for (const x of r.lines) {
     if (x.k === 'goal') {
-      if (x.f[0]) out.goal = str(x.f[0], 400);
+      if (x.f[0]) out.goal = str(x.f[0], LIMIT.goal);
     } else if (x.k === 'part') {
       let p = r.change && theirs(x.id) ? part(x.id) : null;
       if (!p) {
@@ -247,7 +260,7 @@ function apply(doc, r, known = null) {
         p = { id: make(x.id, 'p'), title: '', steps: [] };
         after(out.parts, at.part, p);
       }
-      if (!x.bare) p.title = str(x.f[0], 160);
+      if (!x.bare) p.title = str(x.f[0], LIMIT.part);
       Object.assign(at, { part: p, step: null, act: null });
     } else if (x.k === 'step') {
       let [p, s] = r.change && theirs(x.id) ? home(x.id) : [];
@@ -343,7 +356,7 @@ function apply(doc, r, known = null) {
         if (st) st.blocks.push(b);
         else after(bt.blocks, to, b);
       } else odd.push(`move ${x.id} > ${x.to}`);
-    } else if (x.k === 'note') notes.push({ id: x.id, kind: x.kind, text: str(x.f[0], 600) });
+    } else if (x.k === 'note') notes.push({ id: x.id, kind: x.kind, text: str(x.f[0], LIMIT.note) });
   }
   for (const s of stepsOf(out)) sum(s);
   out.parts = out.parts.slice(0, 60);
@@ -684,6 +697,7 @@ Role is the job it has, in a few words. Why is the reason for it, in one short s
 Actions run from top to bottom. Only where they don't, add a line: wire a1 > a4. Where one hands something to another, add: pass a2.number > a3.count
 To change a plan that is already there, make the first line just the word change instead of pl0t, and give only the lines that differ. A line with a known id replaces that line. A new id is added after the line above it; a known id by itself, such as step s2, says where. drop a3 removes something, and move s3 > s5 puts s3 after s5. New ids go on from the highest number. Never give the whole plan again for a small change.`;
 module.exports = {
+  LIMIT,
   whole,
   VERSION,
   KINDS,

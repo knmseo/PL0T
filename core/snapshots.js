@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { WAIT } = require('./config.js');
 const { run } = require('./programs.js');
 const git = (root, args, options) =>
   run(
@@ -35,7 +36,7 @@ async function snap(root) {
   const env = { GIT_INDEX_FILE: tmp };
   try {
     if (fs.existsSync(index)) fs.copyFileSync(index, tmp);
-    const add = await git(root, ['add', '-A', '--', '.'], { env, timeout: 60000 });
+    const add = await git(root, ['add', '-A', '--', '.'], { env, timeout: WAIT.snapshot });
     if (add.code !== 0) return null;
     const t = await git(root, ['write-tree'], { env });
     return t.code === 0 ? t.out.trim() : null;

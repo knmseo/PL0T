@@ -103,7 +103,7 @@ const lookPref = () => ({
   size: 14,
   font: '',
   dense: 1,
-  ...store.get('look', {}),
+  ...store.get('look'),
 });
 const isLight = (l) =>
   l.base === 'light' || (l.base === 'system' && matchMedia('(prefers-color-scheme: light)').matches);

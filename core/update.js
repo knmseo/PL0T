@@ -4,9 +4,10 @@
    What's new is read from CHANGELOG.md, where every version has a heading with its number and a few lines about it. */
 const fs = require('fs');
 const path = require('path');
+const { WAIT } = require('./config.js');
 const { run } = require('./programs.js');
 const HERE = path.join(__dirname, '..');
-const git = (...a) => run('git', ['-C', HERE, ...a], { timeout: 90000 });
+const git = (...a) => run('git', ['-C', HERE, ...a], { timeout: WAIT.update });
 const mine = () => {
   try {
     return JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8')).version;

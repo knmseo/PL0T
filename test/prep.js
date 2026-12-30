@@ -57,6 +57,7 @@ const tests = {
     assert.match(one.full, /one folder per kind/);
     assert.doesNotMatch(one.full, /```report/);
     assert.equal(p.notes[0].text, 'Folders by kind: src, assets, levels');
+    assert(one.notes.length && one.notes.every((n) => p.notes.some((x) => x.id === n))); // the box counts these
     assert.equal(p.log.length, 0);
   },
   async 'a question on its own knows the notes for everyone, and nothing of other lines'() {

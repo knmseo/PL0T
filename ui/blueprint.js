@@ -70,7 +70,7 @@ class Blueprint {
     if (!this.host.isConnected) return;
     const fresh = s.key !== this.key;
     if (fresh) {
-      const k = store.get('bp:' + s.key, {});
+      const k = store.get('bp:' + s.key);
       Object.assign(this, {
         key: s.key,
         at: k.at || {},
@@ -686,34 +686,16 @@ class Blueprint {
   } // the details below take room: what you picked stays in sight
 
   zoom(k, cx = this.pane.clientWidth / 2, cy = this.pane.clientHeight / 2) {
-    const v = this.view;
-    const z = Math.max(0.15, Math.min(2.2, v.z * k));
-    v.x = cx - ((cx - v.x) * z) / v.z;
-    v.y = cy - ((cy - v.y) * z) / v.z;
-    v.z = z;
-    this.auto = false;
-    this.look();
+    zoomView(this.view, k, cx, cy, 0.15, 2.2);
+    this.moved();
   }
 
   into(b) {
-    const r = this.pane;
-    const v = this.view;
-    const x = b.x * v.z + v.x;
-    const y = b.y * v.z + v.y;
-    const wide = b.w * v.z;
-    const tall = Math.min(b.h * v.z, r.clientHeight - 50);
-    let dx = 0;
-    let dy = 0;
-    if (x < 12) dx = 12 - x;
-    else if (x + wide > r.clientWidth - 12) dx = Math.max(12 - x, r.clientWidth - 12 - x - wide);
-    if (y < 12) dy = 12 - y;
-    else if (y + tall > r.clientHeight - 34) dy = r.clientHeight - 34 - y - tall;
-    if (dx || dy) {
-      v.x += dx;
-      v.y += dy;
-      this.auto = false;
-      this.look();
-    }
+    const [dx, dy] = stepInto(b, this.view, this.pane, 12, 34);
+    if (!dx && !dy) return;
+    this.view.x += dx;
+    this.view.y += dy;
+    this.moved();
   }
 
   reveal(id) {
@@ -735,21 +717,7 @@ class Blueprint {
       const now = PLAN.stepsOf(this.doc).find((s) => s.id === this.s.now)?.blocks[0]?.id;
       return this.pick({ t: 'act', id: l.some(([id]) => id === now) ? now : l[0][0] });
     }
-    let best = null;
-    let score = Infinity;
-    for (const [id, b] of l) {
-      if (b === me) continue;
-      const ax = b.x + b.w / 2 - me.x - me.w / 2;
-      const ay = b.y - me.y;
-      const along = ax * dx + ay * dy;
-      const off = Math.abs(ax * dy) + Math.abs(ay * dx);
-      if (along <= 4 || (dx && off > 400)) continue;
-      const s = along + off * 2.5;
-      if (s < score) {
-        score = s;
-        best = id;
-      }
-    }
+    let best = nearestBox(l, me, [dx, dy], { reach: dx ? 400 : Infinity });
     if (!best && dx) {
       const i = l.findIndex(([id]) => id === this.sel.id);
       best = l[i + dx]?.[0];
@@ -760,7 +728,7 @@ class Blueprint {
   /* true when handled. For keys that aren't typed into something. */
   key1(e, combo) {
     if (!this.s?.doc) return false;
-    const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[combo];
+    const go = ARROWS[combo];
     if (go) this.go(...go);
     else if (combo === 'Mod+KeyZ') this.takeBack();
     else if (combo === 'Enter') {
@@ -772,15 +740,12 @@ class Blueprint {
       this.cutPicked();
     } else if (combo === 'KeyN') this.do(this.sel && this.sel.t !== 'wire' ? 'after' : 'step');
     else if (combo === 'Shift+Slash') this.do('ask');
-    else if (/^(Shift\+)?Equal$/.test(combo)) this.zoom(1.25);
-    else if (combo === 'Minus') this.zoom(1 / 1.25);
-    else if (combo === 'Digit0') this.fit();
     else if (combo === 'Escape') {
       if (this.edit) this.do('noedit');
       else if (this.list) this.do('nolist');
       else if (this.sel) this.pick(null);
       else return false;
-    } else return false;
+    } else if (!zoomKey(this, combo)) return false;
     e.preventDefault();
     return true;
   }
@@ -788,13 +753,6 @@ class Blueprint {
   // ---------- mouse and touch ----------
   listen() {
     const p = this.pane;
-    const at = (e) => {
-      const r = p.getBoundingClientRect();
-      const v = this.view;
-      return [(e.clientX - r.left - v.x) / v.z, (e.clientY - r.top - v.y) / v.z];
-    };
-    const fingers = new Map();
-    let d = null;
     this.host.addEventListener('submit', (e) => {
       if (e.target.matches('[data-bpform]')) {
         e.preventDefault();
@@ -818,150 +776,22 @@ class Blueprint {
       else if (x.bpbad) this.fromList(x.bpbad);
       else if (x.bpmend) this.fromList(x.bpmend, x.code);
       else if (x.shut1) {
-        if (!this.dragged) this.fold(x.shut1);
+        if (!this.hand.dragged) this.fold(x.shut1);
       } else if (x.step1) {
-        if (!this.dragged) this.pick({ t: 'step', id: x.step1 });
+        if (!this.hand.dragged) this.pick({ t: 'step', id: x.step1 });
       } else this.do(x.bp, x);
     });
-    p.addEventListener('pointerdown', (e) => {
-      hideMenu();
-      this.dragged = false;
-      if (e.button > 1 || e.target.closest('.bptools,.bpnone')) return;
-      fingers.set(e.pointerId, e);
-      const pin = e.target.closest('.bpin');
-      const n = e.target.closest('.bn');
-      const id = n?.dataset.b;
-      d = {
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        vx: this.view.x,
-        vy: this.view.y,
-        what: pin && e.button === 0 ? 'wire' : n && e.button === 0 ? 'block' : 'view',
-        a: id,
-        kind: pin?.dataset.pin,
-        n,
-        on: false,
-      };
-      if (d.what === 'wire') e.preventDefault();
+    this.hand = moveAround(p, {
+      view: () => this.view,
+      look: () => this.moved(),
+      zoom: (...by) => this.zoom(...by),
+      wheel: () => store.get('wheel'),
+      keepWheel: (e) => e.target.closest('.bpnone'),
+      down: (e) => this.grab(e),
+      lift: (d) => this.liftUp(d),
+      drag: (d, e, dx, dy) => (d.what === 'block' ? this.dragBlock(d, e, dx, dy) : this.dragWire(d, e)),
+      up: (d, e, stopped) => this.letGo(d, e, stopped),
     });
-    addEventListener('pointermove', (e) => {
-      if (!fingers.has(e.pointerId)) return;
-      if (fingers.size === 2) {
-        const span = () => {
-          const [a, b] = [...fingers.values()];
-          return [
-            Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
-            (a.clientX + b.clientX) / 2,
-            (a.clientY + b.clientY) / 2,
-          ];
-        };
-        const was = span();
-        fingers.set(e.pointerId, e);
-        const now = span();
-        const r = p.getBoundingClientRect();
-        this.zoom(now[0] / (was[0] || 1), now[1] - r.left, now[2] - r.top);
-        d = null;
-        this.dragged = true;
-        return;
-      }
-      fingers.set(e.pointerId, e);
-      if (!d) return;
-      const dx = e.clientX - d.x;
-      const dy = e.clientY - d.y;
-      if (!d.on && Math.hypot(dx, dy) < 5) return;
-      if (!d.on) {
-        d.on = this.dragged = true;
-        p.classList.add(d.what === 'view' ? 'drag' : 'moving');
-        if (d.what === 'block') {
-          const b = this.L.box.get(d.a);
-          const f = b.f;
-          d.f = f;
-          d.bx = b.x;
-          d.by = b.y;
-          d.n.classList.add('lifted');
-        }
-      }
-      if (d.what === 'view') {
-        this.auto = false;
-        this.view.x = d.vx + dx;
-        this.view.y = d.vy + dy;
-        this.look();
-      } else if (d.what === 'block') {
-        const z = this.view.z;
-        d.nx = d.bx + dx / z;
-        d.ny = d.by + dy / z;
-        d.n.style.left = d.nx + 'px';
-        d.n.style.top = d.ny + 'px';
-        const [mx, my] = at(e);
-        const over = this.L.frames.find((f) => mx >= f.x && mx <= f.x + f.w && my >= f.y && my <= f.y + f.h);
-        d.over = over;
-        for (const f of this.all.querySelectorAll('.bframe'))
-          f.classList.toggle('over', !!over && this.can && over !== d.f && f.dataset.frame === over.id);
-      } else {
-        const b = this.L.box.get(d.a);
-        const x1 = b.x + b.w;
-        const y1 = b.y + this.pins.get(d.a + (d.kind === 'order' ? ' out' : ' give'));
-        const [x2, y2] = at(e);
-        const k = Math.max(30, Math.abs(x2 - x1) / 2);
-        const l = this.svg.querySelector('.pull');
-        l.removeAttribute('hidden');
-        l.classList.toggle('pass', d.kind === 'pass');
-        l.setAttribute('d', `M${x1} ${y1}C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}`);
-        const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.bn');
-        const to = t && this.el.get(t.dataset.b) === t && t.dataset.b !== d.a ? t : null;
-        if (to !== d.to) {
-          d.to?.classList.remove('aim');
-          to?.classList.add('aim');
-          d.to = to;
-        }
-      }
-    });
-    const up = (e, stop) => {
-      if (!fingers.delete(e.pointerId) || fingers.size) return;
-      const g = d;
-      d = null;
-      p.classList.remove('drag', 'moving');
-      if (!g) return;
-      if (!g.on) {
-        if (!stop && e.type === 'pointerup') this.click(e);
-        return;
-      }
-      if (g.what === 'view') return;
-      if (g.what === 'wire') {
-        g.to?.classList.remove('aim');
-        this.svg.querySelector('.pull')?.setAttribute('hidden', '');
-        if (g.to && !stop) this.wire(g.kind, g.a, g.to.dataset.b);
-        return;
-      }
-      g.n.classList.remove('lifted');
-      for (const f of this.all.querySelectorAll('.over')) f.classList.remove('over');
-      if (stop) return this.place();
-      const to = g.over;
-      if (to && to !== g.f && this.can) {
-        delete this.at[g.a];
-        this.keep();
-        this.send(`move ${g.a} > ${to.id}`, { t: 'act', id: g.a }).then((ok) => {
-          if (!ok) this.place();
-        });
-        return;
-      }
-      this.settle(g);
-    };
-    addEventListener('pointerup', (e) => up(e));
-    addEventListener('pointercancel', (e) => up(e, true));
-    addEventListener(
-      'keydown',
-      (e) => {
-        if (e.key === 'Escape' && d?.on && d.what !== 'view') {
-          e.stopPropagation();
-          e.preventDefault();
-          const f = [...fingers.values()].at(-1);
-          up(f, true);
-        }
-      },
-      true,
-    );
     p.addEventListener('dblclick', (e) => {
       if (e.target.closest('.bn')) this.do('edit');
     });
@@ -987,31 +817,82 @@ class Blueprint {
         ['remove', () => this.do('cut'), 'Del'],
       ]);
     });
-    p.addEventListener(
-      'wheel',
-      (e) => {
-        if (e.target.closest('.bpnone')) return;
-        e.preventDefault();
-        const r = p.getBoundingClientRect();
-        const how = store.get('wheel', 'auto');
-        const pad =
-          !e.ctrlKey &&
-          (how === 'scroll' ||
-            (how === 'auto' && e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 40)));
-        if (pad) {
-          this.auto = false;
-          this.view.x -= e.deltaX;
-          this.view.y -= e.deltaY;
-          this.look();
-        } else
-          this.zoom(
-            Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : e.deltaMode ? 0.05 : 0.0016)),
-            e.clientX - r.left,
-            e.clientY - r.top,
-          );
-      },
-      { passive: false },
-    );
+  }
+
+  /* The view moved because you moved it, so it no longer follows the size of the pane */
+  moved() {
+    this.auto = false;
+    this.look();
+  }
+
+  grab(e) {
+    hideMenu();
+    if (e.target.closest('.bptools,.bpnone')) return false;
+    const pin = e.target.closest('.bpin');
+    const n = e.target.closest('.bn');
+    const what = e.button === 0 && pin ? 'wire' : e.button === 0 && n ? 'block' : 'view';
+    if (what === 'wire') e.preventDefault();
+    return { what, a: n?.dataset.b, kind: pin?.dataset.pin, n };
+  }
+
+  liftUp(d) {
+    if (d.what !== 'view') this.pane.classList.add('moving');
+    if (d.what !== 'block') return;
+    const b = this.L.box.get(d.a);
+    d.f = b.f;
+    d.bx = b.x;
+    d.by = b.y;
+    d.n.classList.add('lifted');
+  }
+
+  dragBlock(d, e, dx, dy) {
+    d.nx = d.bx + dx / this.view.z;
+    d.ny = d.by + dy / this.view.z;
+    d.n.style.left = d.nx + 'px';
+    d.n.style.top = d.ny + 'px';
+    const [x, y] = spotUnder(e, this.pane, this.view);
+    d.over = this.L.frames.find((f) => x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h);
+    for (const f of this.all.querySelectorAll('.bframe'))
+      f.classList.toggle('over', !!d.over && this.can && d.over !== d.f && f.dataset.frame === d.over.id);
+  }
+
+  dragWire(d, e) {
+    const b = this.L.box.get(d.a);
+    const x1 = b.x + b.w;
+    const y1 = b.y + this.pins.get(d.a + (d.kind === 'order' ? ' out' : ' give'));
+    const [x2, y2] = spotUnder(e, this.pane, this.view);
+    const k = Math.max(30, Math.abs(x2 - x1) / 2);
+    const line = this.svg.querySelector('.pull');
+    line.removeAttribute('hidden');
+    line.classList.toggle('pass', d.kind === 'pass');
+    line.setAttribute('d', `M${x1} ${y1}C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}`);
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.bn');
+    aimAt(d, t && this.el.get(t.dataset.b) === t && t.dataset.b !== d.a ? t : null);
+  }
+
+  letGo(d, e, stopped) {
+    this.pane.classList.remove('moving');
+    if (!d) return;
+    if (!d.on) {
+      if (!stopped && e.type === 'pointerup') this.click(e);
+      return;
+    }
+    if (d.what === 'view') return;
+    if (d.what === 'wire') {
+      d.to?.classList.remove('aim');
+      this.svg.querySelector('.pull')?.setAttribute('hidden', '');
+      if (d.to && !stopped) this.wire(d.kind, d.a, d.to.dataset.b);
+      return;
+    }
+    d.n.classList.remove('lifted');
+    for (const f of this.all.querySelectorAll('.over')) f.classList.remove('over');
+    if (stopped) return this.place();
+    if (!d.over || d.over === d.f || !this.can) return this.settle(d);
+    delete this.at[d.a];
+    this.keep();
+    this.send(`move ${d.a} > ${d.over.id}`, { t: 'act', id: d.a }).then((ok) => {
+      if (!ok) this.place();
+    });
   }
 
   click(e) {

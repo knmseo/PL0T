@@ -16,7 +16,7 @@ const R = {
   more: new Set(),
   edit: null,
   v: null,
-  wide: store.get('prepWide', 380),
+  wide: store.get('prepWide'),
   wideB: store.get('prepWideB', Math.round(innerWidth * 0.5)),
 };
 const prepNow = () => R.preps.find((p) => p.id === R.id) || null;
@@ -74,7 +74,7 @@ function openPrep(id) {
     for (const k of OUT.keys()) post({ to: k, do: 'close' });
     OUT.clear();
   } // windows of the one you leave
-  const k = store.get('prep:' + id, {});
+  const k = store.get('prep:' + id);
   if (R.on && R.id !== id) keepPrep();
   Object.assign(R, {
     on: true,
@@ -252,34 +252,28 @@ function prepBoxes(p) {
       far: `${t.title ? `<b>${esc(t.title)}</b>` : ''}${t.error ? `<span class="warn">! ${esc(w('err_' + t.error, t.engine || 'claude'))}</span>` : t.running ? w('pl_working') : esc((t.gist || t.full || '').replace(/[#*`]/g, '').slice(0, 260))}`,
     });
   }
-  for (const b of R.blanks)
+  for (const b of R.blanks) {
+    const box = {
+      id: 'q' + b.id,
+      up: b.from ? 'a' + b.from : null,
+      side: 'beside',
+      at: b.at,
+      area: b.region || null,
+      also: b.links,
+    };
+    const asked = `<div class="asked">${esc(b.sent).replace(/\n/g, '<br>')}</div>`;
+    const hint = w(b.from ? 'r_goon' : 'r_hint');
     out.push(
       b.sent
-        ? {
-            id: 'q' + b.id,
-            up: b.from ? 'a' + b.from : null,
-            side: 'beside',
-            at: b.at,
-            area: b.region || null,
-            also: b.links,
-            cls: 'q',
-            head: `<b>${w('you')}</b>`,
-            body: `${wordsHtml(b.words)}<div class="asked">${esc(b.sent).replace(/\n/g, '<br>')}</div>`,
-          }
+        ? { ...box, cls: 'q', head: `<b>${w('you')}</b>`, body: wordsHtml(b.words) + asked }
         : {
-            id: 'q' + b.id,
-            up: b.from ? 'a' + b.from : null,
-            side: 'beside',
-            at: b.at,
-            area: b.region || null,
-            also: b.links,
+            ...box,
             fresh: true,
             cls: 'q pnew',
-            body:
-              wordsHtml(b.words) +
-              composer(blankKey(b), w(b.from ? 'r_goon' : 'r_hint'), w('r_send'), '', ''),
+            body: wordsHtml(b.words) + composer(blankKey(b), hint, w('r_send'), '', ''),
           },
     );
+  }
   return out;
 }
 
@@ -332,7 +326,7 @@ const prepSpace = () => ({
       return w('r_about');
     },
   },
-  wheel: () => store.get('wheel', 'auto'),
+  wheel: () => store.get('wheel'),
   kept: (k) => store.get('prepat:' + k),
   keep: (x) => {
     if (R.plane?.key) store.set('prepat:' + R.plane.key, x);
@@ -766,13 +760,8 @@ $('prep').addEventListener('click', async (e) => {
   } else if (d.pick) {
     const [id, i, j] = d.pick.split(':');
     const x = turnOf2(id);
-    const a = x.report.asks[i];
-    if (x.report.asks.length > 1) {
-      const k = (T.picks[id] ||= {});
-      if (k[i] === +j) delete k[i];
-      else k[i] = +j;
-      drawPrep();
-    } else if (await prepReply(id, pickText(x, i, j))) dropAnswers(x);
+    if (markAnswer(x, i, j)) drawPrep();
+    else if (await prepReply(id, pickText(x, i, j))) dropAnswers(x);
   } else if (d.answers) sendAnswers(turnOf2(d.answers));
   else if (d.stop) prepDo('stop', { id: d.stop });
   else if ('accounts' in d) openSettings('accounts');
@@ -928,12 +917,7 @@ async function prepClick(what, d, p, t) {
 }
 
 $('prep').addEventListener('input', (e) => {
-  const k = e.target.dataset.keep;
-  if (!k) return;
-  T.draft[k] = e.target.value;
-  if (k.startsWith('answer:')) countAnswers(turnOf2(k.split(':')[1]));
-  if (e.target.matches('textarea')) tall(e.target);
-  if (k.startsWith('prep:')) {
+  if (keepTyped(e)?.startsWith('prep:')) {
     clearTimeout(R.later);
     R.later = setTimeout(keepPrep, 500);
   }

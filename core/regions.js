@@ -13,7 +13,9 @@
    You can change the file by hand. A line without a word in front counts as found. */
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
+const { LIMIT } = require('./plan.js');
+const { mark } = require('./shared/values.js');
+const { writeText } = require('./shared/disk.js');
 const WORD = { decision: 'decided', rejected: 'rejected', open: 'open', fact: 'found' };
 const KIND = Object.fromEntries(Object.entries(WORD).map(([k, v]) => [v, k]));
 const kindOf = (x) => KIND[String(x || '').toLowerCase()] || (Object.hasOwn(WORD, x) ? x : 'fact');
@@ -21,7 +23,6 @@ const one = (x) =>
   String(x ?? '')
     .replace(/\s*\n\s*/g, ' ')
     .trim();
-const mark = (x) => crypto.createHash('sha1').update(x).digest('hex').slice(0, 12);
 const shared = (n) => !n.line && !n.region; // shared: known on every line, in a region or not
 const rootsIn = (p, rid) => p.turns.filter((t) => !t.from && t.region === rid);
 const titleOf = (t) => one(t.name || t.title || t.text).slice(0, 80);
@@ -57,8 +58,8 @@ function parse(text) {
     const m = /^(decided|rejected|open|found)(?:\s+(\w{2,12}))?\s*\|\s*(.+)$/i.exec(s);
     out.notes.push(
       m
-        ? { kind: kindOf(m[1]), id: m[2] || '', text: m[3].trim().slice(0, 600), line }
-        : { kind: 'fact', id: '', text: s.replace(/^[-*]\s+/, '').slice(0, 600), line },
+        ? { kind: kindOf(m[1]), id: m[2] || '', text: m[3].trim().slice(0, LIMIT.note), line }
+        : { kind: 'fact', id: '', text: s.replace(/^[-*]\s+/, '').slice(0, LIMIT.note), line },
     );
   }
   return out;
@@ -136,8 +137,7 @@ class RegionFiles {
       const text = write(p, r);
       if (text !== disk)
         try {
-          fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-          fs.writeFileSync(this.at(r), text, { mode: 0o600 });
+          writeText(this.at(r), text);
         } catch {
           continue;
         }

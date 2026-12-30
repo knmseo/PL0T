@@ -5,14 +5,14 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { spawn, execFile } = require('child_process');
-const WIN = process.platform === 'win32';
+const { MAC, MOST, WAIT, WINDOWS } = require('./config.js');
 
 /* New installs are often missing from PATH until a restart, so the usual places are checked too */
 function places() {
   const h = os.homedir();
   const list = (process.env.PATH || '').split(path.delimiter);
   list.push(path.join(h, '.local', 'bin'), path.join(h, '.claude', 'local'), path.dirname(process.execPath)); // the last one is where npm puts programs when Node came from a version manager
-  if (WIN)
+  if (WINDOWS)
     list.push(
       path.join(process.env.APPDATA || '', 'npm'),
       'C:\\Program Files\\Git\\cmd',
@@ -27,7 +27,7 @@ function places() {
 /* -> { file, pre } : what to start, and any arguments that must come first. null when it isn't installed */
 function find(name) {
   for (const dir of places())
-    for (const ext of WIN ? ['.exe', '.cmd'] : ['']) {
+    for (const ext of WINDOWS ? ['.exe', '.cmd'] : ['']) {
       const file = path.join(dir, name + ext);
       try {
         if (!fs.statSync(file).isFile()) continue;
@@ -65,8 +65,8 @@ const run = (name, args, { input, ...options } = {}) =>
       [...p.pre, ...args],
       {
         windowsHide: true,
-        timeout: 20000,
-        maxBuffer: 3e7,
+        timeout: WAIT.program,
+        maxBuffer: MOST.output,
         ...options,
         env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...options.env },
       },
@@ -79,13 +79,13 @@ const run = (name, args, { input, ...options } = {}) =>
 
 function kill(child) {
   if (!child || child.exitCode != null) return;
-  if (WIN)
+  if (WINDOWS)
     spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {});
   else {
     child.kill('SIGINT');
     setTimeout(() => {
       if (child.exitCode == null) child.kill('SIGTERM');
-    }, 3000).unref();
+    }, WAIT.kill).unref();
   }
 }
 
@@ -98,12 +98,11 @@ function openOut(url) {
     return false;
   }
   if (!/^https?:$/.test(u.protocol)) return false;
-  const [cmd, ...a] =
-    process.platform === 'darwin'
-      ? ['open', u.href]
-      : WIN
-        ? ['rundll32', 'url.dll,FileProtocolHandler', u.href]
-        : ['xdg-open', u.href];
+  const [cmd, ...a] = MAC
+    ? ['open', u.href]
+    : WINDOWS
+      ? ['rundll32', 'url.dll,FileProtocolHandler', u.href]
+      : ['xdg-open', u.href];
   spawn(cmd, a, { stdio: 'ignore', detached: true })
     .on('error', () => {})
     .unref();

@@ -218,6 +218,10 @@ function planeLine(a, b) {
     : curve(pin(x, a.x + 24, a.x + a.w - 24), a.y, x, b.y + b.h, false);
 }
 
+const rounded = (x, y) => [Math.round(x), Math.round(y)];
+/* An area as it is remembered */
+const placeOf = (r) => ({ at: rounded(r.x, r.y), size: rounded(r.w, r.h) });
+
 class Plane {
   /* on: what the owner does with it
        put(el, html)                 fills part of a box without losing what is being typed
@@ -358,7 +362,7 @@ class Plane {
   }
 
   lay() {
-    if (this.drag?.on || !this.key || !this.pane.clientWidth) return;
+    if (this.hand.dragging() || !this.key || !this.pane.clientWidth) return;
     for (const b of this.boxes) {
       const e = this.el.get(b.id);
       const m = e.children[1];
@@ -523,16 +527,7 @@ class Plane {
       v.y = r.clientHeight / 3 - b.y * z;
       v.z = z;
     }
-    const x = b.x * v.z + v.x;
-    const y = b.y * v.z + v.y;
-    const wide = b.w * v.z;
-    const tall = Math.min((b.h + more) * v.z, r.clientHeight - PLANE.low - 30);
-    let dx = 0;
-    let dy = 0;
-    if (x < 14) dx = 14 - x;
-    else if (x + wide > r.clientWidth - 14) dx = Math.max(14 - x, r.clientWidth - 14 - x - wide);
-    if (y < 14) dy = 14 - y;
-    else if (y + tall > r.clientHeight - PLANE.low - 12) dy = r.clientHeight - PLANE.low - 12 - y - tall;
+    const [dx, dy] = stepInto({ ...b, h: b.h + more }, v, r, 14, PLANE.low + 12);
     v.x += dx;
     v.y += dy;
     if (JSON.stringify(v) === was) return;
@@ -564,18 +559,12 @@ class Plane {
   }
 
   zoom(k, cx = this.pane.clientWidth / 2, cy = this.pane.clientHeight / 2) {
-    const v = this.view;
-    const z = Math.max(0.1, Math.min(2, v.z * k));
-    v.x = cx - ((cx - v.x) * z) / v.z;
-    v.y = cy - ((cy - v.y) * z) / v.z;
-    v.z = z;
+    zoomView(this.view, k, cx, cy, 0.1, 2);
     this.look();
   }
 
   spotOf(e) {
-    const r = this.pane.getBoundingClientRect();
-    const v = this.view;
-    return [(e.clientX - r.left - v.x) / v.z, (e.clientY - r.top - v.y) / v.z];
+    return spotUnder(e, this.pane, this.view);
   }
 
   middle() {
@@ -737,12 +726,12 @@ class Plane {
       r = { ...r, x: r.x + dx, y: r.y + dy };
     }
     this.remember({
-      areas: { [id]: { at: [Math.round(r.x), Math.round(r.y)], size: [Math.round(r.w), Math.round(r.h)] } },
+      areas: { [id]: placeOf(r) },
       into: Object.fromEntries(mine.map((b) => [b.id, id])),
       spots: Object.fromEntries(
         mine.map((b) => {
           const x = this.box.get(b.id);
-          return [b.id, [Math.round(x.x - r.x), Math.round(x.y - r.y)]];
+          return [b.id, rounded(x.x - r.x, x.y - r.y)];
         }),
       ),
     });
@@ -776,9 +765,9 @@ class Plane {
   addAreaFor(id, r, root) {
     const x = this.box.get(root);
     this.remember({
-      areas: { [id]: { at: [Math.round(r.x), Math.round(r.y)], size: [Math.round(r.w), Math.round(r.h)] } },
+      areas: { [id]: placeOf(r) },
       into: { [root]: id },
-      spots: { [root]: [Math.round(x.x - r.x), Math.round(x.y - r.y)] },
+      spots: { [root]: rounded(x.x - r.x, x.y - r.y) },
     });
   }
 
@@ -791,7 +780,7 @@ class Plane {
       spots: Object.fromEntries(
         mine.map((b) => {
           const r = this.box.get(b.id);
-          return [b.id, [Math.round(r.x), Math.round(r.y)]];
+          return [b.id, rounded(r.x, r.y)];
         }),
       ),
     });
@@ -846,21 +835,7 @@ class Plane {
       this.choose(near);
       return this.show(near);
     }
-    let best = null;
-    let score = Infinity;
-    for (const [id, b] of l) {
-      if (b === me) continue;
-      const ax = b.x - me.x;
-      const ay = b.y - me.y;
-      const along = ax * dx + ay * dy;
-      const off = Math.abs(ax * dy) + Math.abs(ay * dx);
-      if (along <= 4) continue;
-      const s = along + off * 2.2;
-      if (s < score) {
-        score = s;
-        best = id;
-      }
-    }
+    const best = nearestBox(l, me, [dx, dy], { aside: 2.2 });
     if (best) {
       this.choose(best);
       this.show(best);
@@ -869,9 +844,8 @@ class Plane {
 
   /* true when handled. For keys that aren't typed into something. combo: 'Shift+ArrowUp', 'KeyN' and so on */
   press(e, combo) {
-    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    const go = way[combo];
-    const push = way[combo.replace('Shift+', '')];
+    const go = ARROWS[combo];
+    const push = ARROWS[combo.replace('Shift+', '')];
     const p = this.pick;
     const from = p && this.source(p);
     const all = this.on;
@@ -895,15 +869,12 @@ class Plane {
       if (!p && !this.zone) return false;
       this.zone ? all.dropArea(this.zone) : all.drop(p);
     } else if (combo === 'Mod+KeyZ') this.takeBack();
-    else if (/^(Shift\+)?Equal$/.test(combo)) this.zoom(1.25);
-    else if (combo === 'Minus') this.zoom(1 / 1.25);
-    else if (combo === 'Digit0') this.fit();
     else if (combo === 'Escape') {
       if (this.sketching) this.sketch(false);
       else if (this.zone) this.chooseArea(null);
       else if (p) this.choose(null);
       else return false;
-    } else return false;
+    } else if (!zoomKey(this, combo)) return false;
     e.preventDefault();
     return true;
   }
@@ -911,67 +882,18 @@ class Plane {
   // ---------- mouse and touch ----------
   listen() {
     const p = this.pane;
-    const fingers = new Map();
     const idOf = (x) => x?.closest?.('.pb')?.dataset.box || null;
     const zoneAt = (x) => x?.closest?.('.parea')?.dataset.area || null;
-    let d = null;
-    const inWords = (e) => {
-      const c = this.chosen();
-      return c &&
-        [...c.range.getClientRects()].some(
-          (r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom,
-        )
-        ? c
-        : null;
-    };
-    p.addEventListener('pointerdown', (e) => {
-      if (e.button > 1 || e.target === this.askBtn) return;
-      fingers.set(e.pointerId, e);
-      const id = idOf(e.target);
-      const c = e.button === 0 && inWords(e);
-      const edge = e.target.closest('.pbe');
-      const head = e.target.closest('.pbh');
-      const live = e.target.closest('button,a,input,textarea,select,label,summary');
-      const dropped = this.on.leave(id);
-      const zone = !id && zoneAt(e.target);
-      const grip =
-        !live && zone && (e.target.closest('.pas') ? 'size' : e.target.closest('.pah') ? 'area' : null);
-      if (!c) this.hideAsk();
-      const what =
-        this.sketching && e.button === 0
-          ? 'sketch'
-          : e.button === 0 && grip
-            ? grip
-            : live && !id
-              ? null
-              : e.button === 1 || !id
-                ? 'view'
-                : c || edge
-                  ? 'pull'
-                  : live
-                    ? null
-                    : head
-                      ? 'box'
-                      : e.pointerType === 'touch'
-                        ? 'view'
-                        : 'read';
-      this.drag = d = what && {
-        what,
-        id,
-        x: e.clientX,
-        y: e.clientY,
-        vx: this.view.x,
-        vy: this.view.y,
-        from: this.spotOf(e),
-        words: c?.words || '',
-        dropped,
-        side: edge?.classList[1],
-        alone: e.shiftKey,
-        zone,
-        on: false,
-      };
-      this.hold = /^(pull|box|area|size|sketch)$/.test(what) || e.button === 1;
-      if (what === 'view') getSelection()?.removeAllRanges();
+    this.hand = moveAround(p, {
+      view: () => this.view,
+      look: () => this.look(),
+      zoom: (...by) => this.zoom(...by),
+      wheel: () => this.on.wheel(),
+      keepWheel: (e) => this.scrollsItself(e),
+      down: (e) => this.grab(e, idOf(e.target), zoneAt(e.target)),
+      lift: (d) => this.liftUp(d),
+      drag: (d, e, dx, dy) => DRAG[d.what].call(this, d, e, dx, dy),
+      up: (d, e, stopped) => this.letGo(d, e, stopped),
     });
     p.addEventListener('mousedown', (e) => {
       if (this.hold) {
@@ -983,180 +905,6 @@ class Plane {
     p.addEventListener('scroll', () => {
       p.scrollLeft = p.scrollTop = 0;
     }); // the browser may try, to show what has the focus
-    addEventListener('pointermove', (e) => {
-      if (!fingers.has(e.pointerId)) return;
-      if (fingers.size === 2) {
-        const span = () => {
-          const [a, b] = [...fingers.values()];
-          return [
-            Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
-            (a.clientX + b.clientX) / 2,
-            (a.clientY + b.clientY) / 2,
-          ];
-        };
-        const was = span();
-        fingers.set(e.pointerId, e);
-        const now = span();
-        const r = p.getBoundingClientRect();
-        this.view.x += now[1] - was[1];
-        this.view.y += now[2] - was[2];
-        this.zoom(now[0] / (was[0] || 1), now[1] - r.left, now[2] - r.top);
-        this.drag = d = null;
-        return;
-      }
-      fingers.set(e.pointerId, e);
-      if (!d) return;
-      const dx = e.clientX - d.x;
-      const dy = e.clientY - d.y;
-      if (!d.on && Math.hypot(dx, dy) < 5) return;
-      if (!d.on) {
-        d.on = true;
-        if (d.what === 'read') {
-          d = null;
-          this.drag = null;
-          return;
-        }
-        p.classList.add(d.what === 'pull' ? 'pulling' : d.what === 'view' ? 'drag' : 'moving');
-        if (d.what === 'box') {
-          d.group = d.alone ? [d.id] : this.tree(d.id);
-          for (const id of d.group) this.el.get(id).classList.add('lifted');
-        }
-        if (d.what === 'area') {
-          d.group = this.boxes.filter((b) => this.zoneOf(b.id) === d.zone).map((b) => b.id);
-          this.ael.get(d.zone).classList.add('lifted');
-          for (const id of d.group) this.el.get(id).classList.add('lifted');
-        }
-      }
-      if (d.what === 'view') {
-        this.view.x = d.vx + dx;
-        this.view.y = d.vy + dy;
-        this.look();
-      } else if (d.what === 'size') {
-        const a = this.area.get(d.zone);
-        const s = this.ael.get(d.zone).style;
-        const z = this.view.z;
-        d.w = a.w + dx / z;
-        d.h = a.h + dy / z;
-        s.width = Math.max(240, d.w) + 'px';
-        s.height = Math.max(PLANE.top + 60, d.h) + 'px';
-      } else if (d.what === 'sketch') {
-        const [x, y] = this.spotOf(e);
-        d.r = {
-          x: Math.min(x, d.from[0]),
-          y: Math.min(y, d.from[1]),
-          w: Math.abs(x - d.from[0]),
-          h: Math.abs(y - d.from[1]),
-        };
-        this.ghost.hidden = false;
-        Object.assign(this.ghost.style, {
-          left: d.r.x + 'px',
-          top: d.r.y + 'px',
-          width: d.r.w + 'px',
-          height: d.r.h + 'px',
-        });
-      } else if (d.what === 'box' || d.what === 'area') {
-        const z = this.view.z;
-        d.dx = dx / z;
-        d.dy = dy / z;
-        if (d.what === 'area') {
-          const a = this.area.get(d.zone);
-          const s = this.ael.get(d.zone).style;
-          s.left = a.x + d.dx + 'px';
-          s.top = a.y + d.dy + 'px';
-        } else if (!this.get(d.id).up) {
-          const [x, y] = this.spotOf(e);
-          d.into = this.areaAt(x, y);
-          for (const [id, q] of this.ael)
-            q.classList.toggle('over', id === d.into && id !== this.zoneOf(d.id));
-        }
-        const was = this.box;
-        this.box = new Map(was);
-        for (const id of d.group) {
-          const r = was.get(id);
-          const n = { ...r, x: r.x + d.dx, y: r.y + d.dy };
-          this.box.set(id, n);
-          this.set(id, n.x, n.y);
-        }
-        this.lines();
-        this.box = was;
-      } else {
-        const a = this.box.get(d.id);
-        const [x, y] = this.spotOf(e);
-        const g = this.spotFor(a, x, y);
-        const l = this.svg.querySelector('.pull');
-        l.removeAttribute('hidden');
-        const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.pb');
-        const to = t && this.all.contains(t) && this.canLink(d.id, t.dataset.box) ? t : null;
-        if (to !== d.to) {
-          d.to?.classList.remove('aim');
-          to?.classList.add('aim');
-          d.to = to;
-        }
-        if (to) {
-          l.setAttribute('d', planeLine(a, this.box.get(to.dataset.box)));
-          this.ghost.hidden = true;
-          return;
-        }
-        l.setAttribute('d', planeLine(a, g));
-        this.ghost.hidden = false;
-        Object.assign(this.ghost.style, {
-          left: g.x + 'px',
-          top: g.y + 'px',
-          width: g.w + 'px',
-          height: g.h + 'px',
-        });
-      }
-    });
-    const up = (e, stop) => {
-      if (!fingers.delete(e.pointerId) || fingers.size) return;
-      const g = d;
-      d = this.drag = null;
-      this.hold = false;
-      p.classList.remove('drag', 'moving', 'pulling');
-      this.ghost.hidden = true;
-      this.svg.querySelector('.pull')?.setAttribute('hidden', '');
-      for (const x of this.world.querySelectorAll('.lifted,.over,.aim'))
-        x.classList.remove('lifted', 'over', 'aim');
-      if (!stop) setTimeout(() => this.showAsk());
-      if (!g) return;
-      if (stop) return this.lay();
-      if (!g.on) {
-        if (e.type === 'pointerup' && !(g.what === 'read' && this.chosen())) this.tap(g);
-        return;
-      }
-      if (g.what === 'box') return this.shift(g.id, g.dx, g.dy, g.alone, g.into);
-      if (g.what === 'area') return this.shiftArea(g.zone, g.dx, g.dy);
-      if (g.what === 'size') return this.sizeArea(g.zone, g.w, g.h);
-      if (g.what === 'sketch') {
-        this.sketch(false);
-        if (g.r.w > 60 && g.r.h > 40) this.on.newArea(null, g.r);
-        return;
-      }
-      if (g.what !== 'pull') return;
-      if (g.to) return this.on.link(g.id, g.to.dataset.box);
-      const a = this.box.get(g.id);
-      const [x, y] = this.spotOf(e);
-      if (!a) return;
-      const r = this.spotFor(a, x, y);
-      this.ask({
-        from: g.id,
-        words: g.words,
-        at: x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h ? null : [r.x, r.y],
-      });
-    };
-    addEventListener('pointerup', (e) => up(e));
-    addEventListener('pointercancel', (e) => up(e, true));
-    addEventListener(
-      'keydown',
-      (e) => {
-        if (e.key === 'Escape' && d?.on && d.what !== 'view') {
-          e.stopPropagation();
-          e.preventDefault();
-          up([...fingers.values()].at(-1), true);
-        }
-      },
-      true,
-    );
     addEventListener('keyup', (e) => {
       if (e.shiftKey || e.key === 'Shift') this.showAsk();
     });
@@ -1181,37 +929,106 @@ class Plane {
       this.choose(id);
       this.on.menu(id, e.clientX, e.clientY);
     });
-    p.addEventListener(
-      'wheel',
-      (e) => {
-        const b = e.target.closest('.pbb,textarea');
-        const can =
-          b &&
-          !e.ctrlKey &&
-          !e.metaKey &&
-          b.scrollHeight > b.clientHeight + 4 &&
-          (b.matches('textarea') || idOf(b) === this.pick);
-        if (can) return; // the box you picked scrolls by itself
-        e.preventDefault();
-        const r = p.getBoundingClientRect();
-        const how = this.on.wheel();
-        const pad =
-          !e.ctrlKey &&
-          (how === 'scroll' ||
-            (how === 'auto' && e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 40)));
-        if (pad) {
-          this.view.x -= e.deltaX;
-          this.view.y -= e.deltaY;
-          this.look();
-        } else
-          this.zoom(
-            Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : e.deltaMode ? 0.05 : 0.0016)),
-            e.clientX - r.left,
-            e.clientY - r.top,
-          );
-      },
-      { passive: false },
+  }
+
+  /* Whether the pointer is on the words you selected */
+  onWords(e) {
+    const c = this.chosen();
+    const on = (r) =>
+      e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    return c && [...c.range.getClientRects()].some(on) ? c : null;
+  }
+
+  /* The box you picked scrolls by itself */
+  scrollsItself(e) {
+    const b = e.target.closest('.pbb,textarea');
+    if (!b || e.ctrlKey || e.metaKey || b.scrollHeight <= b.clientHeight + 4) return false;
+    return b.matches('textarea') || b.closest('.pb')?.dataset.box === this.pick;
+  }
+
+  /* What you'd drag from here: the view, a box, an area or its corner, a line to a new question, or nothing */
+  whatFrom(e, id, zone, words, edge) {
+    const live = e.target.closest('button,a,input,textarea,select,label,summary');
+    if (e.button === 0) {
+      if (this.sketching) return 'sketch';
+      if (!live && zone && e.target.closest('.pas')) return 'size';
+      if (!live && zone && e.target.closest('.pah')) return 'area';
+    }
+    if (live && !id) return null;
+    if (e.button === 1 || !id) return 'view';
+    if (words || edge) return 'pull';
+    if (live) return null;
+    if (e.target.closest('.pbh')) return 'box';
+    return e.pointerType === 'touch' ? 'view' : 'read';
+  }
+
+  grab(e, id, zoneHere) {
+    if (e.target === this.askBtn) return false;
+    const words = e.button === 0 && this.onWords(e);
+    const edge = e.target.closest('.pbe');
+    const zone = !id && zoneHere;
+    const dropped = this.on.leave(id);
+    if (!words) this.hideAsk();
+    const what = this.whatFrom(e, id, zone, words, edge);
+    this.hold = /^(pull|box|area|size|sketch)$/.test(what) || e.button === 1;
+    if (what === 'view') getSelection()?.removeAllRanges();
+    return (
+      what && {
+        what,
+        id,
+        from: this.spotOf(e),
+        words: words?.words || '',
+        dropped,
+        side: edge?.classList[1],
+        alone: e.shiftKey,
+        zone,
+      }
     );
+  }
+
+  liftUp(d) {
+    if (d.what === 'read') return false; // you're selecting words
+    if (d.what !== 'view') this.pane.classList.add(d.what === 'pull' ? 'pulling' : 'moving');
+    if (d.what === 'box') d.group = d.alone ? [d.id] : this.tree(d.id);
+    if (d.what === 'area') {
+      d.group = this.boxes.filter((b) => this.zoneOf(b.id) === d.zone).map((b) => b.id);
+      this.ael.get(d.zone).classList.add('lifted');
+    }
+    for (const id of d.group || []) this.el.get(id).classList.add('lifted');
+  }
+
+  /* Shows a box that isn't there yet */
+  ghostAt(r) {
+    this.ghost.hidden = false;
+    putAt(this.ghost, r);
+  }
+
+  /* What is dragged along is drawn where it would land. Where things really are doesn't change before you let go. */
+  carry(group, dx, dy) {
+    const was = this.box;
+    this.box = new Map(was);
+    for (const id of group) {
+      const r = was.get(id);
+      const n = { ...r, x: r.x + dx, y: r.y + dy };
+      this.box.set(id, n);
+      this.set(id, n.x, n.y);
+    }
+    this.lines();
+    this.box = was;
+  }
+
+  letGo(d, e, stopped) {
+    this.hold = false;
+    this.pane.classList.remove('moving', 'pulling');
+    this.ghost.hidden = true;
+    this.svg.querySelector('.pull')?.setAttribute('hidden', '');
+    for (const x of this.world.querySelectorAll('.lifted,.over,.aim'))
+      x.classList.remove('lifted', 'over', 'aim');
+    if (!stopped) setTimeout(() => this.showAsk());
+    if (!d) return;
+    if (stopped) return this.lay();
+    if (d.on) return DROP[d.what]?.call(this, d, e);
+    if (e.type === 'pointerup' && !(d.what === 'read' && this.chosen())) this.tap(d);
   }
 
   /* The blank box you'd get by letting go here: on the far side of the pointer, seen from where the line comes from */
@@ -1256,6 +1073,87 @@ class Plane {
       this.ask({ from: g.id, at: null, words: g.what === 'pull' ? g.words : '', soft: g.what === 'read' });
   }
 }
+
+/* While you drag, for each thing you can drag */
+const DRAG = {
+  size(d, e, dx, dy) {
+    const a = this.area.get(d.zone);
+    const { style } = this.ael.get(d.zone);
+    d.w = a.w + dx / this.view.z;
+    d.h = a.h + dy / this.view.z;
+    style.width = Math.max(240, d.w) + 'px';
+    style.height = Math.max(PLANE.top + 60, d.h) + 'px';
+  },
+
+  sketch(d, e) {
+    const [x, y] = this.spotOf(e);
+    const [x0, y0] = d.from;
+    d.r = { x: Math.min(x, x0), y: Math.min(y, y0), w: Math.abs(x - x0), h: Math.abs(y - y0) };
+    this.ghostAt(d.r);
+  },
+
+  area(d, e, dx, dy) {
+    const a = this.area.get(d.zone);
+    const { style } = this.ael.get(d.zone);
+    d.dx = dx / this.view.z;
+    d.dy = dy / this.view.z;
+    style.left = a.x + d.dx + 'px';
+    style.top = a.y + d.dy + 'px';
+    this.carry(d.group, d.dx, d.dy);
+  },
+
+  box(d, e, dx, dy) {
+    d.dx = dx / this.view.z;
+    d.dy = dy / this.view.z;
+    if (!this.get(d.id).up) {
+      d.into = this.areaAt(...this.spotOf(e));
+      for (const [id, q] of this.ael) q.classList.toggle('over', id === d.into && id !== this.zoneOf(d.id));
+    }
+    this.carry(d.group, d.dx, d.dy);
+  },
+
+  pull(d, e) {
+    const a = this.box.get(d.id);
+    const line = this.svg.querySelector('.pull');
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.pb');
+    line.removeAttribute('hidden');
+    aimAt(d, t && this.all.contains(t) && this.canLink(d.id, t.dataset.box) ? t : null);
+    const spot = d.to ? this.box.get(d.to.dataset.box) : this.spotFor(a, ...this.spotOf(e));
+    line.setAttribute('d', planeLine(a, spot));
+    if (d.to) this.ghost.hidden = true;
+    else this.ghostAt(spot);
+  },
+};
+
+/* When you let go */
+const DROP = {
+  box(d) {
+    this.shift(d.id, d.dx, d.dy, d.alone, d.into);
+  },
+
+  area(d) {
+    this.shiftArea(d.zone, d.dx, d.dy);
+  },
+
+  size(d) {
+    this.sizeArea(d.zone, d.w, d.h);
+  },
+
+  sketch(d) {
+    this.sketch(false);
+    if (d.r.w > 60 && d.r.h > 40) this.on.newArea(null, d.r);
+  },
+
+  pull(d, e) {
+    if (d.to) return this.on.link(d.id, d.to.dataset.box);
+    const a = this.box.get(d.id);
+    if (!a) return;
+    const [x, y] = this.spotOf(e);
+    const r = this.spotFor(a, x, y);
+    const onItself = x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h;
+    this.ask({ from: d.id, words: d.words, at: onItself ? null : [r.x, r.y] });
+  },
+};
 
 if (typeof module !== 'undefined')
   module.exports = { PLANE, planeHit, planeDown, planeAway, planeNudge, planeLayout, planeLine };

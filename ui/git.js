@@ -4,7 +4,7 @@
    History, Branches and GitHub (hub.js). Diff shows whatever you clicked there: a changed file, a commit, or a conflict to settle. */
 const G = {
   s: null,
-  tab: store.get('gitTab', 'changes'),
+  tab: store.get('gitTab'),
   view: null,
   d: null,
   log: null,
@@ -18,7 +18,7 @@ const G = {
   shut: new Set(),
   picks: [],
   amend: false,
-  then: store.get('thenPush', false),
+  then: store.get('thenPush'),
   wrote: '',
   lost: null,
 };
@@ -78,6 +78,16 @@ async function loadView() {
   G.d = d;
 }
 
+/* Shows on the map which files a commit or pull request is about */
+function lightUp(changed, name) {
+  S.pick = null;
+  S.lit = new Set(changed.map((f) => inMap(f.path)).filter(Boolean));
+  S.litName = name;
+  paint();
+  drawInfo();
+  drawBars();
+}
+
 async function look2(v, show = true) {
   // a file { file } or a commit { hash }
   G.view = v;
@@ -91,12 +101,7 @@ async function look2(v, show = true) {
     const m = inMap(v.file);
     if (m) select(m, true);
   } else {
-    S.pick = null;
-    S.lit = new Set(G.d.files.map((f) => inMap(f.path)).filter(Boolean));
-    S.litName = G.d.h;
-    paint();
-    drawInfo();
-    drawBars();
+    lightUp(G.d.files, G.d.h);
   }
   if (show) {
     showPane('diff');
@@ -106,25 +111,15 @@ async function look2(v, show = true) {
   drawTitles();
 }
 
-/* Runs one git action. What went wrong stays on screen, in plain words, with git's own message under it. */
+/* Runs one git action, and shows what came of it */
 async function gitDo(op, b = {}, done = '') {
   if (G.now) return {};
-  G.now = op;
-  G.err = null;
-  drawGit();
-  let r;
-  try {
-    r = await api('git', { op, ...b });
-  } catch (e) {
-    r = { why: 'failed', said: e.message };
-  }
-  G.now = '';
-  if (r.ok) {
-    if (done) say(done);
-  } else if (r.why === 'conflict') {
+  const r = await runOp('git', op, b);
+  if (r.ok && done) say(done);
+  if (r.why === 'conflict') {
     G.tab = 'changes';
     say(w('g_conflicts'), 4000);
-  } else G.err = { op, b, ...r };
+  }
   await loadGit();
   if (!r.ok && !seen('git')) showPane('git');
   if (r.why === 'conflict') {
@@ -132,42 +127,6 @@ async function gitDo(op, b = {}, done = '') {
     if (f) look2({ file: f.path });
   }
   return r;
-}
-
-/* Asks for a name or two in a small window. Resolves with the text, or null */
-function askFor(title, fields, yes) {
-  return new Promise((ok) => {
-    const b = document.createElement('div');
-    b.className = 'sure';
-    b.innerHTML = `<form role="dialog" aria-modal="true"><p>${esc(title)}</p>${fields.map((f) => (f.pick ? `<fieldset><legend class="dim">${esc(f.label)}</legend>${f.pick.map(([v, t], i) => `<label class="ckl"><input type="radio" name="pick" value="${v}"${i ? '' : ' checked'}> ${esc(t)}</label>`).join('')}</fieldset>` : f.check ? `<label class="ckl"><input type="checkbox"${f.on ? ' checked' : ''}> ${esc(f.label)}</label>` : `<label><span class="dim">${esc(f.label || '')}</span>${f.tall ? `<textarea rows="8">${esc(f.value || '')}</textarea>` : `<input type="text" value="${esc(f.value || '')}" placeholder="${esc(f.hint || '')}" spellcheck="false" autocomplete="off">`}</label>`)).join('')}<div class="acts"><button type="button" data-n>${w('cancel')}</button><button class="main">${esc(yes)}</button></div></form>`;
-    const end = (v) => {
-      b.remove();
-      removeEventListener('keydown', k, true);
-      ok(v);
-    };
-    const k = (e) => {
-      if (e.code === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        end(null);
-      }
-    };
-    b.querySelector('form').onsubmit = (e) => {
-      e.preventDefault();
-      const v = [...b.querySelectorAll('input:not([type=radio]),input[type=radio]:checked,textarea')].map(
-        (x) => (x.type === 'checkbox' ? (x.checked ? 'on' : '') : x.value.trim()),
-      );
-      if (v.every((x, i) => x || fields[i].free || fields[i].check)) end(v);
-    };
-    b.onclick = (e) => {
-      if (e.target === b || e.target.closest('[data-n]')) end(null);
-    };
-    addEventListener('keydown', k, true);
-    document.body.append(b);
-    const f = b.querySelector('input[type=text],input');
-    f.focus();
-    if (f.type === 'text') f.select();
-  });
 }
 
 // ---------- the Git pane ----------

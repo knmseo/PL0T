@@ -6,10 +6,10 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
+const { HOST } = require('./config.js');
+const { id, str } = require('./shared/values.js');
+const { readJson, writeJson, writeText } = require('./shared/disk.js');
 const { fileIn, sendFile, addTo, listen, local, extOf, INSIDE } = require('./preview.js');
-const id = () => crypto.randomBytes(5).toString('hex');
-const str = (x, n) => String(x ?? '').slice(0, n);
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const ASSET = /^(css|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$/;
 
@@ -54,23 +54,15 @@ class Design {
     this.file = path.join(this.dir, 'screens.json');
     this.send = send;
     this.web = web;
-    this.data = { screens: [] };
+    const kept = readJson(this.file);
+    this.data = Array.isArray(kept?.screens) ? kept : { screens: [] };
     this.port = 0;
-    try {
-      const d = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      if (Array.isArray(d.screens)) this.data = d;
-    } catch {
-      /* first time here */
-    }
     for (const s of this.data.screens) delete s.busy;
     this.data.screens = this.data.screens.filter((s) => s.versions.length);
   }
 
   save() {
-    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    const tmp = this.file + '.new';
-    fs.writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 });
-    fs.renameSync(tmp, this.file);
+    writeJson(this.file, this.data);
   }
 
   tell() {
@@ -79,7 +71,7 @@ class Design {
   }
 
   state() {
-    return { ...this.data, origin: `http://127.0.0.1:${this.port}` };
+    return { ...this.data, origin: `http://${HOST}:${this.port}` };
   }
 
   screen(sid) {
@@ -147,8 +139,7 @@ class Design {
         : from.take;
     const n = Math.max(0, ...s.versions.filter((v) => v.take === take).map((v) => v.n)) + 1;
     const v = { id: `${take}${n}`, take, n, at: Date.now(), ask: str(ask, 300), from: from?.id || null };
-    fs.mkdirSync(path.join(this.dir, s.id), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(path.join(this.dir, s.id, v.id + '.html'), html, { mode: 0o600 });
+    writeText(path.join(this.dir, s.id, v.id + '.html'), html);
     s.versions.push(v);
     s.now = v.id;
     if (!s.name) s.name = str(name, 60) || 'Screen';

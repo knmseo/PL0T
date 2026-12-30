@@ -12,20 +12,12 @@ let who = null;
 let signing = {};
 const row2 = (name, why, control) =>
   `<div class="set"><div><div class="hi">${name}</div>${why ? `<div class="dim">${why}</div>` : ''}</div><div class="ctl">${control}</div></div>`;
-/* Exact versions still in service. "Newest" follows Claude Code, so it moves on by itself. A model that isn't here yet can be typed. */
-const VERSIONS = [
-  ['Fable', '5.2 5.1 5'],
-  ['Opus', '5.6 5.5 5 4.8 4.7 4.6'],
-  ['Sonnet', '5.6 5.5 5 4.6'],
-  ['Haiku', '5.5 4.5'],
-].map(([n, l]) => [
-  n,
-  l
-    .split(' ')
-    .map((v) => [
-      `claude-${n.toLowerCase()}-${v.replace('.', '-')}${n === 'Haiku' && v === '4.5' ? '-20251001' : ''}`,
-      `${n} ${v}`,
-    ]),
+const VERSIONS = CLAUDE_MODELS.map(([name, versions]) => [
+  name,
+  versions.map((v) => {
+    const full = `${name} ${v}`;
+    return [MODEL_IDS[full] || `claude-${name}-${v.replace('.', '-')}`.toLowerCase(), full];
+  }),
 ]);
 let typingModel = false;
 
@@ -40,7 +32,7 @@ function pickModel(attr, groups, now) {
       .map(([n, l]) => `<optgroup label="${esc(n)}">${l.map(opt).join('')}</optgroup>`)
       .join('')}<option value="?"${own ? ' selected' : ''}>${w('md_other')}</option></select>` +
     (own
-      ? `<input type="text" class="mdl" data-agent="${attr}" value="${esc(known ? '' : now || '')}" placeholder="${attr === 'model' ? 'claude-opus-5-6' : 'gpt-…'}" aria-label="${w('md_name')}" spellcheck="false" autocomplete="off">`
+      ? `<input type="text" class="mdl" data-agent="${attr}" value="${esc(known ? '' : now || '')}" placeholder="${attr === 'model' ? MODEL_EXAMPLE.claude : MODEL_EXAMPLE.codex}" aria-label="${w('md_name')}" spellcheck="false" autocomplete="off">`
       : '')
   );
 }
@@ -93,7 +85,7 @@ function versionRow() {
             : `<button data-newer>${w('v_check')}</button>`,
     ) +
     row2(w('n_new'), '', `<button data-notes>${w('n_show')}</button>`) +
-    (window.WINDOW ? row2(w('n_tell'), w('n_tellWhy'), toggle('updates', store.get('updates', true))) : '')
+    (window.WINDOW ? row2(w('n_tell'), w('n_tellWhy'), toggle('updates', store.get('updates'))) : '')
   );
 }
 
@@ -139,7 +131,7 @@ const PAGES = {
           ['choose', w('y_choose')],
           ['last', w('y_last')],
         ],
-        store.get('openWith', 'choose'),
+        store.get('openWith'),
       ),
     ) +
     row2(w('keptHere'), w('keptWhy'), '') +
@@ -342,7 +334,7 @@ const PAGES = {
           ['zoom', w('wheel_zoom')],
           ['scroll', w('wheel_scroll')],
         ],
-        store.get('wheel', 'auto'),
+        store.get('wheel'),
       ),
     ) +
     row2(w('tidy'), w('tidyWhy'), `<button data-tidy>${w('tidy')}</button>`),
@@ -464,7 +456,7 @@ $('settings').addEventListener('click', (e) => {
   else if (has('notes')) showNews(false);
   else if (has('toggle2')) {
     if (d.toggle2 === 'lines') act('lines');
-    else store.set(d.toggle2, !store.get(d.toggle2, true));
+    else store.set(d.toggle2, !store.get(d.toggle2));
   } else if (has('rec')) recording = recording === d.rec ? null : d.rec;
   else if (has('unkey')) {
     const [id, i] = d.unkey.split(':');
@@ -505,7 +497,7 @@ $('settings').addEventListener('change', (e) => {
     setEngine(t.value);
   } else if ('model' in d) {
     typingModel = t.value === '?';
-    if (!typingModel) store.set('agent', { ...store.get('agent', {}), [d.model]: t.value });
+    if (!typingModel) store.set('agent', { ...store.get('agent'), [d.model]: t.value });
     drawSettings();
     $('settings')
       .querySelector(typingModel ? '.mdl' : '[data-model]')
@@ -513,7 +505,7 @@ $('settings').addEventListener('change', (e) => {
     return;
   } else if ('agent' in d)
     store.set('agent', {
-      ...store.get('agent', {}),
+      ...store.get('agent'),
       [d.agent]: d.agent === 'budget' ? Math.max(0, +t.value) || '' : t.value.trim(),
     });
   else if ('font' in d) setLook({ font: t.value });

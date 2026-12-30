@@ -5,11 +5,11 @@
    So installing packages and pushing can't happen by themselves. You can allow internet for one message. */
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
-const crypto = require('crypto');
+const { MOST, REMIND_EVERY, WINDOWS, codexHome } = require('./config.js');
+const { list, mark, str } = require('./shared/values.js');
+const { readJson } = require('./shared/disk.js');
 const programs = require('./programs.js');
-const str = (x, n) => String(x ?? '').slice(0, n);
-const WIN = process.platform === 'win32';
+const { inProject, result, runAgent } = require('./run-agent.js');
 /* Things that need the internet, so in the sandbox they fail */
 const INSTALL =
   /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|ci|create|dlx|update|upgrade)\b|npx\s+(?!--no-install\b)\S|yarn\s*$|pip3?\s+install|uv\s+(?:add|sync|pip)|poetry\s+(?:add|install)|cargo\s+(?:add|install|fetch)|go\s+(?:get|mod\s+(?:tidy|download))|gem\s+install|bundle\s+install|brew\s+install|apt(?:-get)?\s+install|curl\s|wget\s)/;
@@ -38,12 +38,9 @@ const kindOf = (c) =>
 
 /* On Windows, Codex only runs commands when one of its sandboxes is chosen. This picks the one that needs no administrator, unless you chose yourself. */
 function winSandbox() {
-  if (!WIN) return [];
+  if (!WINDOWS) return [];
   try {
-    const t = fs.readFileSync(
-      path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml'),
-      'utf8',
-    );
+    const t = fs.readFileSync(path.join(codexHome(), 'config.toml'), 'utf8');
     if (/^\s*sandbox\s*=|windows\.sandbox|windows_sandbox/m.test(t)) return [];
   } catch {
     /* no settings yet */
@@ -86,19 +83,23 @@ const AGAIN = {
   ask: 'Same rules as before for this forum thread: change nothing, put the answer first, and use the language of the question.',
   prep: 'Still PREP mode, same rules as before: change the plan only when the user decides something, in a ```plan block with just the lines that change. End with the ```report block (title, gist, notes, drop, change, asks).',
 };
-const edition = (rules) => crypto.createHash('sha1').update(rules).digest('hex').slice(0, 8); // after an update of PL0T the rules can be different
+const edition = (rules) => mark(rules, 8); // after an update of PL0T the rules can be different
 const knows = (t, mode, net, r) =>
-  !!t && t.r === r && t.mode === mode && !t.net && !net && t.n < 12 && !!AGAIN[mode];
+  !!t && t.r === r && t.mode === mode && !t.net && !net && t.n < REMIND_EVERY && !!AGAIN[mode];
+
+/* Adds one conversation to what is remembered, and forgets the oldest ones */
+function remember(all, session, what) {
+  delete all[session];
+  if (what) all[session] = what; // at the end: the newest
+  for (const old of Object.keys(all).slice(0, -MOST.conversations)) delete all[old];
+}
 
 /* Remembers which conversation has heard which rules */
 function heard(agent, out, was, mode, net, full, r) {
   if (!out.session) return;
   const all = (agent.data.told ||= {});
   const shaped = !out.error && (mode === 'ask' || /```report\s*\n/.test(out.text));
-  delete all[out.session];
-  if (shaped) all[out.session] = { mode, net, r, n: full ? 1 : was.n + 1 };
-  const k = Object.keys(all);
-  for (const x of k.slice(0, Math.max(0, k.length - 300))) delete all[x];
+  remember(all, out.session, shaped && { mode, net, r, n: full ? 1 : was.n + 1 });
   agent.save();
 }
 
@@ -115,10 +116,7 @@ function spent(agent, out, was, u) {
     out: d[2],
     ...(out.model ? { model: out.model } : {}),
   };
-  delete all[out.session];
-  all[out.session] = now;
-  const k = Object.keys(all);
-  for (const x of k.slice(0, Math.max(0, k.length - 300))) delete all[x];
+  remember(all, out.session, now);
 }
 
 const why = (m) =>
@@ -139,133 +137,92 @@ const clean = (m) => {
   }
 };
 
-function run(agent, key, mode, prompt, { session, fork, allow = [], options = {} }, on, system) {
+const NO_NET =
+  '\nYou have no internet access here, so installing packages can\'t work. When the work needs it, try the exact command once, then stop and say so in "found". Don\'t delete files unless the user asked for it.\n';
+const withNet = (allow) =>
+  `\nThis time you have internet access, only to run what the user allowed:\n${allow.map((x) => '- ' + x.command).join('\n')}\n`;
+
+function run(agent, key, mode, prompt, { session, fork, allow = [], options = {} }, on, rules) {
   const net = allow.length > 0;
-  const more =
-    mode !== 'code'
-      ? ''
-      : net
-        ? `\nThis time you have internet access, only to run what the user allowed:\n${allow.map((x) => '- ' + x.command).join('\n')}\n`
-        : '\nYou have no internet access here, so installing packages can\'t work. When the work needs it, try the exact command once, then stop and say so in "found". Don\'t delete files unless the user asked for it.\n';
+  const system = rules + '\n';
+  const more = mode !== 'code' ? '' : net ? withNet(allow) : NO_NET;
   const was = session && agent.data.told?.[session];
   const r = edition(system);
   const full = !knows(was, mode, net, r);
-  const rules = full ? `${system}${more}` : AGAIN[mode] + '\n';
-  return new Promise((done) => {
-    const out = {
-      session: null,
-      text: '',
-      all: '',
-      error: null,
-      denied: [],
-      touched: [],
-      model: options.cxModel || '',
-    };
-    const child = programs.start(
-      'codex',
-      argsFor(agent.root, mode, { session, fork, net, model: options.cxModel, effort: options.cxEffort }),
-      { cwd: agent.root, stdio: ['pipe', 'pipe', 'pipe'] },
-    );
-    if (!child) return done({ ...out, error: 'missing' });
-    agent.live.set(key, child);
-    let rest = '';
-    let err = '';
-    let bad = '';
-    let final = '';
-    let said = '';
-    let over = false;
-    let used = null;
-    const finish = (code) => {
-      if (over) return;
-      over = true;
-      agent.live.delete(key);
+  const out = { ...result(), model: options.cxModel || '' };
+  let bad = '';
+  let trouble = ''; // it may still recover from this
+  let final = '';
+  let said = '';
+  let used = null;
+
+  const speaks = ({ text, phase }) => {
+    said = text;
+    out.all += text + '\n';
+    if (phase === 'final_answer') final = text;
+    on({ k: 'said', t: agent.plain(text).slice(0, 200) });
+  };
+
+  /* A command that failed because it needs the internet is one you can allow */
+  const ranCommand = (item, started, completed) => {
+    const command = bare(str(item.command, 2000));
+    if (started) return on({ k: kindOf(command), t: str(command, 160) });
+    if (!completed) return;
+    if (mode === 'design') on({ k: 'draw', t: '' });
+    if (mode !== 'code' || net || NEVER.test(command)) return;
+    const declined = item.status === 'declined';
+    const failed = declined || item.status === 'failed' || (item.exit_code != null && item.exit_code !== 0);
+    const offline = declined || INSTALL.test(command) || OFFLINE.test(str(item.aggregated_output, 20_000));
+    if (failed && offline && !out.denied.some((d) => d.command === command))
+      out.denied.push({ tool: 'Bash', command: str(command.replace(/\s*\n\s*/g, ' '), 500), net: true });
+  };
+
+  const changedFiles = (changes, completed) => {
+    for (const change of changes) {
+      const file = inProject(agent.root, str(change.path, 1000));
+      if (!file) continue;
+      if (completed) out.touched.push(file);
+      on({ k: 'edit', t: str(file, 160) });
+    }
+  };
+
+  const didSomething = (item, started, completed) => {
+    if (item.type === 'agent_message') {
+      if (completed && item.text?.trim()) speaks(item);
+    } else if (item.type === 'command_execution') ranCommand(item, started, completed);
+    else if (item.type === 'file_change' && Array.isArray(item.changes))
+      changedFiles(item.changes, completed);
+    else if (item.type === 'web_search') on({ k: 'web', t: str(item.query, 160) });
+    else if (/tool_call|todo_list/.test(item.type || '')) on({ k: 'work', t: str(item.tool || '', 160) });
+  };
+
+  return runAgent({
+    name: 'codex',
+    args: argsFor(agent.root, mode, { session, fork, net, model: options.cxModel, effort: options.cxEffort }),
+    cwd: agent.root,
+    input: `<how_to_work>\n${full ? system + more : AGAIN[mode] + '\n'}</how_to_work>\n\n${prompt}`,
+    live: agent.live,
+    key,
+    out,
+    read(event) {
+      if (event.type === 'thread.started') out.session = str(event.thread_id, 80) || null;
+      else if (event.type === 'turn.completed') used = event.usage;
+      else if (event.type === 'turn.failed') bad = str(event.error?.message, 2000) || 'failed';
+      else if (event.type === 'error') trouble = str(event.message, 2000);
+      else didSomething(event.item || {}, event.type === 'item.started', event.type === 'item.completed');
+    },
+    end(code, errors, stopped) {
       out.text = final || said;
-      if (child.stoppedByUser) out.error = 'stopped';
+      if (stopped) out.error = 'stopped';
       else if (bad || (!out.text && !out.error)) {
-        const m =
-          bad ||
-          err
-            .replace(/^Reading .*stdin.*$/gm, '')
-            .trim()
-            .slice(-600) ||
-          `Codex ended with code ${code}`;
-        out.error = why(m);
-        out.detail = clean(m);
+        const printed = errors.replace(/^Reading .*stdin.*$/gm, '').trim();
+        const message = bad || trouble || printed.slice(-600) || `Codex ended with code ${code}`;
+        out.error = why(message);
+        out.detail = clean(message);
       }
       spent(agent, out, session, used);
       heard(agent, out, was, mode, net, full, r);
-      done(out);
-    };
-    const read = (line) => {
-      let e;
-      try {
-        e = JSON.parse(line);
-      } catch {
-        return;
-      }
-      const i = e.item || {};
-      if (e.type === 'thread.started') out.session = str(e.thread_id, 80) || null;
-      else if (e.type === 'turn.completed') used = e.usage;
-      else if (e.type === 'turn.failed') bad = str(e.error?.message, 2000) || 'failed';
-      else if (e.type === 'error')
-        err = str(e.message, 2000); // it may still recover from this
-      else if (i.type === 'agent_message' && e.type === 'item.completed' && i.text?.trim()) {
-        said = i.text;
-        out.all += i.text + '\n';
-        if (i.phase === 'final_answer') final = i.text;
-        on({ k: 'said', t: agent.plain(i.text).slice(0, 200) });
-      } else if (i.type === 'command_execution') {
-        const c = bare(str(i.command, 2000));
-        if (e.type === 'item.started') return on({ k: kindOf(c), t: str(c, 160) });
-        if (e.type !== 'item.completed') return;
-        if (mode === 'design') on({ k: 'draw', t: '' });
-        if (mode !== 'code' || NEVER.test(c)) return;
-        const failed =
-          i.status === 'declined' || i.status === 'failed' || (i.exit_code != null && i.exit_code !== 0);
-        if (
-          failed &&
-          !net &&
-          (i.status === 'declined' || INSTALL.test(c) || OFFLINE.test(str(i.aggregated_output, 20000))) &&
-          !out.denied.some((d) => d.command === c)
-        )
-          out.denied.push({ tool: 'Bash', command: str(c.replace(/\s*\n\s*/g, ' '), 500), net: true });
-      } else if (i.type === 'file_change' && Array.isArray(i.changes))
-        for (const c of i.changes) {
-          const rel = path
-            .relative(agent.root, path.resolve(agent.root, str(c.path, 1000)))
-            .split(path.sep)
-            .join('/');
-          if (rel && !rel.startsWith('..')) {
-            if (e.type === 'item.completed') out.touched.push(rel);
-            on({ k: 'edit', t: str(rel, 160) });
-          }
-        }
-      else if (i.type === 'web_search') on({ k: 'web', t: str(i.query, 160) });
-      else if (/tool_call|todo_list/.test(i.type || '')) on({ k: 'work', t: str(i.tool || '', 160) });
-    };
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d) => {
-      rest += d;
-      let n;
-      while ((n = rest.indexOf('\n')) >= 0) {
-        read(rest.slice(0, n));
-        rest = rest.slice(n + 1);
-      }
-    });
-    child.stderr.setEncoding('utf8');
-    child.stderr.on('data', (d) => {
-      err = (err + d).slice(-4000);
-    });
-    child.on('error', () => {
-      out.error = 'missing';
-      finish(1);
-    });
-    child.on('close', (c) => {
-      if (rest.trim()) read(rest);
-      finish(c);
-    });
-    child.stdin.on('error', () => {});
-    child.stdin.end(`<how_to_work>\n${rules}</how_to_work>\n\n${prompt}`);
+    },
   });
 }
 
@@ -285,20 +242,10 @@ async function account() {
 
 /* Codex keeps the list of models your account may use in a file of its own. Without it you can still type a name. */
 function models() {
-  try {
-    const l = JSON.parse(
-      fs.readFileSync(
-        path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'models_cache.json'),
-        'utf8',
-      ),
-    ).models;
-    return l
-      .filter((m) => m?.visibility === 'list' && /^[\w.:/-]{1,80}$/.test(m.slug || ''))
-      .slice(0, 40)
-      .map((m) => [m.slug, String(m.display_name || m.slug).slice(0, 60)]);
-  } catch {
-    return [];
-  }
+  return list(readJson(path.join(codexHome(), 'models_cache.json'))?.models)
+    .filter((m) => m?.visibility === 'list' && /^[\w.:/-]{1,80}$/.test(m.slug || ''))
+    .slice(0, 40)
+    .map((m) => [m.slug, String(m.display_name || m.slug).slice(0, 60)]);
 }
 
 module.exports = { run, argsFor, bare, account, models };

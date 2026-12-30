@@ -6,15 +6,11 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const desk = require('../core/desk.js');
+const { ENV, MAC, WAIT, WINDOWS, home } = require('../core/config.js');
+const { makeDir, readJson, writeJson } = require('../core/shared/disk.js');
 const { showWindow, windowGone, endWindow } = require('./browser.js');
-const file = (n) => path.join(desk.home(), n);
-const note = () => {
-  try {
-    return JSON.parse(fs.readFileSync(file('running.json'), 'utf8'));
-  } catch {
-    return null;
-  }
-};
+const file = (n) => path.join(home(), n);
+const note = () => readJson(file('running.json'));
 const alive = async (url) => {
   try {
     const u = new URL(url);
@@ -38,22 +34,24 @@ function background(env = {}) {
     windowsHide: true,
     stdio: ['ignore', log, log],
     cwd: require('os').homedir(),
-    env: { ...process.env, PL0T_RUN: '1', ...env },
+    env: { ...process.env, [ENV.run]: '1', ...env },
   }).unref();
 }
 
 function alertBox(text) {
-  if (process.platform === 'win32')
+  if (WINDOWS)
     spawnSync(
       'powershell.exe',
       [
         '-NoProfile',
         '-Command',
-        "Add-Type -AssemblyName PresentationFramework; [void][System.Windows.MessageBox]::Show($env:PL0T_SAY, 'PL0T')",
+        'Add-Type -AssemblyName PresentationFramework; [void][System.Windows.MessageBox]::Show($env:' +
+          ENV.say +
+          ", 'PL0T')",
       ],
-      { windowsHide: true, env: { ...process.env, PL0T_SAY: text } },
+      { windowsHide: true, env: { ...process.env, [ENV.say]: text } },
     );
-  else if (process.platform === 'darwin')
+  else if (MAC)
     spawnSync('osascript', [
       '-e',
       'on run a',
@@ -65,13 +63,18 @@ function alertBox(text) {
     ]);
 }
 
+/* What the icon handed over in the environment. It's taken out, so the programs PL0T starts don't get it too. */
+function handed(name) {
+  const text = process.env[name];
+  delete process.env[name];
+  return text ? JSON.parse(text) : null;
+}
+
 async function serve() {
   const { start } = require('../core/server.js');
-  const again = process.env.PL0T_AGAIN ? JSON.parse(process.env.PL0T_AGAIN) : null;
-  delete process.env.PL0T_AGAIN;
-  delete process.env.PL0T_RUN;
-  const reuse = process.env.PL0T_REUSE ? JSON.parse(process.env.PL0T_REUSE) : null;
-  delete process.env.PL0T_REUSE;
+  const again = handed(ENV.again);
+  const reuse = handed(ENV.reuse);
+  delete process.env[ENV.run];
   const tell = (x) => console.log(new Date().toISOString() + ' ' + x);
   let on;
   let pid = again?.pid || 0;
@@ -86,7 +89,7 @@ async function serve() {
     tell('Restarting for an update');
     const s = on.status();
     on.stop();
-    background({ PL0T_AGAIN: JSON.stringify({ port: s.port, key: s.key, dir: s.dir, pid }) });
+    background({ [ENV.again]: JSON.stringify({ port: s.port, key: s.key, dir: s.dir, pid }) });
     setTimeout(() => process.exit(0), 300);
   };
   for (let i = 0; ; i++)
@@ -102,8 +105,7 @@ async function serve() {
       if (e.code !== 'EADDRINUSE' || i > 40) throw e;
       await new Promise((r) => setTimeout(r, 150));
     }
-  fs.mkdirSync(desk.home(), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(file('running.json'), JSON.stringify({ url: on.url, me: process.pid }), { mode: 0o600 });
+  writeJson(file('running.json'), { url: on.url, me: process.pid });
   fs.rmSync(file('starting'), { force: true });
   tell(`Started ${require('../package.json').version}`);
   /* A mistake in one action shouldn't take the whole app down: it goes in the log */
@@ -117,8 +119,8 @@ async function serve() {
   const t = setInterval(() => {
     const s = on.status();
     if (s.watched || s.loading || s.busy) return;
-    const closed = !s.pages && s.quiet > 6000;
-    const lost = s.quiet > 20000 && windowGone(pid);
+    const closed = !s.pages && s.quiet > WAIT.closed;
+    const lost = s.quiet > WAIT.lost && windowGone(pid);
     if (closed || lost) {
       clearInterval(t);
       endWindow();
@@ -128,8 +130,8 @@ async function serve() {
 }
 
 async function main() {
-  if (process.env.PL0T_RUN) return serve();
-  fs.mkdirSync(desk.home(), { recursive: true, mode: 0o700 });
+  if (process.env[ENV.run]) return serve();
+  makeDir(home());
   const up = note();
   if (up?.url && (await alive(up.url))) {
     showWindow(up.url);
@@ -139,7 +141,7 @@ async function main() {
   let reuse = {};
   try {
     const u = new URL(up.url);
-    reuse = { PL0T_REUSE: JSON.stringify({ port: +u.port, key: u.searchParams.get('key') }) };
+    reuse = { [ENV.reuse]: JSON.stringify({ port: +u.port, key: u.searchParams.get('key') }) };
   } catch {
     /* a normal start */
   }

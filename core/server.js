@@ -7,6 +7,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { HOST, MOST, WAIT } = require('./config.js');
+const { whenQuiet } = require('./shared/values.js');
 const { readProject, SKIP } = require('./project.js');
 const { Git } = require('./git.js');
 const { Hub, repos, download, stopDownload, downloading } = require('./github.js');
@@ -34,25 +36,13 @@ function openProject(dir, send) {
   agent.keepPlans();
   const preview = new Preview(dir, agent.dir, send);
   const design = (agent.design = new Design(dir, agent.dir, send, () => preview.html().web));
-  let t1;
-  let t2;
-  let t3;
   let unwatch = () => {};
-  const poke = () => {
-    clearTimeout(t1);
-    t1 = setTimeout(() => {
-      send({ type: 'files' });
-      agent.recheck();
-    }, 250);
-  };
-  const pokePlans = () => {
-    clearTimeout(t3);
-    t3 = setTimeout(() => agent.readPlans(), 200);
-  };
-  const pokeGit = () => {
-    clearTimeout(t2);
-    t2 = setTimeout(() => send({ type: 'git' }), 300);
-  };
+  const poke = whenQuiet(WAIT.files, () => {
+    send({ type: 'files' });
+    agent.recheck();
+  });
+  const pokePlans = whenQuiet(WAIT.plans, () => agent.readPlans());
+  const pokeGit = whenQuiet(WAIT.git, () => send({ type: 'git' }));
   try {
     unwatch = watch(dir, new Set([...SKIP].filter((x) => x !== '.pl0t')), (name) => {
       const p = name.split(path.sep);
@@ -79,9 +69,7 @@ function openProject(dir, send) {
     preview,
     design,
     close: () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
+      for (const timer of [poke, pokePlans, pokeGit]) timer.stop();
       unwatch();
       agent.stopAll();
       agent.flush();
@@ -105,7 +93,7 @@ function start(
   let now = null;
   let seen = Date.now();
   let flying = 0;
-  let coming = Date.now() + 120000; // until then a page is expected to show up
+  let coming = Date.now() + WAIT.firstPage; // until then a page is expected to show up
   /* Pages that are open. One only leaves this list when it says goodbye: a lost connection is not a closed window (a sleeping laptop, a slow project).
      Panels in windows of their own close with the main one, so its goodbye counts for all: one that crashed never says its own. */
   const pages = new Set();
@@ -115,7 +103,7 @@ function start(
     prep.busy ||
     (!!now &&
       (!!now.git.busy ||
-        now.agent.data.chats.some((c) => c.building || c.turns.some((t) => t.running)) ||
+        now.agent.busy ||
         now.agent.data.posts.some((p) => p.comments.some((c) => c.running))));
   const update = async () => {
     if (busy()) return { why: 'busy' };
@@ -169,11 +157,11 @@ function start(
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
-        ...(type === 'text/html' ? { 'Content-Security-Policy': 'frame-src http://127.0.0.1:*' } : {}),
+        ...(type === 'text/html' ? { 'Content-Security-Policy': `frame-src http://${HOST}:*` } : {}),
       });
       res.end(body);
     };
-    if (host !== '127.0.0.1' && host !== 'localhost') return reply(403, 'text/plain', 'Local only');
+    if (host !== HOST && host !== 'localhost') return reply(403, 'text/plain', 'Local only');
     if (url.pathname.startsWith('/api/')) {
       if (url.searchParams.get('key') !== key) return reply(403, 'text/plain', 'Wrong key');
       const json = (x) => reply(200, 'application/json', JSON.stringify(x));
@@ -253,7 +241,7 @@ function start(
         req.setEncoding('utf8');
         req.on('data', (d) => {
           body += d;
-          if (body.length > 2e6) req.destroy();
+          if (body.length > MOST.request) req.destroy();
         });
         req.on('end', async () => {
           let b;
@@ -274,7 +262,7 @@ function start(
             place: () => prep.place(b),
             link: () => prep.link(b),
             cut: () => prep.cut(b),
-            stop: () => prep.agent.stop(b.id),
+            stop: () => prep.stop(b),
             edit: () => prep.edit(b),
             lines: () => prep.lines(b),
             back: () => prep.back(b),
@@ -360,7 +348,7 @@ function start(
       return reply(404, 'text/plain', 'Not found');
     if (name !== 'index.html' || url.searchParams.get('key') !== key)
       return reply(200, type, fs.readFileSync(path.join(UI, name)));
-    if (name === 'index.html') coming = Date.now() + 60000;
+    if (name === 'index.html') coming = Date.now() + WAIT.nextPage;
     reply(
       200,
       type,
@@ -377,9 +365,9 @@ function start(
   });
   return new Promise((ok, no) => {
     server.on('error', no);
-    server.listen(port, '127.0.0.1', () =>
+    server.listen(port, HOST, () =>
       ok({
-        url: `http://127.0.0.1:${server.address().port}/?key=${key}`,
+        url: `http://${HOST}:${server.address().port}/?key=${key}`,
         status: () => ({
           port: server.address()?.port,
           key,

@@ -5,14 +5,15 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { spawn, execFileSync } = require('child_process');
-const desk = require('../core/desk.js');
+const { ENV, MAC, WINDOWS, home } = require('../core/config.js');
+const { makeDir } = require('../core/shared/disk.js');
 const { openOut } = require('../core/programs.js');
 
 function candidates() {
   const e = process.env;
   const h = os.homedir();
-  if (e.PL0T_BROWSER) return [e.PL0T_BROWSER];
-  if (process.platform === 'win32')
+  if (e[ENV.browser]) return [e[ENV.browser]];
+  if (WINDOWS)
     return [
       'Google\\Chrome\\Application\\chrome.exe',
       'Microsoft\\Edge\\Application\\msedge.exe',
@@ -20,7 +21,7 @@ function candidates() {
     ].flatMap((x) =>
       [e.ProgramFiles, e['ProgramFiles(x86)'], e.LOCALAPPDATA].filter(Boolean).map((d) => path.join(d, x)),
     );
-  if (process.platform === 'darwin')
+  if (MAC)
     return ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Chromium'].flatMap((n) =>
       ['/Applications', path.join(h, 'Applications')].map((d) => `${d}/${n}.app/Contents/MacOS/${n}`),
     );
@@ -51,13 +52,13 @@ const isFile = (p) => {
    When that browser was already running, the new process hands over to it and ends at once: then handed() is called, because its number says nothing. */
 function showWindow(url, handed = () => {}) {
   const file = candidates().find(isFile);
-  const dir = path.join(desk.home(), 'window');
+  const dir = path.join(home(), 'window');
   if (!file) {
     openOut(url);
     return 0;
   }
   const first = !fs.existsSync(dir);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  makeDir(dir);
   const c = spawn(
     file,
     [
@@ -67,7 +68,7 @@ function showWindow(url, handed = () => {}) {
       '--no-default-browser-check',
       '--disable-background-mode',
       '--hide-crash-restore-bubble',
-      ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
+      ...(MAC ? ['--use-mock-keychain'] : []),
       ...(first ? ['--window-size=1440,900'] : []),
     ],
     { stdio: 'ignore', detached: true },
@@ -84,7 +85,7 @@ function showWindow(url, handed = () => {}) {
 /* On Mac and Linux the browser notes its real process number in its profile folder */
 const lockPid = () => {
   try {
-    return +/-(\d+)$/.exec(fs.readlinkSync(path.join(desk.home(), 'window', 'SingletonLock')))[1];
+    return +/-(\d+)$/.exec(fs.readlinkSync(path.join(home(), 'window', 'SingletonLock')))[1];
   } catch {
     return 0;
   }
@@ -104,8 +105,8 @@ function windowGone(pid) {
 
 /* On a Mac, a browser stays in the Dock after its last window closes. This ends PL0T's own one, and only that: it goes by the profile folder. */
 function endWindow() {
-  if (process.platform === 'win32') return;
-  const dir = path.join(desk.home(), 'window');
+  if (WINDOWS) return;
+  const dir = path.join(home(), 'window');
   try {
     const pid = lockPid();
     if (

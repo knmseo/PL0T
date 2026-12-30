@@ -299,6 +299,18 @@ const tests = {
     await go;
     assert.equal(A.data.chats[0].turns[0].error, 'stopped');
   },
+  async 'stopping right after sending counts, before there is a program to stop'() {
+    const before = runs().length;
+    const go = A.say({ mode: 'code', text: 'slow start' });
+    const turn = () => A.data.chats[0].turns.at(-1);
+    while (!turn()?.running || turn().text !== 'slow start') await new Promise((r) => setImmediate(r));
+    assert.equal(A.live.size, 0); // still saving the project for undo
+    A.stop(turn().id);
+    await go;
+    assert.equal(turn().error, 'stopped');
+    assert.equal(runs().length, before); // it never started
+    assert.equal(A.halted.size, 0);
+  },
   async 'an answer in the older shape still gives a plan'() {
     await A.say({ mode: 'plan', text: 'the old way' });
     const c = A.data.chats[0];

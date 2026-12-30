@@ -83,8 +83,7 @@ const BINARY = new Set([
   'wasm',
 ]);
 const SECRET = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12|pfx)|id_(rsa|ed25519).*|credentials.*\.json)$/i;
-const MAX_READ = 1.5e6;
-const MAX_TEXT = 4e5;
+const { MOST } = require('./config.js');
 
 const git = (root, ...args) => {
   try {
@@ -95,7 +94,7 @@ const git = (root, ...args) => {
         encoding: 'utf8',
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'ignore'],
-        maxBuffer: 3e7,
+        maxBuffer: MOST.output,
         env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
       },
     );
@@ -183,7 +182,7 @@ function readFile(root, p) {
   const lang = LANG[ext] || 'Other';
   const out = { path: p, lang, size: st.size, lines: 0, ...others.base() };
   if (SECRET.test(p)) out.hidden = true;
-  else if (!BINARY.has(ext) && st.size <= MAX_READ) {
+  else if (!BINARY.has(ext) && st.size <= MOST.readFile) {
     const buf = fs.readFileSync(full);
     if (!buf.subarray(0, 4000).includes(0)) {
       const text = buf
@@ -191,7 +190,7 @@ function readFile(root, p) {
         .replace(/^\uFEFF/, '')
         .replace(/\r\n?/g, '\n');
       out.lines = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
-      if (text.length <= MAX_TEXT && lang !== 'Image') out.text = text;
+      if (text.length <= MOST.showFile && lang !== 'Image') out.text = text;
       try {
         if (lang === 'JavaScript' || lang === 'TypeScript') Object.assign(out, readScript(p, text));
         else if (lang === 'HTML') Object.assign(out, others.html(p, text));

@@ -17,7 +17,7 @@ const SKETCH = [
 ];
 const ALONE = SKETCH.slice(0, 9);
 const K = { tree: null, at: null, from: '', root: null, drag: null, placed: { panes: {}, bars: [] } };
-const named = () => store.get('layouts', []).filter((l) => l && l.name && Tiles.valid(l.tree, SKETCH));
+const named = () => store.get('layouts').filter((l) => l && l.name && Tiles.valid(l.tree, SKETCH));
 const paneNames = (tree) =>
   Tiles.leaves(tree)
     .filter((x) => SKETCH.includes(x))
@@ -78,7 +78,7 @@ function carryOnLayout() {
 }
 
 function closeAll() {
-  S.saved = store.get('tiles:' + here(), null);
+  S.saved = store.get('tiles:' + here());
   K.root = null;
   Object.assign(S, { full: null, docs: [], act: null, last: null, tree: null, off: new Set(FIXED) });
   S.pins.clear();
@@ -132,7 +132,7 @@ const keepSketch = (root = here()) => store.set('sketch', { root, tree: K.tree, 
 
 /* Starts as what was open last. Changes you made here but didn't open yet are kept; a new project starts with your last arrangement. */
 function loadSketch() {
-  const s = store.get('sketch', null);
+  const s = store.get('sketch');
   const ok = s && (!s.tree || Tiles.valid(s.tree, SKETCH));
   const mine = ok && (s.root === here() || !S.saved?.tree);
   K.root = here();
@@ -191,8 +191,6 @@ function drawSketch() {
   const m = $('main');
   el.style.aspectRatio = Math.max(0.8, Math.min(2, m.clientWidth / (m.clientHeight || 1)));
   const p = (K.placed = Tiles.place(K.tree, sketchBox(), 6));
-  const box = (e, b) =>
-    Object.assign(e.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
   for (const e of el.querySelectorAll('.tile')) if (!p.panes[e.dataset.k]) e.remove();
   for (const [id, b] of Object.entries(p.panes)) {
     let e = el.querySelector(`.tile[data-k="${id}"]`);
@@ -205,7 +203,7 @@ function drawSketch() {
       e.innerHTML = `<b>${w('p_' + id)}</b><button class="sx" data-ar="take" tabindex="-1" title="${w('y_take')}" aria-label="${w('y_take')}: ${w('p_' + id)}">x</button>`;
       $('sdrop').before(e);
     }
-    box(e, b);
+    putAt(e, b);
   }
   const old = [...el.querySelectorAll('.split')];
   old.slice(p.bars.length).forEach((x) => x.remove());
@@ -217,7 +215,7 @@ function drawSketch() {
     }
     e.className = 'split ' + b.dir + (K.drag?.bar === b.path ? ' on' : '');
     e.dataset.path = b.path;
-    box(e, b);
+    putAt(e, b);
   });
   $('sempty').hidden = !!K.tree;
   for (const b of document.querySelectorAll('#empty [data-add]'))
@@ -357,12 +355,7 @@ addEventListener('pointermove', (e) => {
   $('sdrop').hidden = !at;
   if (at) {
     const b = Tiles.preview(at.target ? K.placed.panes[at.target] : box, at.side, at.target ? 0.5 : 0.35);
-    Object.assign($('sdrop').style, {
-      left: b.x + 'px',
-      top: b.y + 'px',
-      width: b.w + 'px',
-      height: b.h + 'px',
-    });
+    putAt($('sdrop'), b);
   }
 });
 
@@ -398,7 +391,7 @@ function startKey(e) {
   const el = $('empty');
   const c = e.code;
   const m = /^(?:Digit|Numpad)([1-9])$/.exec(c);
-  const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[c];
+  const way = ARROWS[c];
   const tile = document.activeElement?.closest('.tile');
   const done = () => {
     e.preventDefault();

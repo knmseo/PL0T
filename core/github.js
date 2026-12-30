@@ -6,7 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const programs = require('./programs.js');
 const desk = require('./desk.js');
-const list = (x) => (Array.isArray(x) ? x : []);
+const { MINUTE, MOST, WAIT } = require('./config.js');
+const { atMost, list } = require('./shared/values.js');
 const when = (t) => (t ? Date.parse(t) : 0);
 const num = (n) => {
   n = Number(n);
@@ -51,7 +52,7 @@ async function ask(method, where, body) {
       ...(body ? ['--input', '-'] : []),
     ],
     {
-      timeout: 45000,
+      timeout: WAIT.github,
       input: body ? JSON.stringify(body) : undefined,
       env: { GH_PROMPT_DISABLED: '1', NO_COLOR: '1', GH_NO_UPDATE_NOTIFIER: '1' },
     },
@@ -91,6 +92,9 @@ async function pages(where, most = 5) {
   return out;
 }
 
+const listOf = (s, what, state, most) =>
+  `repos/${s.base.repo}/${what}?state=${state === 'closed' ? 'closed' : 'open'}&sort=updated&direction=desc&per_page=${most}`;
+
 class Hub {
   constructor(git, send) {
     this.git = git;
@@ -112,7 +116,7 @@ class Hub {
     const mine = hub.find((r) => r.name === 'origin') || hub.find((r) => r.name !== 'upstream') || hub[0];
     const up = hub.find((r) => r.name === 'upstream' && r !== mine);
     const key = [mine?.repo, up?.repo, rs.length].join();
-    if (!again && this.kept?.key === key && Date.now() - this.kept.at < 300000) return this.kept.s;
+    if (!again && this.kept?.key === key && Date.now() - this.kept.at < 5 * MINUTE) return this.kept.s;
     const keep = (s) => {
       this.kept = s.why ? null : { key, at: Date.now(), s };
       return s;
@@ -185,10 +189,7 @@ class Hub {
   async prs(state) {
     const s = await this.need();
     if (!s) return { why: 'nothere' };
-    const r = await ask(
-      'GET',
-      `repos/${s.base.repo}/pulls?state=${state === 'closed' ? 'closed' : 'open'}&sort=updated&direction=desc&per_page=60`,
-    );
+    const r = await ask('GET', listOf(s, 'pulls', state, 60));
     if (!r.ok) return r;
     const h = (await this.git.status()).head;
     const rows = r.data.map(this.one(s));
@@ -202,10 +203,7 @@ class Hub {
   async issues(state) {
     const s = await this.need();
     if (!s) return { why: 'nothere' };
-    const r = await ask(
-      'GET',
-      `repos/${s.base.repo}/issues?state=${state === 'closed' ? 'closed' : 'open'}&sort=updated&direction=desc&per_page=100`,
-    );
+    const r = await ask('GET', listOf(s, 'issues', state, 100));
     return r.ok ? { rows: r.data.filter((x) => !x.pull_request).map(this.one(s)) } : r;
   }
 
@@ -233,7 +231,7 @@ class Hub {
     let p = await ask('GET', at);
     if (!p.ok) return p;
     if (p.data.state === 'open' && p.data.mergeable == null) {
-      await new Promise((ok) => setTimeout(ok, 1500));
+      await new Promise((ok) => setTimeout(ok, WAIT.githubAgain));
       const q = await ask('GET', at);
       if (q.ok) p = q;
     }
@@ -534,7 +532,7 @@ const DO = {
     const r = await programs.run(
       'gh',
       ['pr', 'ready', String(num(n)), '-R', s.base.repo, ...(draft ? ['--undo'] : [])],
-      { timeout: 45000, env: { GH_PROMPT_DISABLED: '1' } },
+      { timeout: WAIT.github, env: { GH_PROMPT_DISABLED: '1' } },
     );
     return r.code === 0 ? { ok: true } : { why: 'failed', said: r.err.trim() };
   },
@@ -569,7 +567,7 @@ const DO = {
     if (repo.toLowerCase() === s.base.repo.toLowerCase()) return { why: 'ownrepo' };
     for (let i = 0; i < 20; i++) {
       if ((await ask('GET', 'repos/' + repo)).ok) break;
-      await new Promise((ok) => setTimeout(ok, 1500));
+      await new Promise((ok) => setTimeout(ok, WAIT.githubAgain));
     }
     const g = await this.git.act({
       op: 'useFork',
@@ -667,15 +665,15 @@ async function download({ from, to }, send) {
       if (!c) return done({ why: 'nogit' });
       getting = c;
       let err = '';
-      let last = 0;
+      let part = null;
+      const tell = atMost(WAIT.download, () =>
+        send({ type: 'download', download: { name, part: part[1], n: +part[2] } }),
+      );
       c.stderr.setEncoding('utf8');
       c.stderr.on('data', (d) => {
-        err = (err + d).slice(-4000);
-        const p = [...d.matchAll(/(Receiving objects|Resolving deltas|Updating files):\s+(\d+)%/g)].pop();
-        if (p && Date.now() - last > 200) {
-          last = Date.now();
-          send({ type: 'download', download: { name, part: p[1], n: +p[2] } });
-        }
+        err = (err + d).slice(-MOST.errors);
+        part = [...d.matchAll(/(Receiving objects|Resolving deltas|Updating files):\s+(\d+)%/g)].pop();
+        if (part) tell();
       });
       c.on('error', () => done({ why: 'nogit' }));
       c.on('close', (code) =>

@@ -6,7 +6,7 @@ const SIZES = { fill: null, phone: [390, 844], tablet: [820, 1180], desktop: [14
 const FR = {}; // the frames, by panel
 const PV = { s: null, at: '/', title: '', errs: [], open: '', setup: false, asked: false };
 const D = { d: null, screen: null, asked: false, pick: false };
-const sizeOf = (id) => store.get('size:' + id, 'fill');
+const sizeOf = (id) => store.get('size:' + id);
 
 function frameOf(id) {
   const host = bodyOf(id);
@@ -177,7 +177,7 @@ async function loadPreview() {
     PV.asked = false;
     return;
   }
-  const kept = store.get('preview:' + here(), null);
+  const kept = store.get('preview:' + here());
   if (PV.at === '/')
     PV.at = kept || (PV.s.kind === 'files' && !PV.s.pages.includes('/index.html') && PV.s.pages[0]) || '/';
   drawPreview();
@@ -420,7 +420,7 @@ async function loadDesign() {
     D.asked = false;
     return;
   }
-  const k = store.get('design:' + here(), null);
+  const k = store.get('design:' + here());
   if (!D.screen) D.screen = screens().some((s) => s.id === k) ? k : screens()[0]?.id || null;
   drawDesign();
   drawTalk();

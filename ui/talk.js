@@ -28,7 +28,9 @@ const api = async (what, body = {}) => {
   if (!r.ok) throw Error(await r.text());
   return r.json();
 };
-const agentOptions = () => ({ ...store.get('agent', {}), engine: ENGINE });
+/* The one you used last comes first */
+const chatsByUse = () => [...T.chats].sort((a, b) => (b.active || b.at) - (a.active || a.at));
+const agentOptions = () => ({ ...store.get('agent'), engine: ENGINE });
 /* Who answers next. Only shown when there is a choice. Both see the same chat, plan and files: the one that joins is told what was said. */
 const engineBtn = () =>
   HAS.codex || ENGINE === 'codex'
@@ -37,7 +39,7 @@ const engineBtn = () =>
 
 function setEngine(e) {
   if (e === ENGINE) return;
-  store.set('agent', { ...store.get('agent', {}), engine: e });
+  store.set('agent', { ...store.get('agent'), engine: e });
   findEngine();
   drawAll();
   if (!$('settings').hidden) drawSettings();
@@ -336,10 +338,6 @@ function put(el, html) {
   el.querySelectorAll('textarea').forEach(tall);
 }
 
-const tall = (t) => {
-  t.style.height = 'auto';
-  t.style.height = Math.min(220, t.scrollHeight + 2) + 'px';
-};
 setInterval(() => {
   for (const c of document.querySelectorAll('.clock')) {
     const s = Math.max(0, Math.round((Date.now() - c.dataset.since) / 1000));
@@ -582,7 +580,7 @@ const modelName = (m) => {
 
 function tokensHtml(u) {
   if (!u || !(u.fresh + u.again + u.out)) return '';
-  const all = store.get('tokens', false);
+  const all = store.get('tokens');
   const n = (x) => `<b>${kilo(x)}</b>`;
   const n2 = (x) => `<b>${esc(x)}</b>`;
   return `<button class="tok" data-tokens aria-expanded="${all}" title="${w('tk_why')}">${all ? `${u.model ? n2(modelName(u.model)) + ', ' : ''}${w('tk_fresh')} ${n(u.fresh)}, ${w('tk_again')} ${n(u.again)}, ${w('tk_out')} ${n(u.out)}` : lang === 'ko' ? `${w('tk')} ${kilo(u.fresh + u.out)}` : `${kilo(u.fresh + u.out)} ${w('tk')}`}</button>`;
@@ -591,7 +589,7 @@ function tokensHtml(u) {
 document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-tokens]')) return;
   e.preventDefault();
-  store.set('tokens', !store.get('tokens', false));
+  store.set('tokens', !store.get('tokens'));
   R.on ? drawPrep() : drawTalk();
 });
 const diffText = (d) =>
@@ -1141,11 +1139,7 @@ function stopRun() {
 
 // ---------- what clicks, typing and forms do ----------
 $('main').addEventListener('input', (e) => {
-  const k = e.target.dataset.keep;
-  if (!k) return;
-  T.draft[k] = e.target.value;
-  if (k.startsWith('answer:')) countAnswers(turnOf2(k.split(':')[1]));
-  if (e.target.matches('textarea')) tall(e.target);
+  const k = keepTyped(e);
   if (k === 'findpost' && !e.isComposing) {
     T.find = e.target.value;
     drawTalk();
@@ -1166,36 +1160,7 @@ $('main').addEventListener('submit', (e) => {
   }
 });
 
-/* The box is empty the moment you send. Waiting for the answer first isn't safe: the page can be drawn again meanwhile, with a new box in it.
-   When it couldn't be sent, your words come back, in front of what you typed since. */
-async function sendBox(key, send) {
-  const was = T.draft[key] || '';
-  const fill = (x) => {
-    if (x) T.draft[key] = x;
-    else delete T.draft[key];
-    for (const f of document.querySelectorAll(`[data-keep="${CSS.escape(key)}"]`)) {
-      f.value = x;
-      if (f.matches('textarea')) tall(f);
-    }
-  };
-  fill('');
-  let ok = false;
-  try {
-    ok = await send(was.trim());
-  } finally {
-    if (!ok && was) fill([was, T.draft[key]].filter(Boolean).join('\n'));
-  }
-  return ok;
-}
-
 async function submitTalk(form) {
-  const v = (k) => (T.draft[k] || '').trim();
-  const clear = (...ks) => {
-    for (const k of ks) {
-      delete T.draft[k];
-      for (const x of document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`)) x.value = '';
-    }
-  };
   if (form === 'chat') {
     const t = chatNow()?.turns.at(-1);
     const set = t?.report?.asks.length ? answersText(t) : '';
@@ -1207,16 +1172,16 @@ async function submitTalk(form) {
     return;
   }
   if (form === 'post') {
-    if (!v('title')) return;
+    if (!draftOf('title')) return;
     const r = await api('post', {
-      title: v('title'),
-      text: v('body'),
+      title: draftOf('title'),
+      text: draftOf('body'),
       refs: T.refs.ask,
       options: agentOptions(),
       chat: T.chat,
-    }).catch((x) => say(x.message, 5000));
+    }).catch(complain);
     if (r?.post) {
-      clear('title', 'body');
+      ['title', 'body'].forEach((key) => setDraft(key));
       T.refs.ask = [];
       T.writing = false;
       T.post = r.post;
@@ -1226,7 +1191,7 @@ async function submitTalk(form) {
     return;
   }
   const id = form.slice(6);
-  if (!v(form)) return;
+  if (!draftOf(form)) return;
   const ok = await sendBox(
     form,
     async (x1) =>
@@ -1248,7 +1213,7 @@ async function submitTalk(form) {
               : ''),
           options: agentOptions(),
           chat: T.chat,
-        }).catch((x) => say(x.message, 5000))
+        }).catch(complain)
       )?.comment,
   );
   if (ok) {
@@ -1298,7 +1263,7 @@ $('main').addEventListener('click', async (e) => {
   const p = T.posts.find((x) => x.id === T.post);
   const has = (k) => k in d;
   const go = (a, b) => {
-    api(a, b).catch((x) => say(x.message, 5000));
+    api(a, b).catch(complain);
   };
   if (has('unref')) {
     T.refs[t.closest('.pane').dataset.pane].splice(+d.unref, 1);
@@ -1339,14 +1304,9 @@ $('main').addEventListener('click', async (e) => {
   else if (has('pick')) {
     const [id, i, j] = d.pick.split(':');
     const x = c.turns.find((y) => y.id === id);
-    const a = x.report.asks[i];
     const ds = x.design && { screen: x.design.screen, version: x.design.version || x.design.from };
-    if (x.report.asks.length > 1) {
-      const k = (T.picks[id] ||= {});
-      if (k[i] === +j) delete k[i];
-      else k[i] = +j;
-      drawTalk();
-    } else if (await sendChat(pickText(x, i, j), { refs: [], mode: x.mode, ...(ds ? { design: ds } : {}) }))
+    if (markAnswer(x, i, j)) drawTalk();
+    else if (await sendChat(pickText(x, i, j), { refs: [], mode: x.mode, ...(ds ? { design: ds } : {}) }))
       dropAnswers(x);
   } else if (has('answers')) sendAnswers(c.turns.find((y) => y.id === d.answers));
   else if (has('again')) {
@@ -1426,33 +1386,6 @@ $('main').addEventListener('click', async (e) => {
   }
 });
 
-/* Yes-or-no question, in the app rather than the browser's own box */
-function sure(text, yes = w('yes')) {
-  return new Promise((ok) => {
-    const b = document.createElement('div');
-    b.className = 'sure';
-    b.innerHTML = `<div role="alertdialog" aria-modal="true"><p>${esc(text)}</p><div class="acts"><button data-n>${w('cancel')}</button><button class="main" data-y>${esc(yes)}</button></div></div>`;
-    const end = (v) => {
-      b.remove();
-      removeEventListener('keydown', k, true);
-      ok(v);
-    };
-    const k = (e) => {
-      if (e.code === 'Escape') {
-        e.stopPropagation();
-        end(false);
-      }
-    };
-    b.onclick = (e) => {
-      if (e.target.closest('[data-y]')) end(true);
-      else if (e.target === b || e.target.closest('[data-n]')) end(false);
-    };
-    addEventListener('keydown', k, true);
-    document.body.append(b);
-    b.querySelector('[data-y]').focus();
-  });
-}
-
 /* Pointing at a step shows its files on the map */
 const hintFiles = (list, n) => {
   const want = new Set(list.filter((f) => files.has(f)).map(visible));
@@ -1469,9 +1402,8 @@ function takeTalk(d, root) {
   talkOf = root;
   T.chats = d.chats || [];
   T.posts = d.posts || [];
-  T.chat = store.get('chat:' + root, null);
-  if (!chatNow())
-    T.chat = [...T.chats].sort((a, b) => (b.active || b.at) - (a.active || a.at))[0]?.id || null;
+  T.chat = store.get('chat:' + root);
+  if (!chatNow()) T.chat = chatsByUse()[0]?.id || null;
 }
 
 function hear(m) {

@@ -3,6 +3,7 @@
 /* Puts PL0T on the desktop. Run through "Add to desktop". Running it again replaces the old icon, for example after moving this folder. */
 const fs = require('fs');
 const path = require('path');
+const { MAC, WINDOWS } = require('../core/config.js');
 const os = require('os');
 const { execFileSync, spawn } = require('child_process');
 const open = path.join(__dirname, 'open.js');
@@ -58,8 +59,8 @@ function mac(desk = path.join(os.homedir(), 'Desktop')) {
 
 module.exports = { mac, steady };
 if (require.main === module) {
-  if (process.platform === 'win32') windows();
-  else if (process.platform === 'darwin') mac();
+  if (WINDOWS) windows();
+  else if (MAC) mac();
   else {
     console.log(`Desktop icons are made on Windows and Mac. Here, run: node "${open}"`);
     process.exit(0);

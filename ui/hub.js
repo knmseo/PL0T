@@ -72,14 +72,7 @@ async function lookHub(v) {
     T.draft.prtitle ||= G.d.title;
     T.draft.prbody ||= G.d.body;
   }
-  if (v.hub === 'pr' && G.d?.files) {
-    S.pick = null;
-    S.lit = new Set(G.d.files.map((f) => inMap(f.path)).filter(Boolean));
-    S.litName = 'pr';
-    paint();
-    drawInfo();
-    drawBars();
-  }
+  if (v.hub === 'pr' && G.d?.files) lightUp(G.d.files, 'pr');
   drawGit();
   drawTitles();
   if (!same) bodyOf('diff').querySelector('.scroll').scrollTop = 0;
@@ -87,19 +80,8 @@ async function lookHub(v) {
 
 async function hubDo(op, b = {}, done = '') {
   if (G.now) return {};
-  G.now = op;
-  G.err = null;
-  drawGit();
-  let r;
-  try {
-    r = await api('hub', { op, ...b });
-  } catch (e) {
-    r = { why: 'failed', said: e.message };
-  }
-  G.now = '';
-  if (r.ok) {
-    if (done) say(done, 3000);
-  } else G.err = { op, b, ...r };
+  const r = await runOp('hub', op, b);
+  if (r.ok && done) say(done, 3000);
   await loadGit();
   if (isHub(G.view) && r.ok) {
     await loadHubView();
@@ -521,36 +503,31 @@ $('main').addEventListener('submit', async (e) => {
   e.preventDefault();
   const how = e.submitter?.value || 'comment';
   const p = G.d;
-  const val = (k) => (T.draft[k] || '').trim();
-  const clear = (...ks) => {
-    for (const k of ks) {
-      delete T.draft[k];
-      for (const x of document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`)) x.value = '';
-    }
-  };
   if (form === 'newpr') {
     const r = await hubDo(
       'create',
-      { title: val('prtitle'), body: val('prbody'), base: p.base, draft: how === 'draft' },
+      { title: draftOf('prtitle'), body: draftOf('prbody'), base: p.base, draft: how === 'draft' },
       w('u_created'),
     );
     if (r.ok) {
-      clear('prtitle', 'prbody');
+      setDraft('prtitle');
+      setDraft('prbody');
       loadList();
       lookHub({ hub: 'pr', n: r.n });
     }
     return;
   }
   if (form === 'newissue') {
-    const r = await hubDo('newIssue', { title: val('istitle'), body: val('isbody') }, w('u_posted'));
+    const r = await hubDo('newIssue', { title: draftOf('istitle'), body: draftOf('isbody') }, w('u_posted'));
     if (r.ok) {
-      clear('istitle', 'isbody');
+      setDraft('istitle');
+      setDraft('isbody');
       loadList();
       lookHub({ hub: 'issue', n: r.n });
     }
     return;
   }
-  const body = val(form);
+  const body = draftOf(form);
   if (!body && how !== 'approve') {
     say(w('ge_nomessage'));
     return;
@@ -573,7 +550,7 @@ $('main').addEventListener('submit', async (e) => {
         ? await hubDo('comment', { n: p.n, body })
         : await hubDo('review', { n: p.n, how, body, sha: p.sha }, w('u_reviewed'));
   if (r.ok) {
-    clear(form);
+    setDraft(form);
     Q.note = null;
     drawDiff();
   }

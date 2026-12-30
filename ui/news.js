@@ -5,7 +5,7 @@ const N = { fresh: false, notes: null, at: 0 };
 
 /* Looks when a window opens, and every six hours while it stays open. Only in PL0T's own window, which can also restart itself. */
 async function lookForNews() {
-  const was = store.get('version', '');
+  const was = store.get('version');
   if (window.VERSION && was !== window.VERSION) {
     N.fresh = !!was || H.list.length > 0;
     if (!N.fresh) store.set('version', window.VERSION);
@@ -13,7 +13,7 @@ async function lookForNews() {
   }
   if (!window.WINDOW) return;
   const look = async () => {
-    if (store.get('updates', true) === false || V.state) return;
+    if (store.get('updates') === false || V.state) return;
     const v = await api('check').catch(() => null);
     if (v && !v.why) {
       V.now = v;

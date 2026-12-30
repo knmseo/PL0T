@@ -212,13 +212,20 @@ Links it can't see: names built while the program runs, and code loaded from oth
 - `core/preview.js` shows the project's page; `core/inside.js` is the script added to it; `core/design.js` keeps the mockups
 - `core/brief.js` is what an inquiry is told first: where the plan stands
 - `core/codex.js` runs Codex, in the same modes
-- `core/agent.js` runs Claude Code; `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
-- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `layout.js` where things go on the map, `planline.js` the plan line on the left, `blueprint.js` the Blueprint and `blueprint-layout.js` where its blocks and wires go, `prep.js` the Prep page and `plane.js` its open space, which knows nothing about PL0T and can be used elsewhere, `news.js` new versions and what changed, `frame.js` Preview and Design, `windows.js` panels in windows of their own, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
+- `core/config.js` holds every limit, waiting time, place and allowed command; `ui/config.js` what the page remembers and the models it offers. Change things there first
+- `core/agent.js` is what Claude and Codex are asked to do in each mode, and what comes of it. `core/claude.js` runs Claude Code; `core/run-agent.js` is what running either has in common
+- `core/shared/` has small helpers: `values.js` for ids and texts, `disk.js` for PL0T's own files
+- `core/snapshots.js` is undo; `core/programs.js` finds claude, git and gh
+- `ui/` is everything on screen: `words.js` menu text, `themes.js` colours, `commands.js` shortcuts, `tiles.js` panes, `talk.js` Chat and Inquiries, `space.js` moving and zooming in the map, blueprint and Prep, `parts.js` what several panels share, `layout.js` where things go on the map, `planline.js` the plan line on the left, `blueprint.js` the Blueprint and `blueprint-layout.js` where its blocks and wires go, `prep.js` the Prep page and `plane.js` its open space, which knows nothing about PL0T and can be used elsewhere, `news.js` new versions and what changed, `frame.js` Preview and Design, `windows.js` panels in windows of their own, `git.js` Git and Diff, `hub.js` GitHub, `settings.js` settings, `home.js` the main page, `arrange.js` arranging panels and layouts
 - `core/update.js` updates PL0T itself. The version number is the one in `package.json`. To release one, raise that number, add its notes to the top of `CHANGELOG.md` in the same shape as the others, and push. Everyone's PL0T then offers it
 - `desktop/open.js` is what the icon runs, `browser.js` its window, `shortcut.js` makes the icon
 - `test/` holds the tests. `npm test` needs nothing installed. `npm run test:screens` presses every button in a real browser and needs `npm install` once. `npm run style` checks how the code is laid out, and `npm run style:fix` puts it right. `test/prompts/` holds every text PL0T sends to Claude or Codex, so a change there never happens by accident.
 
-`vendor/typescript.js` is Microsoft's TypeScript, used as the parser, under the Apache 2.0 license.
+## License
+
+MIT: see [LICENSE](LICENSE). Use it, change it, share it, and keep the notice.
+
+`vendor/typescript.js` isn't part of that. It is Microsoft's TypeScript, used as the parser, under the Apache 2.0 license in `vendor/typescript-LICENSE.txt`.
 
 Themes use the colours of Catppuccin (AnuPpuccin), Typewriter, Things, Tokyo Night, Transparent, Gruvbox, Claude Warm and Solarized. No code from those themes is included.
 

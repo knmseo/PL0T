@@ -55,7 +55,7 @@ function f(n, s) {
 f(
   'chrome',
   `#!/bin/sh
-exec google-chrome --no-sandbox --disable-gpu --remote-debugging-port=9333 "$@"
+exec google-chrome --no-sandbox --disable-gpu --remote-debugging-port=9333 "$@" 2>> ${dir}/chrome.txt
 `,
 );
 f(
@@ -66,13 +66,18 @@ echo "$1" >> ${dir}/links
 );
 const env = {
   ...process.env,
-  DISPLAY: ':77',
+  DISPLAY: '', // filled in when the screen is ready
   HOME: path.join(dir, 'hans'),
   PL0T_HOME: path.join(dir, 'hans', '.pl0t'),
   PL0T_BROWSER: path.join(dir, 'bin', 'chrome'),
   PATH: `${dir}/bin:${process.env.PATH}`,
 };
-const x = spawn('Xvfb', [':77', '-screen', '0', '1500x960x24'], { stdio: 'ignore' });
+const x = spawn('Xvfb', ['-displayfd', '3', '-screen', '0', '1500x960x24'], {
+  stdio: ['ignore', 'ignore', fs.openSync(path.join(dir, 'screen.txt'), 'w'), 'pipe'],
+});
+/* The pretend screen takes a free number itself, and says which one once it is ready */
+let screen = '';
+x.stdio[3].on('data', (n) => (screen += n));
 const icon = () => run(['node', path.join(dir, 'PL0T', 'desktop', 'open.js')], { env: env });
 const note = () =>
   fs.existsSync(path.join(dir, 'hans', '.pl0t', 'running.json'))
@@ -107,10 +112,28 @@ async function until(fn, seconds = 12) {
   throw last ?? new Error('it took too long');
 }
 
+/** What every program involved had to say, for when the window doesn't come up. */
+function whatHappened(opened) {
+  const read = (...p) => {
+    try {
+      return fs.readFileSync(path.join(dir, ...p), 'utf8').trim();
+    } catch {
+      return '(nothing)';
+    }
+  };
+  console.log('icon:', opened.status, opened.stdout, opened.stderr);
+  console.log('PL0T:', read('hans', '.pl0t', 'log.txt'));
+  console.log('Chrome:', read('chrome.txt').slice(0, 3000));
+  console.log('screen:', x.exitCode, read('screen.txt'));
+}
+
 async function main() {
-  await sleep(1000);
-  icon();
-  const browser = await until(() => chromium.connectOverCDP('http://localhost:9333'), 20);
+  env.DISPLAY = ':' + (await until(() => screen.endsWith('\n') && screen.trim(), 30));
+  const opened = icon();
+  const browser = await until(() => chromium.connectOverCDP('http://localhost:9333'), 20).catch((e) => {
+    whatHappened(opened);
+    throw e;
+  });
   const context = browser.contexts()[0];
   let page = await until(() => context.pages().filter((q) => q.url().includes('127.0.0.1'))[0]);
   await page.waitForSelector('#home .hin');
