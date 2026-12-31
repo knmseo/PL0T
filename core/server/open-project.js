@@ -1,6 +1,7 @@
 /* One open project: its agent, its git, its preview and its folder watcher. */
 import path from 'path';
 import { Agent } from '../agent/agent.js';
+import { sweepUploads } from '../agent/attach.js';
 import { WAIT } from '../config.js';
 import { Git } from '../git/git.js';
 import { Hub } from '../git/github.js';
@@ -17,6 +18,7 @@ export function openProject(dir, send) {
   const hub = new Hub(git, send);
   agent.hold = () => git.touching;
   agent.keepPlans();
+  sweepUploads(agent, agent.data);
   const preview = new Preview(dir, agent.dir, send);
   const design = (agent.design = new Design(dir, agent.dir, send, () => preview.html().web));
   let unwatch = () => {};

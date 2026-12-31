@@ -1,7 +1,8 @@
 /* Inquiries: questions with branching replies. They only read. */
 import { MOST } from '../config.js';
-import { id, list, str } from '../shared/values.js';
+import { id, str } from '../shared/values.js';
 import { engineOf } from './agent.js';
+import { filesOf, tidyRefs } from './attach.js';
 import { brief } from './brief.js';
 import { by, refsText } from './messages.js';
 import { progress } from './run-agent.js';
@@ -14,7 +15,7 @@ export async function post(agent, { title, text, refs, options, chat }) {
     id: id(),
     title,
     text: str(text, MOST.message).trim(),
-    refs: list(refs),
+    refs: tidyRefs(agent, refs).slice(0, MOST.refs),
     at: Date.now(),
     active: Date.now(),
     solved: false,
@@ -27,7 +28,7 @@ export async function post(agent, { title, text, refs, options, chat }) {
   return { post: p.id };
 }
 
-export async function reply(agent, { post: pid, parent, text, options, chat }) {
+export async function reply(agent, { post: pid, parent, text, refs, options, chat }) {
   const p = agent.data.posts.find((x) => x.id === pid);
   text = str(text, MOST.message).trim();
   if (!p || !text) return { empty: true };
@@ -36,6 +37,7 @@ export async function reply(agent, { post: pid, parent, text, options, chat }) {
     parent: p.comments.some((x) => x.id === parent) ? parent : null,
     by: 'you',
     text,
+    refs: tidyRefs(agent, refs).slice(0, MOST.refs),
     at: Date.now(),
     up: false,
   };
@@ -75,6 +77,8 @@ async function answer(agent, p, parent, prompt, options, chat) {
   const between = path0.map(line).join('\n\n');
   const whole = `${refsText(p.refs)}The post: ${p.title}\n${p.text}\n\n${above.map(line).join('\n\n')}`;
   if (parent) prompt = from ? between || asked : whole;
+  const allFiles = filesOf([p, ...above]);
+  const files = from ? filesOf(path0) : allFiles;
   const c = {
     id: id(),
     parent,
@@ -94,10 +98,10 @@ async function answer(agent, p, parent, prompt, options, chat) {
     c.told = b.told;
     return b.say + said;
   }; // a thread that goes on already has the map
-  let r = await agent.run(c.id, 'ask', first(prompt), { session: from, fork: !!from, options }, on);
+  let r = await agent.run(c.id, 'ask', first(prompt), { session: from, fork: !!from, options, files }, on);
   if (r.error === 'lost' && from) {
     told = null;
-    r = await agent.run(c.id, 'ask', first(whole), { options }, on);
+    r = await agent.run(c.id, 'ask', first(whole), { options, files: allFiles }, on);
   } // an older Codex can't branch a conversation, so it's told the whole thread
   Object.assign(c, {
     running: false,

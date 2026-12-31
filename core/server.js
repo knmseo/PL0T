@@ -14,6 +14,7 @@ import { openProject } from './server/open-project.js';
 import { pageFile, startPage } from './server/page.js';
 import { Pages } from './server/pages.js';
 import { questionFor } from './server/questions.js';
+import { showUpload, takeUpload } from './server/uploads.js';
 import * as news from './server/update.js';
 import { readJson, startedAs } from './shared/disk.js';
 import { openOut } from './shared/programs.js';
@@ -115,10 +116,10 @@ function replies(res) {
   };
 }
 
+const ownPage = (req) => !req.headers.origin || new URL(req.headers.origin).host === req.headers.host;
+
 /* Changes only come from this app's own page: right key, right origin, JSON body */
-const fromUs = (req) =>
-  (!req.headers.origin || new URL(req.headers.origin).host === req.headers.host) &&
-  /^application\/json/.test(req.headers['content-type'] || '');
+const fromUs = (req) => ownPage(req) && /^application\/json/.test(req.headers['content-type'] || '');
 
 function readBody(req, done) {
   let body = '';
@@ -183,6 +184,9 @@ export function start(
     if (name === 'events') return app.pages.listen(req, res, url.searchParams.get('me') || '');
     const what = req.method === 'POST' && /^do\/(\w+)$/.exec(name)?.[1];
     if (what) return act(app, req, what, to);
+    if (name === 'file') return showUpload(app, url, res, to);
+    if (name === 'upload' && req.method === 'POST')
+      return ownPage(req) ? takeUpload(app, req, url, to) : to.no(403, 'Not from the app');
     const fn = questionFor(app, name);
     if (!fn) return to.no(404, 'Not found');
     if (fn === 'closed') return to.no(409, 'No project is open');

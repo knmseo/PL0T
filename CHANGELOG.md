@@ -2,6 +2,12 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.13.0, 31 December 2026
+- **Add files** in Chat, Inquiries and Prep: drag them in, paste a screenshot, or press + File. Pictures, PDFs and text files, up to 10 on one message. Click one to see it large.
+- **Files in Prep** can be a box of their own on the open space. Ask from it as often as you like. Only those lines know the file, and Prep still can't open anything else on your computer.
+- Your project stays as it is: files are kept in PL0T's own folder. They go to Claude or Codex when you send the message.
+- Codex can't open PDFs, so PL0T tells you before it sends one. Save Word, Excel and 한글 files as PDF first.
+
 ## 1.12.2, 31 December 2026
 - **Eight new themes:** Minimal, Dracula, Blue Topaz, GitHub, Cupertino, Kanagawa, PLN and Composer.
 - **Every theme now follows its original.** The colours are read from each author's own files. Typewriter, Transparent, Gruvbox, Solarized, Tokyo Night and Claude Warm changed the most.

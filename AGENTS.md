@@ -25,6 +25,7 @@ A local app that shows a code project as a live map while Claude Code or Codex p
 - Text from files, agents or other people goes on screen through `esc()` or `md()`, never as raw HTML.
 - An agent never pushes or merges. Never weaken `NEVER` in `core/config.js`.
 - Memos in Prep are private: `core/prep/memos.js` and `p.memos` must not reach anything that builds a message.
+- A file the user adds is told apart by what is in it, not by its name (`core/agent/attach.js`), and reaches an agent only inside a message.
 - Every change to the user's files can be undone: a snapshot before, one after.
 - `ui/space/` and `shared/` import nothing from outside themselves.
 - Files at most 400 lines, functions at most 100 lines and 25 branches. Prefer a table of names and functions to a long row of `if`.

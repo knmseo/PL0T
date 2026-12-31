@@ -2,6 +2,7 @@
 import { newKey, partsOf, turnIn } from './boxes.js';
 import { planOfRegion } from './make.js';
 import { lineText } from './many.js';
+import { fileIn } from './file-boxes.js';
 import { memoIn } from './memos.js';
 import { rootsOf } from './notes.js';
 import { drawPrep } from './prep.js';
@@ -42,7 +43,7 @@ const setOrDrop = (o, key, value) => {
   else delete o[key];
 };
 
-/* A question, an answer, an idea, a memo, or a box that isn't sent yet. -> what the app should remember */
+/* A question, an answer, an idea, a memo, a file, or a box that isn't sent yet. -> what the app should remember */
 function movedBox(p, id, at) {
   const { kind, idea } = partsOf(id);
   const b = blankOf(id);
@@ -55,6 +56,11 @@ function movedBox(p, id, at) {
     setOrDrop(m, 'pos', at);
     return { memos: { [m.id]: { pos: at } } };
   }
+  const f = fileIn(p, id);
+  if (f) {
+    setOrDrop(f, 'pos', at);
+    return { files: { [f.id]: { pos: at } } };
+  }
   const t = turnIn(p, id);
   if (!t) return null;
   if (kind === 'i') setOrDrop((t.ipos ||= {}), idea, at);
@@ -66,19 +72,24 @@ function movedBox(p, id, at) {
 function movedInto(p, id, region) {
   const b = blankOf(id);
   const m = memoIn(p, id);
-  const x = b || m || turnIn(p, id);
+  const f = fileIn(p, id);
+  const x = b || m || f || turnIn(p, id);
   if (!x) return null;
   setOrDrop(x, 'region', region);
+  if (f) {
+    for (const t of p.turns.filter((y) => y.on === f.id)) setOrDrop(t, 'region', region); // they go along
+    return { files: { [f.id]: { region } } };
+  }
   return b ? null : m ? { memos: { [m.id]: { region } } } : { into: { [x.id]: region } };
 }
 
 export function moved({ spots = {}, into = {}, areas = {} }, quiet) {
   const p = prepNow();
-  const all = { regions: movedAreas(p, areas), into: {}, spots: {}, memos: {} };
+  const all = { regions: movedAreas(p, areas), into: {}, spots: {}, memos: {}, files: {} };
   const take = (x) => {
     for (const [what, more] of Object.entries(x || {}))
       for (const [id, v] of Object.entries(more))
-        all[what][id] = what === 'memos' ? { ...all.memos[id], ...v } : v;
+        all[what][id] = what === 'memos' || what === 'files' ? { ...all[what][id], ...v } : v;
   };
   for (const [id, region] of Object.entries(into)) take(movedInto(p, id, region));
   for (const [id, at] of Object.entries(spots)) take(movedBox(p, id, at));

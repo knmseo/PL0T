@@ -2,6 +2,7 @@
 import { ideaIn, ideaText } from '../../shared/ideas.js';
 import { prepSay } from './ask.js';
 import { newKey, partsOf, turnIn } from './boxes.js';
+import { fileIn } from './file-boxes.js';
 import { memoIn } from './memos.js';
 import { drawPrep } from './prep.js';
 import { focusBlank } from './space.js';
@@ -41,12 +42,17 @@ function regionOfAll() {
 
 export function askMany() {
   const what = about();
-  if (!what.length) return say(w('mm_never'), 5000);
+  const refs = [...R.picked]
+    .map((id) => fileIn(prepNow(), id))
+    .filter(Boolean)
+    .map(({ file }) => ({ file }));
+  if (!what.length && !refs.length) return say(w('mm_never'), 5000);
   const area = regionOfAll();
   const b = {
     id: newKey(),
     from: null,
-    about: what,
+    ...(what.length ? { about: what } : {}),
+    ...(refs.length ? { refs } : {}),
     at: R.plane.freeSpot(null, null, area),
     ...(area ? { region: area } : {}),
   };
@@ -75,6 +81,7 @@ export function planFromMany() {
 export function boxText(p, id) {
   const { kind, idea } = partsOf(id);
   if (kind === 'm') return memoIn(p, id)?.text || '';
+  if (kind === 'f') return fileIn(p, id)?.file.name || '';
   const t = turnIn(p, id);
   if (!t) return '';
   if (kind === 'q') return t.text;

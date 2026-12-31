@@ -47,7 +47,7 @@ function winSandbox() {
   return ['-c', 'windows.sandbox="unelevated"'];
 }
 
-export function argsFor(root, mode, { session, fork, net, model, effort }) {
+export function argsFor(root, mode, { session, fork, net, model, effort, media = [] }) {
   const code = mode === 'code';
   const a = [
     'exec',
@@ -70,6 +70,7 @@ export function argsFor(root, mode, { session, fork, net, model, effort }) {
   if (/^[a-z]{1,20}$/.test(effort || '')) a.push('-c', `model_reasoning_effort="${effort}"`);
   a.push(...winSandbox());
   if (session) a.push(fork ? 'fork' : 'resume', session);
+  for (const { path: file } of media) a.push(`--image=${file}`);
   a.push('-');
   return a; // the message itself goes in through stdin
 }
@@ -141,7 +142,15 @@ const NO_NET =
 const withNet = (allow) =>
   `\nThis time you have internet access, only to run what the user allowed:\n${allow.map((x) => '- ' + x.command).join('\n')}\n`;
 
-export function run(agent, key, mode, prompt, { session, fork, allow = [], options = {} }, on, rules) {
+export function run(
+  agent,
+  key,
+  mode,
+  prompt,
+  { session, fork, allow = [], options = {}, media = [] },
+  on,
+  rules,
+) {
   const net = allow.length > 0;
   const system = rules + '\n';
   const more = mode !== 'code' ? '' : net ? withNet(allow) : NO_NET;
@@ -198,7 +207,14 @@ export function run(agent, key, mode, prompt, { session, fork, allow = [], optio
 
   return runAgent({
     name: 'codex',
-    args: argsFor(agent.root, mode, { session, fork, net, model: options.cxModel, effort: options.cxEffort }),
+    args: argsFor(agent.root, mode, {
+      session,
+      fork,
+      net,
+      media,
+      model: options.cxModel,
+      effort: options.cxEffort,
+    }),
     cwd: agent.root,
     input: `<how_to_work>\n${full ? system + more : AGAIN[mode] + '\n'}</how_to_work>\n\n${prompt}`,
     live: agent.live,

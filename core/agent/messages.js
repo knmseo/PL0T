@@ -46,10 +46,11 @@ export const drawnIn = (plan) =>
 /* What the user points at: files, functions, or a part of a page they clicked in Preview or Design */
 const partText = (e) =>
   `- This part of the page${e.at ? ` ${str(e.at, 300)}` : ''}: ${str(e.name, 80)}${e.text ? ` "${str(e.text, 140)}"` : ''}\n  Selector: ${str(e.sel, 400)}\n${e.in ? `  Drawn by: ${str(e.in, 200)}\n` : ''}  Looks: ${str(e.look, 200)}\n  HTML: ${str(e.html, 1200)}`;
+const pointed = (refs) => list(refs).filter((r) => !r.file); // files you added go along by themselves (attach.js)
 export const refsText = (refs) =>
-  list(refs).length
+  pointed(refs).length
     ? 'The user is pointing at:\n' +
-      refs
+      pointed(refs)
         .map((r) => (r.el ? partText(r.el) : `- @${r.path}${r.fn ? ` (${r.fn}, line ${r.line})` : ''}`))
         .join('\n') +
       '\n\n'
@@ -58,18 +59,23 @@ export const refsText = (refs) =>
 export const by = (t) => t.engine || 'claude';
 export const SLOT = { claude: 'session', codex: 'codex' };
 
-export function missed(c, me, now) {
+/* What was said since this engine last spoke, or all of it when it never did */
+export function missedTurns(c, me, now) {
   const all = c.turns.filter((t) => t !== now && t.mode !== 'design');
   const knows = c[SLOT[me]];
   const from = knows
     ? all.findLastIndex((t) => by(t) === me && !['signin', 'missing', 'lost'].includes(t.error)) + 1
     : 0;
-  const l = all
+  return all
     .slice(from)
     .filter((t) => t.full || t.report)
     .slice(-8);
+}
+
+export function missed(c, me, now) {
+  const l = missedTurns(c, me, now);
   return l.length
-    ? `Said earlier in this chat, before you joined${knows ? ' again' : ''}:\n${l
+    ? `Said earlier in this chat, before you joined${c[SLOT[me]] ? ' again' : ''}:\n${l
         .map(
           (t) =>
             `- The user: ${str(t.text, 300).replace(/\s+/g, ' ')}\n  The answer: ${str([...(t.report?.did || []), t.full].filter(Boolean).join(' '), 700).replace(/\s+/g, ' ')}${

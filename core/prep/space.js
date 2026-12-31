@@ -31,7 +31,7 @@ function dropRegion(preps, p, k) {
   if (!r) return;
   preps.spaces?.drop(r);
   p.regions = p.regions.filter((x) => x !== r);
-  for (const t of [...p.turns, ...p.memos]) if (t.region === k) delete t.region;
+  for (const t of [...p.turns, ...p.memos, ...p.files]) if (t.region === k) delete t.region;
   for (const n of p.notes)
     if (n.region === k) {
       delete n.region;
@@ -70,22 +70,24 @@ function placeBox(p, key, at) {
   else delete t[what];
 }
 
-export function placeMemo(p, k, v) {
-  const m = p.memos.find((x) => x.id === k);
+/* A memo or a file, which stand on their own */
+export function placeOwn(p, m, v) {
   if (!m || !v) return;
   if ('pos' in v) {
     if (spot(v.pos)) m.pos = spot(v.pos);
     else delete m.pos;
   }
   if (!('region' in v) || m.up) return;
-  if (p.regions.some((r) => r.id === v.region)) m.region = v.region;
-  else delete m.region;
+  /* What was asked from a file goes where the file goes */
+  for (const x of [m, ...p.turns.filter((t) => t.on === m.id)])
+    if (p.regions.some((r) => r.id === v.region)) x.region = v.region;
+    else delete x.region;
 }
 
 /* Where boxes and regions sit. spots: q and the id for a question, a and the id for an answer. A question counts from the answer it hangs on, from the corner of its region, or from the middle of the space; an answer from its question.
    into: the first question of a line -> the region it's in now, or null. regions: id -> { pos, size, name }, new ones too, or null to take one away. Without a spot a box goes in the usual place.
-   memos: id -> { pos, region }. show: an answer -> true for a box per idea, false for one text */
-export function placeAll(preps, { prep, spots, into, regions, memos, show }) {
+   memos, files: id -> { pos, region }. show: an answer -> true for a box per idea, false for one text */
+export function placeAll(preps, { prep, spots, into, regions, memos, files, show }) {
   const p = preps.get(prep);
   const all = (x) => (x && typeof x === 'object' ? Object.entries(x) : []);
   if (!p) return;
@@ -99,7 +101,16 @@ export function placeAll(preps, { prep, spots, into, regions, memos, show }) {
     else delete t.region;
   }
   for (const [k, v] of all(spots)) placeBox(p, k, spot(v));
-  for (const [k, v] of all(memos)) placeMemo(p, k, v);
+  for (const [l, places] of [
+    [p.memos, memos],
+    [p.files, files],
+  ])
+    for (const [k, v] of all(places))
+      placeOwn(
+        p,
+        l.find((x) => x.id === k),
+        v,
+      );
   for (const [k, v] of all(show)) {
     const t = p.turns.find((x) => x.id === k);
     if (!t) continue;
@@ -122,6 +133,15 @@ export function linkTurns(preps, { prep, from, to, off }) {
   preps.tell(p);
 }
 
+/* Memos on a box that goes: your own words stay */
+export function letGo(p, gone) {
+  for (const m of p.memos)
+    if (gone.has(/^[qaif](\w+)/.exec(m.up)?.[1])) {
+      delete m.up;
+      delete m.pos;
+    }
+}
+
 /* A question goes with its answer and everything asked from there. What it did to the plan stays; what a whole line had noted goes with it. */
 export function cutTurn(preps, { prep, turn }) {
   const p = preps.get(prep);
@@ -135,11 +155,7 @@ export function cutTurn(preps, { prep, turn }) {
     if (t.about) t.about = t.about.filter((x) => !gone.has(x.turn));
     if (!t.about?.length) delete t.about;
   }
-  for (const m of p.memos)
-    if (gone.has(/^[qai](\w+)/.exec(m.up)?.[1])) {
-      delete m.up; // your own words stay
-      delete m.pos;
-    }
+  letGo(p, gone);
   preps.tell(p);
   return { gone: gone.size };
 }

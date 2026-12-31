@@ -24,6 +24,7 @@ const PREP = {
   note: ({ prep }, b) => prep.note(b),
   mark: ({ prep }, b) => prep.mark(b),
   memo: ({ prep }, b) => prep.memo(b),
+  file: ({ prep }, b) => prep.fileBox(b),
   know: ({ prep }, b) => prep.know(b),
   renamePlan: ({ prep }, b) => prep.renamePlan(b),
   dropPlan: ({ prep }, b) => prep.dropPlan(b),

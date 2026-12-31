@@ -56,11 +56,24 @@ function allowing(dir, commands) {
   return ['--settings', settings];
 }
 
-function argsFor(dir, mode, rules, { session, fork, allow, options }) {
+/* Words alone go in as they are. With pictures or PDFs the message is one line of JSON that holds them. */
+function inputFor(prompt, media) {
+  if (!media.length) return prompt;
+  const parts = media.map(({ kind, type, name, bytes }) => ({
+    type: kind === 'pdf' ? 'document' : 'image',
+    source: { type: 'base64', media_type: type, data: bytes.toString('base64') },
+    ...(kind === 'pdf' ? { title: name } : {}),
+  }));
+  const content = [...parts, { type: 'text', text: prompt }];
+  return JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n';
+}
+
+function argsFor(dir, mode, rules, { session, fork, allow, options, media }) {
   const file = path.join(dir, `system-${mode}.txt`);
   writeText(file, rules);
   return [
     '-p',
+    ...(media.length ? ['--input-format', 'stream-json'] : []),
     '--output-format',
     'stream-json',
     '--verbose',
@@ -118,7 +131,15 @@ function deniedIn(event) {
 }
 
 /** One run. on(): small updates while it works. Resolves with what came out. */
-export function run(agent, key, mode, prompt, { session, fork, allow = [], options = {} }, on, rules) {
+export function run(
+  agent,
+  key,
+  mode,
+  prompt,
+  { session, fork, allow = [], options = {}, media = [] },
+  on,
+  rules,
+) {
   const out = result();
   let said = '';
 
@@ -169,9 +190,9 @@ export function run(agent, key, mode, prompt, { session, fork, allow = [], optio
 
   return runAgent({
     name: 'claude',
-    args: argsFor(agent.dir, mode, rules, { session, fork, allow, options }),
+    args: argsFor(agent.dir, mode, rules, { session, fork, allow, options, media }),
     cwd: agent.root,
-    input: prompt,
+    input: inputFor(prompt, media),
     live: agent.live,
     key,
     out,

@@ -9,6 +9,7 @@ import { dataDir } from '../server/desk.js';
 import { readJson, writeJson } from '../shared/disk.js';
 import * as programs from '../shared/programs.js';
 import { id } from '../shared/values.js';
+import { readyToSend } from './attach.js';
 import { buildPlan, dropChat, editPlan, setPlan, takePlan, undoTurn } from './building.js';
 import { drawScreen, say, useScreen } from './chat.js';
 import * as claude from './claude.js';
@@ -89,11 +90,14 @@ export class Agent {
     return this.data.chats.some((c) => c.building || c.turns.some((t) => t.running));
   }
 
-  /* One run. on(): small updates while it works. Resolves with what came out. */
-  async run(key, mode, prompt, { session, fork, allow = [], options = {} }, on) {
+  /* One run. files: what you added that this conversation hasn't seen. on(): small updates while it works. Resolves with what came out. */
+  async run(key, mode, prompt, { session, fork, allow = [], options = {}, files = [] }, on) {
+    const me = engineOf(options);
+    const { words, media } = await readyToSend(this, files, me === 'codex');
     if (this.halted.delete(key)) return { ...result(), error: 'stopped' };
-    const engine = engineOf(options) === 'codex' ? codex : claude;
-    return engine.run(this, key, mode, prompt, { session, fork, allow, options }, on, SYSTEM[mode]);
+    const engine = me === 'codex' ? codex : claude;
+    const whole = words ? `${words}\n\n${prompt}` : prompt;
+    return engine.run(this, key, mode, whole, { session, fork, allow, options, media }, on, SYSTEM[mode]);
   }
 
   /* Stops one answer. Just after you sent something there is no program yet: the project is still being saved for undo. Then it won't start. */

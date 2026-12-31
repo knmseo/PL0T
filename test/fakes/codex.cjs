@@ -65,6 +65,12 @@ if (a[i] === 'resume' || a[i] === 'fork') {
   i += 2;
   if (kind === 'fork' && process.env.OLD_CODEX) fail("error: unrecognized subcommand 'fork'");
 }
+const images = [];
+for (; a[i]?.startsWith('--image='); i++) {
+  const file = a[i].slice(8);
+  if (!fs.existsSync(file)) fail(`Error: no such file ${file}`, 1);
+  images.push(path.extname(file));
+}
 if (a[i] !== '-' || a.length !== i + 1) fail(`error: unexpected argument '${a[i]}' found`);
 const known = path.join(home, 'sessions');
 fs.mkdirSync(known, { recursive: true });
@@ -93,6 +99,7 @@ note({
   sid,
   how: m[1],
   asked: m[2],
+  ...(images.length ? { images } : {}),
 });
 if (fs.existsSync(path.join(home, 'signed-out'))) {
   say({ type: 'thread.started', thread_id: sid });

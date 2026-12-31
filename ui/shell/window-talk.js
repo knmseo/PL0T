@@ -151,7 +151,7 @@ export const HEAR = {
   prompt: (m) => focusPrompt(m.pane),
   ref: (m) => {
     S.into = m.pane;
-    addRef(m.r);
+    addRef(m.r, m.pane);
   },
   askabout: (m) => askAbout(m.r),
   tochat: (m) => sayInChat(m.x),

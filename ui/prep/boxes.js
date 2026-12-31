@@ -4,13 +4,14 @@ import { composer } from '../panels/chat/chat.js';
 import { tokensHtml } from '../panels/chat/engines.js';
 import { asksBox } from '../panels/chat/questions.js';
 import { T } from '../panels/chat/state.js';
-import { doing, liveBox, trouble } from '../panels/chat/turn.js';
+import { doing, liveBox, refChip, trouble } from '../panels/chat/turn.js';
 import { cpBtn } from '../shared/copy.js';
 import { esc } from '../shared/dom.js';
 import { bareText, mdOnce } from '../shared/markdown.js';
 import { AI, ago, num, w } from '../shared/text.js';
 import { narrow } from '../shell/panes.js';
 import { PREP } from '../shell/windows.js';
+import { fileBox } from './file-boxes.js';
 import { memoBox } from './memos.js';
 import { rootsOf } from './notes.js';
 import { focusSpace } from './space.js';
@@ -18,7 +19,8 @@ import { R, nameOfTurn, planTitle, prepNow } from './state.js';
 
 /* Blank boxes with something typed in them wait here until you come back */
 export const blankKey = (b) => 'prep:' + b.id;
-export const typed = (b) => (T.draft[blankKey(b)] || '').trim() || b.sent;
+export const typed = (b) =>
+  (T.draft[blankKey(b)] || '').trim() || b.sent || (b.refs?.length && !b.on ? ' ' : '');
 export const newKey = () => Math.random().toString(36).slice(2, 12).padEnd(8, '0');
 
 const IDEA_WIDE = 340;
@@ -30,7 +32,7 @@ export const dots = () =>
 /* 'i' + the answer + '.' + the idea. What a box's id stands for: { turn, idea } */
 export const ideaBoxId = (turn, idea) => `i${turn}.${idea}`;
 export function partsOf(id) {
-  const [, kind, turn, idea] = /^([qaim])(\w+)(?:\.([\d.]+))?$/.exec(id || '') || [];
+  const [, kind, turn, idea] = /^([qaimf])(\w+)(?:\.([\d.]+))?$/.exec(id || '') || [];
   return { kind, turn, idea };
 }
 export const turnIn = (p, id) => p.turns.find((t) => t.id === partsOf(id).turn) || null;
@@ -51,13 +53,22 @@ function ideaName(p, { turn, idea }) {
   return x?.title || (t ? nameOfTurn(t) : '');
 }
 
-/* What a question is about: words, answers and ideas you picked, or the part it went on from when that has no box of its own */
-function aboutHtml(p, { words, about, from, idea }) {
+/* A line can hang on the box of a file */
+const onFile = (p, x) => (!x.from && p.files.some((f) => f.id === x.on) ? 'f' + x.on : null);
+const filesHtml = (refs, edit) =>
+  refs?.length ? `<div class="chips">${refs.map((r, i) => refChip(r, edit ? i : null)).join('')}</div>` : '';
+
+/* What a question is about: files, answers and ideas you picked, or the part it went on from when that has no box of its own */
+function aboutHtml(p, x) {
+  const { words, about, from, idea } = x;
+  const files = onFile(p, x) ? '' : filesHtml(x.refs); // the box it hangs on shows it already
   const lost = from && idea && hangsOn(p, from, idea)[0] === 'a' ? ideaName(p, { turn: from, idea }) : '';
   const picked = (about || []).map(
     (x) => `<span class="chip">${esc(oneLine(ideaName(p, x), 60).replace(/[*\`]/g, ''))}</span>`,
   );
-  return wordsHtml(words || lost) + (picked.length ? `<div class="chips">${picked.join('')}</div>` : '');
+  return (
+    files + wordsHtml(words || lost) + (picked.length ? `<div class="chips">${picked.join('')}</div>` : '')
+  );
 }
 
 const alsoOf = (p, id, about) => [
@@ -75,10 +86,10 @@ function planTag(p, t) {
 
 const questionBox = (p, t) => ({
   id: 'q' + t.id,
-  up: hangsOn(p, t.from, t.idea),
+  up: onFile(p, t) || hangsOn(p, t.from, t.idea),
   side: 'beside',
   at: t.pos || null,
-  area: t.from ? null : t.region || null,
+  area: t.from || onFile(p, t) ? null : t.region || null,
   also: alsoOf(p, t.id, t.about),
   cls: 'q',
   head: `<b>${w('you')}</b><span class="dim">${ago(t.at)}</span>${planTag(p, t)}<span class="gap"></span>${dots()}`,
@@ -169,16 +180,22 @@ function ideaBox(p, t, x) {
 function blankBox(p, b) {
   const box = {
     id: 'q' + b.id,
-    up: hangsOn(p, b.from, b.idea),
+    up: onFile(p, b) || hangsOn(p, b.from, b.idea),
     side: 'beside',
     at: b.at,
-    area: b.region || null,
+    area: onFile(p, b) ? null : b.region || null,
     also: [...(b.links || []), ...alsoOf(p, b.id, b.about)],
   };
   if (b.sent) return { ...box, cls: 'q', head: `<b>${w('you')}</b>`, body: aboutHtml(p, b) + said(b.sent) };
   const hint = w(b.about ? 'r_hintPicked' : b.from ? 'r_goon' : 'r_hint');
-  const form = composer(blankKey(b), hint, w('r_send'), '', '');
-  return { ...box, fresh: true, cls: 'q pnew', head: planTag(p, b), body: aboutHtml(p, b) + form };
+  const form = composer(blankKey(b), hint, w('r_send'), '', onFile(p, b) ? '' : filesHtml(b.refs, true));
+  return {
+    ...box,
+    fresh: true,
+    cls: 'q pnew',
+    head: planTag(p, b),
+    body: aboutHtml(p, { ...b, refs: null }) + form,
+  };
 }
 
 // ---------- all of them ----------
@@ -221,6 +238,7 @@ export const prepBoxes = (p) =>
       ...shownIdeas(t).ideas.map((x) => ideaBox(p, t, x)),
     ]),
     ...p.memos.map((m) => memoBox(p, m)),
+    ...p.files.map((f) => fileBox(f)),
     ...R.blanks.map((b) => blankBox(p, b)),
   ]).map(picked);
 
@@ -257,6 +275,6 @@ export const prepAreas = (p) =>
 export function firstAsk() {
   const p = prepNow();
   if (!p || PREP?.part === 'plan') return;
-  if (!p.turns.length && !p.memos.length && !R.blanks.length && !narrow()) R.plane?.ask();
+  if (!p.turns.length && !p.memos.length && !p.files.length && !R.blanks.length && !narrow()) R.plane?.ask();
   else focusSpace();
 }

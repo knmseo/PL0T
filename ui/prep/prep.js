@@ -2,6 +2,7 @@
    every version it went through, and the notes. There can be several; each belongs to the line or the region it was made for. On the right is an open space (ui/space) where you ask: a question is a box, its answer a box under it, and from any answer you can go on in as many directions as you like.
    Lines in one region know each other's notes (core/prep/regions.js). */
 import { shownIdeas } from '../../shared/ideas.js';
+import { filesLanded } from '../shell/drop.js';
 import { finished, tellReady } from '../shell/notice.js';
 import { drawPrepBlue } from '../panels/blueprint/show.js';
 import { dropAnswers, pickText, sendAnswers, turnOf2 } from '../panels/chat/questions.js';
@@ -27,6 +28,7 @@ import {
   prepTitle,
 } from './state.js';
 import { cpBtn } from '../shared/copy.js';
+import { wordsFor } from '../shared/attach.js';
 import { $, esc } from '../shared/dom.js';
 import { keepTyped, markAnswer, put, sendBox } from '../shared/parts.js';
 import { SOLO, bus, store } from '../shared/store.js';
@@ -234,15 +236,16 @@ function addNote(f, p) {
 
 /* Sends a box. It stays where it is, as the question it now is. */
 async function sendBlank(key, p) {
+  await filesLanded();
   const b = R.blanks.find((x) => blankKey(x) === key);
   if (!b || !typed(b)) return;
   const ok = await sendBox(key, (text) => {
-    b.sent = text;
+    b.sent = wordsFor(text, b.refs);
     drawPrep();
     R.plane.pane.focus({ preventScroll: true });
-    const { from, idea, words, about, region, plan, at: pos } = b;
+    const { from, idea, words, about, refs, on, region, plan, at: pos } = b;
     const links = b.links?.map((x) => x.slice(1));
-    return prepSay(p, text, { from, idea, words, about, region, plan, pos, links, key: b.id });
+    return prepSay(p, text, { from, idea, words, about, refs, on, region, plan, pos, links, key: b.id });
   });
   delete b.sent;
   if (!ok) return drawPrep();

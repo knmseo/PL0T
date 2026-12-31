@@ -37,6 +37,7 @@ let count = 0;
 crypto.randomBytes = (size) => Buffer.alloc(size, (count += 1));
 
 const { Agent } = await import('../../core/agent/agent.js');
+const { keepUpload } = await import('../../core/agent/attach.js');
 const { Prep } = await import('../../core/prep/prep.js');
 const agent = new Agent(shop, () => {});
 const prep = new Prep(agent, () => {});
@@ -152,6 +153,17 @@ async function main() {
       text: 'Do these two fit together?',
       about: [{ turn: 'sixth0001', idea: '2' }, { turn: 'third0001' }],
       key: 'eighth001',
+    }),
+  );
+  const text = keepUpload(agent, 'prices.csv', Buffer.from('adult,12\nchild,6'));
+  const pdf = keepUpload(agent, 'hall.pdf', Buffer.from('%PDF-1.4'));
+  await scene('prep-files', () =>
+    prep.say({
+      prep: id,
+      from: null,
+      text: 'Are these prices fair?',
+      refs: [{ file: text.file }, { file: pdf.file }],
+      key: 'tenth0001',
     }),
   );
   prep.place({

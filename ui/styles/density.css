@@ -19,7 +19,15 @@
   margin-inline: auto;
 }
 :root:not([data-dense='2'])
-  :is(footer > button:not(#state), footer .keys, #live, #bLines, #bOpenAll, #bTidy, .meta .chip) {
+  :is(
+    footer > button:not(#state),
+    footer .keys,
+    #live,
+    #bLines,
+    #bOpenAll,
+    #bTidy,
+    .meta .chip:not(:has([data-see]))
+  ) {
   display: none;
 }
 @media (hover: hover) {

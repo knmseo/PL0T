@@ -1,4 +1,5 @@
 /* Messages you send while an answer is being made. They wait in line, and go one by one. When an answer asks you something, was blocked or went wrong, the rest waits for you. */
+import { cannotOpen, wordsFor } from '../../shared/attach.js';
 import { esc } from '../../shared/dom.js';
 import { store } from '../../shared/store.js';
 import { num, w } from '../../shared/text.js';
@@ -19,8 +20,10 @@ export function takeQueue(root) {
 }
 
 export function addToQueue(text) {
-  if (!text.trim() || T.queue.length >= 20) return false;
-  T.queue.push({ chat: T.chat, text: text.trim(), mode: S.mode, refs: T.refs.chat, options: agentOptions() });
+  text = wordsFor(text, T.refs.chat);
+  if (cannotOpen(T.refs.chat)) return false;
+  if (!text || T.queue.length >= 20) return false;
+  T.queue.push({ chat: T.chat, text, mode: S.mode, refs: T.refs.chat, options: agentOptions() });
   T.refs.chat = [];
   T.held = false;
   T.stick = true;

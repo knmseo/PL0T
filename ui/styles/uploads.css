@@ -1,0 +1,87 @@
+/* Files you add: on a message, as a box in Prep, over the whole window, and where one would land */
+.up2 {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+.chip .seeup {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+}
+.chip .seeup:hover {
+  color: var(--acc);
+}
+.seeup::before,
+.seeup::after,
+.shot::before,
+.shot::after {
+  content: none !important;
+}
+.seeup > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 24ch;
+}
+.seeup img {
+  display: block;
+  width: 34px;
+  height: 34px;
+  margin: 3px 0;
+  object-fit: cover;
+  border: 1px solid var(--line2);
+}
+.file2 > .pbh b {
+  overflow-wrap: anywhere;
+}
+.shot {
+  display: block;
+  padding: 0;
+  max-width: 100%;
+}
+.shot:hover {
+  background: none;
+  outline: 1px solid var(--acc);
+}
+.shot img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.start {
+  margin: 0;
+  max-height: 9em;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--dim);
+}
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  cursor: zoom-out;
+}
+.viewer img {
+  max-width: 100%;
+  max-height: calc(100vh - 48px);
+  border: 1px solid var(--line2);
+}
+/* A picture with see-through parts, like a logo: this grey shows black and white lines alike */
+:is(.seeup, .shot, .viewer) img {
+  background: #858585;
+}
+.dropat {
+  outline: 2px dashed var(--acc);
+  outline-offset: -4px;
+}
+.filesover iframe {
+  pointer-events: none;
+}

@@ -150,6 +150,14 @@ async function main() {
     store.set('tokens', false);
   });
 
+  /* A file with a long name, on a message and later on the open space */
+  const long = '레슨 시간표와 요금 안내 2027년 1월 최종 수정본.txt';
+  const added = await evaluate(async (name) => (await keepUploads([new File(['a'], name)]))[0], long);
+  await evaluate((x) => {
+    T.refs.chat = [{ file: x.file }];
+    drawTalk();
+  }, added);
+
   for (const lang of LOOKS) {
     await speak(lang);
     for (const width of [1440, 900]) {
@@ -179,6 +187,11 @@ async function main() {
   }
 
   // Prep, with everything there is in it
+  await evaluate(async (name) => {
+    R.on = true; // so it is kept with Prep
+    window.boxFile = (await keepUploads([new File(['a'], name)]))[0].file;
+    R.on = false;
+  }, long);
   await evaluate(() => setLang('ko'));
   await evaluate(async () => {
     const { prep } = await prepDo('make', { title: '공연 표 팔기' });
@@ -201,6 +214,7 @@ async function main() {
       options: {},
     });
     await prepDo('memo', { prep, text: '엄마에게 물어보기', key: 'memo00001' });
+    await prepDo('file', { prep, key: 'filebox01', file: window.boxFile });
     await prepDo('place', {
       prep,
       regions: { region001: { pos: [0, 0], size: [500, 300], name: '표 파는 방법과 환불' } },

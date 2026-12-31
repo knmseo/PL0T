@@ -2,6 +2,7 @@
    Where the text says Claude, w() puts in Codex when that is who does the work. */
 import blueprint from './blueprint.js';
 import chat from './chat.js';
+import files from './files.js';
 import commands from './commands.js';
 import engines from './engines.js';
 import git from './git.js';
@@ -22,6 +23,7 @@ const topics = [
   chat,
   commands,
   engines,
+  files,
   git,
   gitErrors,
   github,

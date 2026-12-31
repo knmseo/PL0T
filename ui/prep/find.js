@@ -49,6 +49,7 @@ const placesIn = (p) => [
       () => goBox(ideaBoxId(t.id, x.id)),
     ]),
   ]),
+  ...p.files.map((f) => [`${f.file.name} ${f.start || ''}`, f.file.name, 'at_file', () => goBox('f' + f.id)]),
   ...p.memos.map((m) => [m.text, m.text, 'mm_one', () => goBox('m' + m.id)]),
   ...p.plans.flatMap((x) =>
     x.plan.parts.flatMap((y) =>

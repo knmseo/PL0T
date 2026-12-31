@@ -60,6 +60,8 @@ export const WAIT = {
   closed: 6 * SECOND, // the window said goodbye
   lost: 20 * SECOND, // it didn't, but the browser has ended
 
+  sweep: 7 * 24 * 60 * MINUTE, // before a file that no message holds is thrown away
+
   // in the preview
   previewTry: 300, // between two looks whether the project's own server answers
   previewReload: { files: 150, server: 700 }, // its own server needs a moment first
@@ -78,6 +80,12 @@ export const MOST = {
   versions: 300, // of a plan in Prep
   memos: 500, // in one project
   picked: 12, // answers and ideas you can ask about at once
+
+  upload: 2e7, // one file you add, and all of them in one message
+  image: 4.5e6, // the page makes a bigger picture smaller first
+  uploadText: 100_000, // of a text file, for one message
+  refs: 40, // on one message
+  files: 200, // boxes of files in one project in Prep
 
   request: 2e6, // from the page to the server
   output: 3e7, // from another program

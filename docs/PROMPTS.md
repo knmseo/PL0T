@@ -37,6 +37,7 @@ An agent is only told what it hasn't heard yet, because everything sent is paid 
 - **Chat** is one conversation. The plan goes along when it changed since the agent last saw it, and in full every 12 messages.
 - **An inquiry** starts with a few lines about where the plan stands.
 - **A question in Prep** knows what is above it on its own line, the notes of its line and region, the plan of its line or region, and what you linked or picked. It never knows memos, or what was said on other lines.
+- **A file you add** goes in once, with the message it hangs on. Texts stand in front of your words, between `<file>` marks. Claude gets pictures and PDFs inside the message, Codex gets pictures. Neither is given a tool or a path to open files with for this, so Prep stays closed off.
 - **Claude and Codex** each remember their own part. The one that joins later is told what was said.
 
 ## Changing a prompt

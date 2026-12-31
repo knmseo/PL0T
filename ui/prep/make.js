@@ -9,8 +9,8 @@ import { w } from '../shared/text.js';
 export function planFrom(id) {
   const pl = R.plane;
   const from = pl.source(id || '');
-  if (!from) return say(w('pl_pick'), 5000);
   const { kind, turn, idea } = partsOf(from);
+  if (!from || kind === 'f') return say(w('pl_pick'), 5000);
   return prepSay(prepNow(), w(kind === 'i' ? 'pl_sayIdea' : 'pl_sayLine'), {
     from: turn,
     ...(idea ? { idea } : {}),

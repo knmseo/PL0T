@@ -19,7 +19,7 @@ Plain JavaScript, no framework, nothing to build. The files you see are the file
 | Folder | What it does |
 |---|---|
 | `server/` | What the page can ask (`questions.js`) and do (`actions.js`), the open project, settings, noticing saves, updating PL0T |
-| `agent/` | Claude and Codex. `rules.js` has what they are told, `claude.js` and `codex.js` start them, `reply.js` takes an answer apart. `chat.js` is one message, `building.js` a plan step by step, `inquiries.js` the threads |
+| `agent/` | Claude and Codex. `rules.js` has what they are told, `claude.js` and `codex.js` start them, `reply.js` takes an answer apart. `chat.js` is one message, `building.js` a plan step by step, `inquiries.js` the threads, `attach.js` the files you add |
 | `prep/` | Prep. `answers.js` is one question, `tell.js` what it is told, `plans.js` whose plan is whose, `regions.js` what lines share, `memos.js` what is only yours |
 | `project/` | Reads your code: which files there are (`files.js`), what is in them (`js/`, `other-readers.js`), and what uses what (`links.js`) |
 | `git/` | Git, GitHub through `gh`, downloads, and the snapshots behind Undo |
@@ -34,7 +34,7 @@ Plain JavaScript, no framework, nothing to build. The files you see are the file
 |---|---|
 | `shell/` | Panes, keys, commands, the finder, settings, themes, the first page, windows of their own |
 | `panels/` | One folder or file for each panel in Dev |
-| `prep/` | The page of Prep: boxes, menus, memos, plans, finding |
+| `prep/` | The page of Prep: boxes, menus, memos, files, plans, finding |
 | `space/` | The open space Prep is drawn on. It uses nothing else of PL0T, so it can become an app of its own |
 | `shared/` | Formatted text, typing, copying, menus, small windows |
 | `words/` | Every text on screen, English and Korean side by side |

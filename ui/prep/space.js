@@ -3,6 +3,7 @@ import { T } from '../panels/chat/state.js';
 import { boxMenu, dropBox, pressKey } from './box-menu.js';
 import { blankKey, newKey, partsOf, prepAreas, prepBoxes, typed } from './boxes.js';
 import { manyTools, pickMany } from './many.js';
+import { fileIn } from './file-boxes.js';
 import { keepMemo, memoIn, writeMemo } from './memos.js';
 import { areaMenu, dropArea, linkTo, moved, newArea, pickedArea } from './place.js';
 import { drawPrep } from './prep.js';
@@ -38,6 +39,7 @@ function spaceTools(p) {
     alone ? `<button data-r="showplan" title="${w('w_elsewhere')}">${w('plan1')} -&gt;</button>` : '',
     `<button data-r="newask" class="hi">+ ${w('r_newask')}</button>`,
     `<button data-r="newmemo" title="${w('mm_why')}">+ ${w('mm_one')}</button>`,
+    `<button data-r="newfile" title="${w('at_boxWhy')}">+ ${w('at_file')}</button>`,
     `<button data-r="newregion" aria-pressed="${!!R.plane?.sketching}" title="${w('rg_why')}">+ ${w('rg_one')}</button>`,
     p.turns.some((t) => t.full)
       ? `<button data-r="planhere" title="${w('pl_why')}">+ ${w('plan1')}</button>`
@@ -68,8 +70,11 @@ const words = {
 
 function askFrom({ from, at, words: quoted, area, soft }) {
   const { turn = null, idea } = partsOf(from);
+  const file = fileIn(prepNow(), from);
   const same =
-    !quoted && turn && R.blanks.find((b) => b.from === turn && b.idea === idea && !b.words && !b.sent);
+    !quoted &&
+    turn &&
+    R.blanks.find((b) => (file ? b.on === turn : b.from === turn && b.idea === idea) && !b.words && !b.sent);
   if (same) return focusBlank(same); // you were already typing beside this answer
   const b = {
     id: newKey(),
@@ -77,6 +82,7 @@ function askFrom({ from, at, words: quoted, area, soft }) {
     at,
     ...(idea ? { idea } : {}),
     ...(quoted ? { words: quoted } : {}),
+    ...(file ? { from: null, on: file.id, refs: [{ file: file.file }] } : {}),
     ...(area ? { region: area } : {}),
   };
   R.blanks = [...R.blanks.filter(typed), b];
@@ -176,7 +182,7 @@ export function drawSpace(el, p) {
   if (!R.plane || R.plane.host !== box) R.plane = new Plane(box, prepSpace());
   put(
     none,
-    p.turns.length || p.memos.length
+    p.turns.length || p.memos.length || p.files.length
       ? ''
       : `<div class="blank">${smallLogo()}<p class="hi">${w('r_blank')}</p><ul class="how">${[1, 2, 3, 4].map((k) => `<li>${w('r_how' + k)}</li>`).join('')}</ul></div>`,
   );

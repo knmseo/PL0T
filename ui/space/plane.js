@@ -14,6 +14,7 @@
    An area: { id, at, w, h, head }. It's always big enough for what is in it, and w and h are the least it may be. Areas never touch, and nothing that isn't in one is ever drawn inside it. */
 import {
   planeAddArea,
+  planeAreaAt,
   planeAreaAround,
   planeChooseArea,
   planeDropArea,
@@ -104,6 +105,10 @@ export class Plane {
     const s = this.el.get(id).style;
     s.left = x + 'px';
     s.top = y + 'px';
+  }
+
+  areaAt([x, y]) {
+    return planeAreaAt(this, x, y);
   }
 
   zoneOf(id) {

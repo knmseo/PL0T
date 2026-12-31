@@ -7,6 +7,7 @@ import { foldBox, markIdea } from './box-menu.js';
 import { blankKey, typed } from './boxes.js';
 import { planFrom, planOfRegion } from './make.js';
 import { askMany, copyMany, pickNone, planFromMany } from './many.js';
+import { newFiles } from './file-boxes.js';
 import { newMemo } from './memos.js';
 import { NOTEKIND } from './notes.js';
 import { findStep, stepCount } from './plan.js';
@@ -72,6 +73,7 @@ const boxAt = (t) => t.closest('[data-box]').dataset.box;
 /* What the buttons in Prep do, by the word in data-r. p: the project, pl: the open space, t: the button */
 const BUTTONS = {
   newask: ({ pl }) => pl.ask(),
+  newfile: () => newFiles(),
   newmemo: ({ pl }) => newMemo(pl.pick),
   planhere: ({ pl }) => (pl.zone ? planOfRegion(pl.zone) : planFrom(pl.pick)),
   regionplan: ({ d }) => planOfRegion(d.id),

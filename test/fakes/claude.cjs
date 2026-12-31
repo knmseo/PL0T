@@ -108,7 +108,16 @@ fn a3 count.js#showCount(count) | puts the number beside the total | page.js is 
 edit a4 page.js#draw() | calls showCount | the total is drawn there
 pass a1.count > a3.count`;
 (async () => {
-  const q = fs.readFileSync(0, 'utf8');
+  /* With --input-format stream-json the message is a line of JSON, which can hold pictures and PDFs */
+  let q = fs.readFileSync(0, 'utf8');
+  if (val('--input-format') === 'stream-json' && has('--input-format')) {
+    const parts = JSON.parse(q).message.content;
+    q = parts.find((x) => x.type === 'text').text;
+    const added = parts
+      .filter((x) => x.source)
+      .map((x) => [x.type, x.source.media_type, x.title || '', Buffer.from(x.source.data, 'base64').length]);
+    if (process.env.FAKE_LOG) fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ added }) + '\n');
+  }
   const readOnly = val('--tools') === 'Read,Grep,Glob';
   if (process.env.FAKE_LOG)
     fs.appendFileSync(

@@ -4,6 +4,7 @@ import { prepAsk } from './ask.js';
 import { markOf, partsOf, turnIn, typed } from './boxes.js';
 import { planFrom, planOfRegion, sayFrom } from './make.js';
 import { askMany, boxText, lineText, pickMany, pickNone } from './many.js';
+import { dropFile, fileIn, fileMenu, newFiles } from './file-boxes.js';
 import { dropMemo, memoIn, newMemo, writeMemo } from './memos.js';
 import { blankOf, newArea } from './place.js';
 import { drawPrep } from './prep.js';
@@ -38,6 +39,8 @@ export async function dropBox(id) {
     if (await sure(w('mm_dropSure'), w('remove'))) dropMemo(p, m);
     return;
   }
+  const f = fileIn(p, id);
+  if (f) return dropFile(p, f);
   const { idea } = partsOf(id);
   const t = turnIn(p, id);
   if (!t) return;
@@ -120,6 +123,8 @@ export function boxMenu(id, x, y) {
   const t = turnIn(p, id);
   const m = memoIn(p, id);
   if (m) return openMenu(x, y, memoMenu(p, id, m));
+  const f = fileIn(p, id);
+  if (f) return openMenu(x, y, fileMenu(p, id, f));
   if (!t) return openMenu(x, y, [['remove', () => dropBox(id), 'Del']]);
   const from = pl.source(id);
   const root = pl.rootOf(id);
@@ -157,6 +162,7 @@ export function boxMenu(id, x, y) {
 
 /* Keys that only mean something here. true: it was one of them */
 const KEYS = {
+  KeyA: () => newFiles(),
   KeyM: (pl) => newMemo(pl.pick),
   KeyP: (pl) => (pl.zone ? planOfRegion(pl.zone) : planFrom(pl.pick)),
   KeyF: (pl) => pl.pick && foldBox(pl.pick),

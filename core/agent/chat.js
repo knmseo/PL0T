@@ -5,8 +5,9 @@ import * as snaps from '../git/snapshots.js';
 import { apply, pageIn } from '../preview/design.js';
 import { id, list, mark, str } from '../shared/values.js';
 import { engineOf } from './agent.js';
+import { filesOf, tidyRefs } from './attach.js';
 import * as claude from './claude.js';
-import { SLOT, carry, missed, notesText, refsText, titleFrom } from './messages.js';
+import { SLOT, carry, missed, missedTurns, notesText, refsText, titleFrom } from './messages.js';
 import { planFor, readPlans } from './plan-store.js';
 import { rewrite, split, tidy } from './reply.js';
 import { progress } from './run-agent.js';
@@ -25,12 +26,12 @@ const outcome = (t, r, full, report) => ({
   tokens: r.tokens,
 });
 
-function newTurn(c, { mode, text, refs, options }, more) {
+function newTurn(agent, c, { mode, text, refs, options }, more) {
   const t = {
     id: id(),
     mode,
     text,
-    refs: list(refs),
+    refs: tidyRefs(agent, refs).slice(0, MOST.refs),
     at: Date.now(),
     running: true,
     doing: null,
@@ -60,7 +61,7 @@ export async function say(agent, { chat: cid, mode, text, refs, allow, options, 
   const c = agent.chat(cid);
   text = str(text, MOST.message).trim();
   if (!text) return { empty: true };
-  const t = newTurn(c, { mode, text, refs, options }, step ? { step } : {});
+  const t = newTurn(agent, c, { mode, text, refs, options }, step ? { step } : {});
   if (!step) delete c.paused;
   if (Number.isInteger(issue?.n)) c.issue = { n: issue.n, title: str(issue.title, 200) };
   agent.tell('chat', c);
@@ -114,7 +115,9 @@ async function send(agent, c, t, body, { allow, options }) {
     planFor(agent, c, me, t.mode, body) +
     body;
   const on = progress(t, () => agent.send({ type: 'doing', turn: t.id, doing: t.doing }));
-  const go = () => agent.run(t.id, t.mode, full(), { session: c[slot], allow: allowed, options }, on);
+  const files = () => filesOf([...missedTurns(c, me, t), t]);
+  const go = () =>
+    agent.run(t.id, t.mode, full(), { session: c[slot], allow: allowed, options, files: files() }, on);
   let r = await go();
   if (r.error === 'lost' && c[slot]) {
     c[slot] = null; // it no longer has this conversation, so it's told again
@@ -194,11 +197,11 @@ export async function drawScreen(agent, { chat: cid, text, refs, options, screen
   const c = agent.chat(cid);
   const b = agent.design.begin({ screen, version, fresh, text, chat: c.id });
   const design = { screen: b.s.id, name: b.s.name, from: b.from?.id || null, fresh: b.fresh };
-  const t = newTurn(c, { mode: 'design', text, refs, options }, { design });
+  const t = newTurn(agent, c, { mode: 'design', text, refs, options }, { design });
   agent.tell('chat', c);
   const on = progress(t, () => agent.send({ type: 'doing', turn: t.id, doing: t.doing }));
   const { r, html, words, report } = await drawPage(
-    (prompt) => agent.run(t.id, 'design', prompt, { options }, on),
+    (prompt) => agent.run(t.id, 'design', prompt, { options, files: filesOf([t]) }, on),
     { b, plan: planInShort(c.plan), body: refsText(refs) + text, again: () => on({ k: 'draw', t: '' }) },
   );
   const v = agent.design.done(b, r.error ? null : html, { name: report?.title, ask: text });

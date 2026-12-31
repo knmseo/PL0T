@@ -2,7 +2,7 @@
    `npm run style` checks both, `npm run style:fix` puts right what a program can. */
 const globals = {
   node: 'process Buffer console fetch URL URLSearchParams AbortController structuredClone setTimeout clearTimeout setInterval clearInterval setImmediate performance TextDecoder AbortSignal',
-  page: 'window document location history navigator screen addEventListener removeEventListener EventSource getComputedStyle innerWidth innerHeight scrollX scrollY parent top MutationObserver ResizeObserver IntersectionObserver BroadcastChannel sessionStorage localStorage matchMedia requestAnimationFrame cancelAnimationFrame fetch URL URLSearchParams structuredClone setTimeout clearTimeout setInterval clearInterval performance console CSS Range Highlight FormData Image KeyboardEvent confirm open close focus getSelection opener screenX screenY NodeFilter Blob',
+  page: 'window document location history navigator screen addEventListener removeEventListener EventSource getComputedStyle innerWidth innerHeight scrollX scrollY parent top MutationObserver ResizeObserver IntersectionObserver BroadcastChannel sessionStorage localStorage matchMedia requestAnimationFrame cancelAnimationFrame fetch URL URLSearchParams structuredClone setTimeout clearTimeout setInterval clearInterval performance console CSS Range Highlight FormData Image KeyboardEvent confirm open close focus getSelection opener screenX screenY NodeFilter Blob File HTMLElement createImageBitmap',
 };
 const known = (names) => Object.fromEntries(names.split(' ').map((name) => [name, 'readonly']));
 

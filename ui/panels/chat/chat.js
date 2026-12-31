@@ -1,6 +1,7 @@
 /* The Chat panel: the conversation, and the box you type in. */
 import { queueHtml, atWork } from './queue.js';
 import { readyPlans } from '../../prep/state.js';
+import { attachBtn, cannotOpen, wordsFor } from '../../shared/attach.js';
 import { api } from '../../shared/api.js';
 import { esc } from '../../shared/dom.js';
 import { say } from '../../shared/menu.js';
@@ -16,7 +17,7 @@ import { elsewhere, toAll } from '../../shell/windows.js';
 import { D, loadDesign, screenName, screenNow, verNow } from '../preview/design.js';
 import { engineBtn } from './engines.js';
 import { howTo, nextStep, planName, planWarn, todo } from './plan.js';
-import { focusPrompt } from './refs.js';
+import { focusPrompt, refsSent } from './refs.js';
 import { T, agentOptions, chatNow, running } from './state.js';
 import { drawTalk } from './talk.js';
 import { refChip, turnHtml } from './turn.js';
@@ -24,7 +25,7 @@ import { refChip, turnHtml } from './turn.js';
 export const refsBox = (at) =>
   T.refs[at].length ? `<div class="chips">${T.refs[at].map(refChip).join('')}</div>` : '';
 export const composer = (key, hint, button, extra, refs) =>
-  `<form class="write" data-form="${key}">${refs}<div class="line"><textarea rows="${key === 'chat' || key.startsWith('prep:') ? 2 : 1}" data-keep="${key}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea></div><div class="r">${extra || `<span class="modes">${engineBtn()}<span class="dim">${w('writeHint')}</span></span>`}<button class="main">${button}</button></div></form>`;
+  `<form class="write" data-form="${key}">${refs}<div class="line"><textarea rows="${key === 'chat' || key.startsWith('prep:') ? 2 : 1}" data-keep="${key}" placeholder="${esc(hint)}" aria-label="${esc(hint)}"></textarea></div><div class="r">${extra || `<span class="modes">${engineBtn()}<span class="dim">${w('writeHint')}</span></span>`}${attachBtn()}<button class="main">${button}</button></div></form>`;
 /* What the next message does, in words */
 const modeSwitch = () =>
   `<div class="modes"><div class="seg" role="group" aria-label="${w('modeWhat')}">${['plan', 'design', 'code'].map((m) => `<button type="button" data-mode="${m}" aria-pressed="${S.mode === m}" title="${keyText('mode_' + m)}">${w('mode_' + m)}</button>`).join('')}</div>${engineBtn()}<span class="dim">${w('mode_' + S.mode + '_why')}</span></div>`;
@@ -107,7 +108,7 @@ export function drawChat() {
   if (S.mode === 'design' && !D.d) loadDesign();
   const busy = atWork();
   put(d, chatPrompt(c, busy));
-  const b = d.querySelector('form .r>button');
+  const b = d.querySelector('form .r>button:last-child');
   b.title = busy ? w('q_why') : '';
   b.classList.toggle('main', !busy && (S.mode !== 'code' || !p || nextStep(p) < 0));
   const now = c?.id || '';
@@ -133,7 +134,7 @@ async function sendDrawing(text, refs, more) {
   T.follow = true;
   const x = await api('draw', { chat: T.chat, text, refs, options: agentOptions(), ...at }).catch(troubled);
   if (x.failed || x.empty || isBusy(x.busy)) return false;
-  if (!more.refs) T.refs.chat = [];
+  if (!more.refs) refsSent('chat', refs);
   T.stick = true;
   S.mode = 'design';
   if (!Tiles.has(S.tree, 'design') && !elsewhere('design', { do: 'see' }) && !narrow()) {
@@ -145,9 +146,9 @@ async function sendDrawing(text, refs, more) {
 }
 
 export async function sendChat(text, more = {}) {
-  text = text.trim();
-  if (!text || isBusy(running())) return false;
-  const refs = more.refs || T.refs.chat;
+  const refs = [...(more.refs || T.refs.chat)];
+  text = wordsFor(text, refs);
+  if (!text || isBusy(running()) || cannotOpen(refs, more.options)) return false;
   if ((more.mode || S.mode) === 'design') return sendDrawing(text, refs, more);
   const issue = T.issue && text.startsWith(`#${T.issue.n} `) ? { issue: T.issue } : {};
   const r = await api('say', {
@@ -162,7 +163,7 @@ export async function sendChat(text, more = {}) {
   if (r.trouble) say(w('pf_' + r.trouble), 6000);
   if (r.trouble || r.failed || r.busy || r.empty) return false;
   if (!more.refs) {
-    T.refs.chat = [];
+    refsSent('chat', refs);
     T.issue = null;
   }
   if (r.chat) pickChat(r.chat);

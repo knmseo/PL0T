@@ -16,20 +16,25 @@ export const refFor = (path, fn) => {
   const x = fn != null && files.get(path)?.funcs.find((k) => k.id === fn);
   return x ? { path, fn: plainTitle(x).trim().replace(/\(.*/, '') || w('runsNow'), line: x.line } : { path };
 };
-const tidyRef = (r) => ({ ...r, path: r.path.replace(/\/$/, '') || '.' });
+const tidyRef = (r) => (r.file ? r : { ...r, path: r.path.replace(/\/$/, '') || '.' });
 
 /* Goes to whichever of Chat and Inquiries you used last */
-export function addRef(r) {
+export const lastUsed = () => (Tiles.has(S.tree, S.into) || !Tiles.has(S.tree, 'chat') ? S.into : 'chat');
+
+export function addRef(r, at = lastUsed()) {
   r = tidyRef(r);
-  const at = Tiles.has(S.tree, S.into) ? S.into : Tiles.has(S.tree, 'chat') ? 'chat' : S.into;
   const l = T.refs[at];
   if (elsewhere(at, { do: 'ref', pane: at, r })) return;
-  if (!l.some((x) => x.path === r.path && x.fn === r.fn)) l.push(r);
+  if (r.file || !l.some((x) => x.path === r.path && x.fn === r.fn)) l.push(r);
   if (at === 'ask' && !T.post) T.writing = true;
   if (!Tiles.has(S.tree, at)) showPane(at);
   drawTalk();
-  say(`${w('attachedTo')} ${w('p_' + at)}: ${r.fn ? r.fn + ', ' : ''}${base(r.path)}`);
+  if (r.file) return; // you see it on the message
+  say(`${w('attachedTo')} ${w('p_' + at)}: ${r.fn ? r.fn + ', ' : ''}${r.file?.name || base(r.path)}`);
 }
+
+/** After a message left: what you attached while it was on its way stays for the next one */
+export const refsSent = (at, sent) => (T.refs[at] = T.refs[at].filter((r) => !sent.includes(r)));
 
 export function askAbout(r) {
   if (elsewhere('ask', { do: 'askabout', r })) return;

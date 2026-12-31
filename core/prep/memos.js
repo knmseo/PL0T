@@ -2,7 +2,7 @@
 import { MOST } from '../config.js';
 import { str } from '../shared/values.js';
 import { id } from './prep.js';
-import { placeMemo } from './space.js';
+import { placeOwn } from './space.js';
 
 /* key: the page's own name for a new one, so it stays the same box while you type. up: the box it hangs on */
 export function changeMemo(preps, { prep, id: mid, text, drop, key, up, pos, region }) {
@@ -18,10 +18,10 @@ export function changeMemo(preps, { prep, id: mid, text, drop, key, up, pos, reg
       id: own ? key : id(),
       text: str(text, MOST.message),
       at: Date.now(),
-      ...(/^[qai][\w.]{4,40}$/.test(up || '') ? { up } : {}),
+      ...(/^[qaif][\w.]{4,40}$/.test(up || '') ? { up } : {}),
     };
     p.memos.push(made);
-    placeMemo(p, made.id, { pos, region });
+    placeOwn(p, made, { pos, region });
   }
   preps.tell(p);
 }

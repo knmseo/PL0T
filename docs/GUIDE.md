@@ -19,7 +19,7 @@ Every part of the app, and every key. To install it, see the [README](../README.
 
 ## Prep
 
-Think an idea through before you build it. Claude looks things up on the web, but can't see or change any files on your computer.
+Think an idea through before you build it. Claude looks things up on the web, but can't see or change any files on your computer, except to read the ones you add.
 
 You ask on an open space. Click an empty spot, type, and the answer hangs under your question on a line. Click an answer to go on from it, or drag from its edge to choose where. You can go on in as many directions as you like: each branch knows what is above it, and nothing of the others.
 
@@ -28,6 +28,8 @@ You ask on an open space. Click an empty spot, type, and the answer hangs under 
 **Several at once.** `Shift`-click answers or ideas, also from different lines, then ask about them together, make one plan from them, or copy them.
 
 **Memos** are notes for yourself. Nothing you write in one is ever sent to Claude or Codex. The memo's menu can turn it into a question when you want an answer after all.
+
+**Files.** Drop one on the open space, or press **+ File**, and it becomes a box. Ask from it as often as you like: only the lines that start there, and the questions you attach it to, know the file. [More about files](#adding-files).
 
 **Regions.** A region is a box around lines that belong together. They stay separate conversations, but know each other's notes, never the talk. Press **+ Region** and drag a box around them. Dragging from an answer onto another line makes that line know the answer.
 
@@ -44,6 +46,17 @@ Everything is formatted, your own messages too: headings, lists, ticks, tables, 
 You can read an answer while it is being written. Codex hands over whole messages, so there it comes in larger pieces.
 
 What you send while Claude is working waits in line and goes by itself. When an answer asks you something, was blocked or went wrong, the rest waits until you have looked. **Settings, General** can give you a notice from your computer when an answer is ready.
+
+## Adding files
+
+Drag a picture, a PDF or a text file onto Chat, an inquiry or Prep, paste a screenshot, or press **+ File**. It hangs on the message you are writing until you send it, and `x` takes it off. Click it to look at it. A file without any words is fine too.
+
+- **What can be read:** pictures (PNG, JPEG, GIF, WebP), PDFs, and anything that is text, such as CSV, Markdown or code. Save a Word, Excel, PowerPoint or 한글 file as a PDF first.
+- **How much:** 10 files and 20 MB on one message. Big pictures are made smaller, to 2000 pixels, because more costs tokens and shows nothing extra. Of a long text, the first 100,000 characters are sent.
+- **Codex** gets pictures and texts, but can't open PDFs. PL0T says so before it sends one.
+- **Where they go:** a copy is kept in PL0T's own folder, never in your project. When you send the message, the file goes to Claude or Codex with it. A copy that no message or box uses is thrown away after a week.
+
+To point at a file of the project itself, use `@` or its menu on the map. Then nothing is copied: the agent reads the file where it is.
 
 ## The parts of Dev
 
@@ -116,7 +129,8 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | Find a file, function or variable | Find | `Ctrl K` or `⌘ K` |
 | See every use of a variable | Click it inside a file | |
 | Copy a reference to paste into a prompt | Right-click | `C` |
-| Attach a file to the prompt, or ask about it | Right-click | `Space`, `?` |
+| Add a file from your computer | Drop it on the message, or **+ File** | `Ctrl V` or `⌘ V` |
+| Attach a file of the project to the prompt, or ask about it | Right-click | `Space`, `?` |
 | Show or leave Preview or Design | Its name at the top | `Alt` `V`, `Alt` `Shift` `D` |
 | Show or leave Blueprint | Its name at the top | `Alt` `B` |
 | In Blueprint: move, change, add after, remove, take back | Click, Edit, + Action after this, Remove, Undo | Arrow keys, `Enter`, `N`, `Delete`, `Ctrl Z` or `⌘ Z` |
@@ -128,6 +142,7 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | Prep: go on from an answer | Click it, or drag from its edge | Arrows to it, then `Enter` |
 | Prep: decide on an idea, or drop it | **decide**, **drop** | `D`, `X` |
 | Prep: a memo | **+ Memo** | `M` |
+| Prep: add a file | Drop it, or **+ File** | `A` |
 | Prep: make a plan from here | **+ Plan** | `P` |
 | Prep: pick several boxes | `Shift` click | `S` on each, then `Enter` to ask |
 | Prep: find | **Find** | `Ctrl F` or `⌘ F` |

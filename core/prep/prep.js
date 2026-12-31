@@ -7,10 +7,12 @@ import path from 'path';
 import { EMPTY, check, diff, whole } from '../../shared/plan.js';
 import { Agent } from '../agent/agent.js';
 import { WAIT, home } from '../config.js';
+import { sweepUploads } from '../agent/attach.js';
 import { makeDir, readJson, writeJson } from '../shared/disk.js';
 import { id as newId, str } from '../shared/values.js';
 import { ask, askAgain } from './answers.js';
 import { keepFiles, keepPlan, readFiles } from './files.js';
+import { changeFile } from './file-boxes.js';
 import { changeMemo } from './memos.js';
 import { changeNote, editLines, editPlan, goBack, markIdea } from './plan.js';
 import { dropPlan, knowPlan, oneToMany, renamePlan } from './plans.js';
@@ -24,6 +26,7 @@ function complete(p) {
   p.regions ||= [];
   p.links ||= [];
   p.memos ||= [];
+  p.files ||= [];
   oneToMany(p);
   for (const x of p.plans) {
     whole(x.plan);
@@ -49,6 +52,7 @@ export const newPrep = (more) => ({
   plans: [],
   notes: [],
   memos: [],
+  files: [],
   turns: [],
   regions: [],
   links: [],
@@ -199,6 +203,10 @@ export class Prep {
     return changeMemo(this, options);
   }
 
+  fileBox(options) {
+    return changeFile(this, options);
+  }
+
   know(options) {
     return knowPlan(this, options);
   }
@@ -226,5 +234,6 @@ export function openPrep(send) {
   makeDir(root);
   const prep = new Prep(new Agent(root, send), send);
   prep.keepFiles(path.join(home(), 'prep-plans'));
+  sweepUploads(prep.agent, prep.data);
   return prep;
 }

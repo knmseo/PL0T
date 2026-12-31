@@ -5,7 +5,7 @@ import { hideMention, lookForMention } from './mention.js';
 import { buildPlan } from './plan.js';
 import { answersText, dropAnswers, pickText, sendAnswers } from './questions.js';
 import { addToQueue, atWork, dropFromQueue, nextInQueue, takeFromQueue } from './queue.js';
-import { focusPrompt, hintFiles } from './refs.js';
+import { focusPrompt, hintFiles, refsSent } from './refs.js';
 import { T, agentOptions, chatNow, running, stateOf, talkTitle } from './state.js';
 import { commitTurn } from '../git/actions.js';
 import { drawAsk } from '../inquiries.js';
@@ -13,6 +13,7 @@ import { drawLine } from '../plan-line/line.js';
 import { chatMenu, prepMenu } from '../plan-line/menus.js';
 import { pickScreen, screenName, screens } from '../preview/design.js';
 import { takePlan } from '../../prep/plan.js';
+import { cannotOpen, wordsFor } from '../../shared/attach.js';
 import { api } from '../../shared/api.js';
 import { $, esc } from '../../shared/dom.js';
 import { openMenu } from '../../shared/menu.js';
@@ -29,6 +30,7 @@ import {
 import { press } from '../../shared/press.js';
 import { num, w } from '../../shared/text.js';
 import { nameWindow } from '../../shell/notice.js';
+import { filesLanded } from '../../shell/drop.js';
 import { drawTitles, focusPane, showPane } from '../../shell/pane-view.js';
 import { openSettings } from '../../shell/settings.js';
 import { P, bodyOf } from '../../shell/state.js';
@@ -93,6 +95,7 @@ export function stopRun() {
 }
 
 export async function submitTalk(form) {
+  await filesLanded();
   if (form === 'chat') {
     const t = chatNow()?.turns.at(-1);
     const set = t?.report?.asks.length ? answersText(t) : '';
@@ -104,18 +107,19 @@ export async function submitTalk(form) {
     }
     return;
   }
+  const refs = [...T.refs.ask];
   if (form === 'post') {
-    if (!draftOf('title')) return;
+    if (!draftOf('title') || cannotOpen(refs)) return;
     const r = await api('post', {
       title: draftOf('title'),
       text: draftOf('body'),
-      refs: T.refs.ask,
+      refs,
       options: agentOptions(),
       chat: T.chat,
     }).catch(complain);
     if (r?.post) {
       ['title', 'body'].forEach((key) => setDraft(key));
-      T.refs.ask = [];
+      refsSent('ask', refs);
       T.writing = false;
       T.post = r.post;
       drawTalk();
@@ -124,7 +128,8 @@ export async function submitTalk(form) {
     return;
   }
   const id = form.slice(6);
-  if (!draftOf(form)) return;
+  if (!wordsFor(draftOf(form), refs) || cannotOpen(refs)) return;
+  const pointed = refs.filter((x) => !x.file);
   const ok = await sendBox(
     form,
     async (x1) =>
@@ -133,10 +138,10 @@ export async function submitTalk(form) {
           post: T.post,
           parent: id === T.post ? null : id,
           text:
-            x1 +
-            (T.refs.ask.length
+            wordsFor(x1, refs) +
+            (pointed.length
               ? '\n\n' +
-                T.refs.ask
+                pointed
                   .map((x) =>
                     x.el
                       ? `"${x.el.text || x.el.name}" (${x.el.sel})`
@@ -144,13 +149,14 @@ export async function submitTalk(form) {
                   )
                   .join(' ')
               : ''),
+          refs: refs.filter((x) => x.file),
           options: agentOptions(),
           chat: T.chat,
         }).catch(complain)
       )?.comment,
   );
   if (ok) {
-    T.refs.ask = [];
+    refsSent('ask', refs);
     T.replyTo = null;
     drawTalk();
   }

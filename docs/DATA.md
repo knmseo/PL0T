@@ -15,6 +15,7 @@ Another place: set `PL0T_HOME`.
 | `<project>-<mark>/preview.json` | How that project is shown in Preview |
 | `<project>-<mark>/system-*.txt`, `allow*.json` | What Claude Code was last started with |
 | `prep-<mark>/prep.json` | Everything in Prep: questions, answers, notes, memos, regions, and every version of every plan |
+| `<project>-<mark>/files/`, `prep-<mark>/files/` | Copies of the files you added. One that nothing uses goes after a week |
 | `prep-<mark>/prep-before-1.12.json` | How Prep was before several plans, in case you go back to an older PL0T |
 | `prep-plans/*.md` | Each plan in Prep, to read or change in another program |
 | `prep-regions/*.md` | What the lines of each region know |
@@ -61,5 +62,6 @@ Lines before the first `line` belong to the region itself. The rest is what each
 | `turns` | Questions with their answers. `from` is the answer it was asked from, `idea` the part of it, `about` what you picked. `split` shows it in pieces |
 | `notes` | What is known. `line` or `region` says by whom; without either, by every question. With `idea` it is something you decided about an idea |
 | `memos` | Yours alone. Never sent |
+| `files` | Files on the open space: which copy, and where the box is. A question that hangs on one has its mark in `on` |
 | `plans` | Each with its versions in `log`. Which line knows which plan is `plan` on a question, from there on, or on a region |
 | `regions`, `links` | Boxes around lines, and answers that another line knows |

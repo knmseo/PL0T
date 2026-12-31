@@ -4,6 +4,7 @@ import { blankKey, newKey, typed } from './boxes.js';
 import { drawPrep } from './prep.js';
 import { focusBlank } from './space.js';
 import { R, keepPrep, prepDo, prepOfTurn } from './state.js';
+import { cannotOpen, wordsFor } from '../shared/attach.js';
 import { $ } from '../shared/dom.js';
 import { say } from '../shared/menu.js';
 import { tall } from '../shared/parts.js';
@@ -12,10 +13,10 @@ import { w } from '../shared/text.js';
 import { PREP, elsewhere, prepWhat } from '../shell/windows.js';
 
 // ---------- saying something ----------
-/* what: { from, idea, words, about, pos, key, reply, plan, make, region }: see core/prep/answers.js. True when it's on its way. */
+/* what: { from, idea, words, about, refs, on, pos, key, reply, plan, make, region }: see core/prep/answers.js. True when it's on its way. */
 export async function prepSay(p, text, what = {}) {
-  text = text.trim();
-  if (!p || !text) return false;
+  text = wordsFor(text, what.refs);
+  if (!p || !text || cannotOpen(what.refs)) return false;
   if (what.from && p.turns.find((t) => t.id === what.from)?.running) {
     say(w('busy'));
     return false;
@@ -64,7 +65,7 @@ export function prepAsk(text, plan) {
   const f = b && $('prep').querySelector(`[data-keep="${k}"]`);
   if (!f) return;
   if (text) {
-    f.value = T.draft[k] = [typed(b), text].filter(Boolean).join('\n');
+    f.value = T.draft[k] = [typed(b).trim(), text].filter(Boolean).join('\n');
     tall(f);
     keepPrep();
   }

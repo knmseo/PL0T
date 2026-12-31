@@ -2,6 +2,7 @@
 import { LIMIT, EMPTY, merge } from '../../shared/plan.js';
 import { ideaIn, ideasOf } from '../../shared/ideas.js';
 import { engineOf } from '../agent/agent.js';
+import { filesOf, tidyRefs } from '../agent/attach.js';
 import { split, tidyAsks } from '../agent/reply.js';
 import { progress } from '../agent/run-agent.js';
 import { MOST } from '../config.js';
@@ -30,15 +31,24 @@ const pickedIn = (p, about) =>
     .slice(0, MOST.picked);
 
 /* key: the page's own name for the box you typed in, so it stays the same box. words: what you had selected in the answer. idea: the part of the answer you went on from.
-   about: answers and ideas you picked. plan: the plan a new line starts with. make: 'line' or 'region', when this question makes a plan of its own */
-function newQuestion(preps, p, up, { text, words, idea, about, pos, key, reply, region, plan, make }) {
+   about: answers and ideas you picked. refs: files you added. on: the box of a file this line hangs on. plan: the plan a new line starts with. make: 'line' or 'region', when this question makes a plan of its own */
+function newQuestion(
+  preps,
+  p,
+  up,
+  { text, words, idea, about, refs, on, pos, key, reply, region, plan, make },
+) {
   const t = { id: freeKey(preps, key) ? key : id(), from: up ? up.id : null, text, at: Date.now() };
   const picked = pickedIn(p, about);
   if (up && words) t.words = words;
   if (up && ideaIn(up, idea)) t.idea = idea;
   if (picked.length) t.about = picked;
+  if (refs.length) t.refs = refs;
   if (spot(pos)) t.pos = spot(pos);
   if (reply) t.reply = true;
+  const box = !up && p.files.find((f) => f.id === on);
+  if (box) t.on = box.id;
+  if (box) region = box.region; // what hangs on a file is where the file is
   if (!up && p.regions.some((r) => r.id === region)) t.region = region;
   if (!up && plan && planBy(p, plan)) t.plan = plan;
   if (make === 'line' || (make === 'region' && t.region)) t.make = make;
@@ -54,7 +64,10 @@ export async function ask(preps, { prep, from = null, links, options, ...more })
   if (!p || !text || (from && !up)) return { empty: true };
   if (up?.running) return { busy: true };
   readFiles(preps);
-  const t = newQuestion(preps, p, up, { ...more, text, words });
+  const refs = tidyRefs(preps.agent, more.refs)
+    .filter((r) => r.file)
+    .slice(0, MOST.refs);
+  const t = newQuestion(preps, p, up, { ...more, refs, text, words });
   const line = lineTo(p, t);
   const trouble = !t.make && planOn(p, line)?.trouble;
   if (trouble) return { trouble };
@@ -131,12 +144,19 @@ function conversation(preps, p, t, line, { me, x, options }) {
     odd: problemsOf(x, '', said).now,
   };
   const on = progress(t, () => preps.send({ type: 'prepDoing', prep: p.id, turn: t.id, doing: t.doing }));
-  const run = (prompt, from) =>
-    preps.agent.run(t.id, 'prep', prompt, { session: from, fork: !!from, options }, on);
+  /* The files of this question, and of those above it that this conversation didn't hear */
+  const run = (prompt, from, missed) =>
+    preps.agent.run(
+      t.id,
+      'prep',
+      prompt,
+      { session: from, fork: !!from, options, files: filesOf([...missed, t]) },
+      on,
+    );
   const go = async () => {
-    const r = await run(news.say + said, base?.session);
+    const r = await run(news.say + said, base?.session, above.slice(i + 1));
     if (r.error !== 'lost' || !base) return r;
-    return run(tell({ v: 0, at: 0 }, above).say + said); // it no longer has this conversation, so it's told again
+    return run(tell({ v: 0, at: 0 }, above).say + said, undefined, above); // it no longer has this conversation, so it's told again
   };
   return { seen, go };
 }
