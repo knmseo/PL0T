@@ -109,7 +109,7 @@ button.chip:hover small {
   color: inherit;
 }
 .chip.on {
-  background: var(--acc);
+  background: var(--fill);
   color: var(--onacc);
 }
 .chip small {
@@ -271,6 +271,6 @@ button.chip:hover small {
   color: var(--kw);
 }
 .code mark {
-  background: var(--acc);
+  background: var(--fill);
   color: var(--onacc);
 }

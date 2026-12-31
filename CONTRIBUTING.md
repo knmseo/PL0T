@@ -31,7 +31,7 @@ Then open a pull request. Say what changes for whoever uses PL0T, and add a pict
 | To change | Go to |
 |---|---|
 | A text on screen | `ui/words/`, in both languages |
-| A colour or a theme | `ui/shell/themes.js` |
+| A colour or a theme | `ui/shell/palettes.js` |
 | A key, or a new command | `ui/shell/commands.js`; keys on the open space are in `ui/prep/box-menu.js` |
 | Something PL0T remembers | Add its name to `REMEMBERED` in `ui/config.js`, then `store.get` and `store.set` |
 | The list of models | `CLAUDE_MODELS` in `ui/config.js` |

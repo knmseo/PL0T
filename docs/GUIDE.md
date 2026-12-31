@@ -203,7 +203,7 @@ Three levels set how much is on screen. **Relaxed** is the default. **Dense** ha
 
 On a Mac, `Alt` is `⌥ Option`.
 
-The line above the map says what is lit up and why. Lines in the accent colour go to what a file uses. Blue lines come from what uses it. Dashed lines are page links and mentions.
+The line above the map says what is lit up and why. Lines in the accent colour go to what a file uses. Lines in the theme's second colour, blue in Terminal, come from what uses it. Dashed lines are page links and mentions.
 
 Each open file gets its own pane, with its code one button away. Following a link inside a file stays in that pane; `Ctrl` or `⌘` click opens another. Code follows the file you're in, and Pin keeps it so two files can be compared.
 

@@ -8,7 +8,8 @@ import { AI, ENGINE, HAS, lang, w } from '../shared/text.js';
 import { COMMANDS, cmdName, keysOf, ownKeys, pretty } from './commands.js';
 import { drawSettings, keyFind, recording, signing, who } from './settings.js';
 import { P, S } from './state.js';
-import { THEMES, isLight, lookPref, themeVars } from './themes.js';
+import { THEMES } from './palettes.js';
+import { isLight, lookPref, themeVars } from './themes.js';
 
 const row2 = (name, why, control) =>
   `<div class="set"><div><div class="hi">${name}</div>${why ? `<div class="dim">${why}</div>` : ''}</div><div class="ctl">${control}</div></div>`;
@@ -142,7 +143,7 @@ export const PAGES = {
       `<div class="set tall"><div class="hi">${w('theme')}</div><div class="themes">${Object.entries(THEMES)
         .map(([id, t]) => {
           const v = themeVars(id, light);
-          return `<button data-theme2="${id}" class="${l.theme === id ? 'on' : ''}" aria-pressed="${l.theme === id}"><span class="mini" style="background:${v.bg};border-color:${v.line2};border-radius:${t.round || 0}px"><i style="background:${v.acc}"></i><i style="background:${v.in}"></i><i style="background:${v.warn}"></i><i style="background:${v.ok}"></i><u style="color:${v.hi}">Aa</u><u style="color:${v.dim}">Aa</u></span><b>${esc(t.name)}</b><small>${esc(id === 'terminal' ? w('original') : t.by)}</small></button>`;
+          return `<button data-theme2="${id}" class="${l.theme === id ? 'on' : ''}" aria-pressed="${l.theme === id}"><span class="mini" style="background:${v.bg};border-color:${v.line2};border-radius:${t.round || 0}px"><i style="background:${v.fill}"></i><i style="background:${v.in}"></i><i style="background:${v.warn}"></i><i style="background:${v.ok}"></i><u style="color:${v.hi}">Aa</u><u style="color:${v.dim}">Aa</u></span><b>${esc(t.name)}</b><small>${esc(id === 'terminal' ? w('original') : t.by)}</small></button>`;
         })
         .join('')}</div></div>` +
       row2(

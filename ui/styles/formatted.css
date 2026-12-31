@@ -169,7 +169,7 @@
   content: none;
 }
 .mention .on {
-  background: var(--acc);
+  background: var(--fill);
   color: var(--onacc);
 }
 .mention .on :is(b, .dim) {

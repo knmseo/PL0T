@@ -45,7 +45,7 @@
 }
 .dl i[data-hline]:hover {
   color: var(--onacc);
-  background: var(--acc);
+  background: var(--fill);
 }
 .nt {
   border-left: 2px solid var(--acc);

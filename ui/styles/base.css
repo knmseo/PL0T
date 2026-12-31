@@ -10,6 +10,7 @@
   --ink: #cfc9bd;
   --hi: #fff;
   --acc: #f2765e;
+  --fill: #f2765e;
   --onacc: #16140f;
   --in: #83bccd;
   --warn: #f0b93a;
@@ -51,7 +52,7 @@ body {
   caret-color: var(--acc);
 }
 ::selection {
-  background: var(--acc);
+  background: var(--fill);
   color: var(--onacc);
 }
 * {
@@ -168,7 +169,7 @@ button.on {
   color: var(--acc);
 }
 button.main {
-  background: var(--acc);
+  background: var(--fill);
   color: var(--onacc);
   font-weight: 700;
   padding: 2px 5px;

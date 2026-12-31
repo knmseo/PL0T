@@ -2,6 +2,12 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.12.2, 31 December 2026
+- **Eight new themes:** Minimal, Dracula, Blue Topaz, GitHub, Cupertino, Kanagawa, PLN and Composer.
+- **Every theme now follows its original.** The colours are read from each author's own files. Typewriter, Transparent, Gruvbox, Solarized, Tokyo Night and Claude Warm changed the most.
+- **Light mode** is redone for all of them. Buttons keep the author's bright accent, and only small text is darker, so that it can be read.
+- Warnings and errors take the colour of the theme too.
+
 ## 1.12.1, 31 December 2026
 - In Prep, zoomed out: an answer shows its own words, in your language, instead of an English summary. Memos and search results no longer show formatting signs. Notices don't either.
 

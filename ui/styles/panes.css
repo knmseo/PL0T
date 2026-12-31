@@ -97,7 +97,7 @@ main {
 }
 .tbar button:hover {
   color: var(--onacc);
-  background: var(--acc);
+  background: var(--fill);
 }
 .tbar button:hover::before,
 .tbar button:hover::after {
@@ -195,7 +195,7 @@ main {
   margin-right: 8px;
 }
 .hrow:is(:hover, :focus-visible):not(:disabled) {
-  background: var(--acc);
+  background: var(--fill);
   color: var(--onacc);
   outline: none;
 }
@@ -333,7 +333,7 @@ main {
 }
 .tile .sx:hover {
   color: var(--onacc);
-  background: var(--acc);
+  background: var(--fill);
 }
 .tile.lifted {
   opacity: 0.45;

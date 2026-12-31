@@ -5,9 +5,8 @@ import { fileURLToPath } from 'url';
 
 const testDir = fileURLToPath(new URL('..', import.meta.url));
 
-const tests = 'modules project plan blueprint agent git github plane prep preview codex window prompts'.split(
-  ' ',
-);
+const tests =
+  'modules project plan blueprint agent git github plane prep preview codex window themes prompts'.split(' ');
 const failed = [];
 let passed = 0;
 

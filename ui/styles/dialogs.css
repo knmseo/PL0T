@@ -31,7 +31,7 @@
   color: color-mix(in srgb, var(--dim) 72%, var(--bg));
 }
 #menu button:is(:hover, :focus):not(:disabled) {
-  background: var(--acc);
+  background: var(--fill);
   color: var(--onacc);
   outline: none;
 }
@@ -93,7 +93,7 @@
   overflow-wrap: anywhere;
 }
 #hits li.on {
-  background: var(--acc);
+  background: var(--fill);
   color: var(--onacc);
 }
 #hits li.on * {
@@ -148,7 +148,7 @@
   margin-top: 18px;
 }
 .box nav .on {
-  background: var(--acc);
+  background: var(--fill);
   color: var(--onacc);
   font-weight: 700;
 }
@@ -169,7 +169,7 @@
   color: var(--dim);
 }
 .x:hover {
-  background: var(--acc);
+  background: var(--fill);
   color: var(--onacc);
 }
 .set {
@@ -313,8 +313,8 @@
 }
 .glass {
   background:
-    radial-gradient(90% 80% at 12% 8%, color-mix(in srgb, var(--in) 38%, var(--bg)), transparent),
-    radial-gradient(80% 90% at 92% 92%, color-mix(in srgb, var(--acc) 26%, var(--bg)), transparent), var(--bg);
+    radial-gradient(90% 80% at 12% 8%, var(--glow), transparent),
+    radial-gradient(80% 90% at 92% 92%, var(--glow2), transparent), var(--bg);
 }
 .glass .body {
   background: color-mix(in srgb, var(--bg) 80%, transparent);

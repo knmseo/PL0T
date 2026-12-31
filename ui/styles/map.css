@@ -146,7 +146,7 @@
   color: var(--hi);
 }
 .blk.pick {
-  background: var(--acc);
+  background: var(--fill);
   border-color: var(--acc);
   color: var(--onacc);
   font-weight: 700;
