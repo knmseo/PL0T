@@ -73,7 +73,13 @@ async function main() {
     await page.click('.pb.a .pbb p >> nth=0');
     await wait();
     check(
-      'click an answer: a blank box right beside it',
+      'a click only picks the answer',
+      (await bl()) === 0 && (await evaluate(() => R.plane.pick[0])) === 'a',
+    );
+    await page.keyboard.press('Enter');
+    await wait();
+    check(
+      'Enter asks on from it: a blank box right beside it',
       (await bl()) === 1 &&
         (await box('.pnew')).x > (await box('.pb.a')).x + a.width &&
         (await evaluate(() => document.activeElement.matches('.pnew textarea'))),
@@ -84,14 +90,20 @@ async function main() {
     check('click away without typing: it vanishes, and nothing new appears', (await bl()) === 0);
     await page.mouse.click(1200, 700);
     await wait();
+    check('a click on an empty spot asks nothing', (await bl()) === 0);
+    await page.mouse.dblclick(1200, 700);
+    await wait();
     check(
-      'click an empty spot: a blank box there',
+      'a double click there: a blank box',
       (await bl()) === 1 && !(await evaluate(() => R.blanks[0].from)),
     );
     await page.keyboard.press('Escape');
     await wait();
     check('Escape drops it', (await bl()) === 0);
+    await evaluate(() => R.plane.show('a' + prepNow().turns[0].id)); // that moved the view
+    await wait(300);
     await page.click('.pb.a .pbb p >> nth=0');
+    await page.keyboard.press('Enter');
     await wait();
     await page.keyboard.type('and sounds?');
     await page.keyboard.press('Enter');
@@ -104,7 +116,10 @@ async function main() {
         x.prompt.endsWith('and sounds?') &&
         runs().some((r) => (r.args ?? []).includes('--fork-session')),
     );
+    await evaluate(() => R.plane.show('a' + prepNow().turns[0].id));
+    await wait(300);
     await page.click('.pb.a >> nth=0 >> .pbb p >> nth=0');
+    await page.keyboard.press('Enter');
     await wait();
     await page.keyboard.type('and levels?');
     await page.keyboard.press('Enter');

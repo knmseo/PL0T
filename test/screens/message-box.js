@@ -125,7 +125,7 @@ async function main() {
         (await page.locator('.pnew').count()) === 0 &&
           (await page.innerText('.pb.q:last-of-type, #prepSpace .pall')).includes(`message ${d}`),
       );
-      await page.mouse.click(1250, 120);
+      await page.mouse.dblclick(1250, 120);
       await wait(250);
       await page.keyboard.type('next thought');
       await wait(700);

@@ -134,7 +134,10 @@ async function main() {
       check('a file in the chat lights up on the map in the main window', (await leaves(q)) === 'chat');
     }
     await q.fill('[data-keep=chat]', 'not sent yet');
-    await q.click('.pane[data-pane=chat] [data-shut]');
+    /* The window can be gone before the click is reported. Anything else that goes wrong counts. */
+    await q.click('.pane[data-pane=chat] [data-shut]').catch((e) => {
+      if (!q.isClosed()) throw e;
+    });
     await until(() => evaluate(() => Tiles.has(S.tree, 'chat')));
     check('closing it brings it back where it was', same(await evaluate(() => JSON.stringify(S.tree)), tree));
     check('with the text', (await page.inputValue('[data-keep=chat]')) === 'not sent yet');

@@ -16,7 +16,7 @@ import { changeFile } from './file-boxes.js';
 import { changeMemo } from './memos.js';
 import { changeNote, editLines, editPlan, goBack, markIdea } from './plan.js';
 import { dropPlan, knowPlan, oneToMany, renamePlan } from './plans.js';
-import { cutTurn, lineTo, linkTurns, placeAll } from './space.js';
+import { cutTurn, fromTheEdge, lineTo, linkTurns, placeAll } from './space.js';
 
 export const id = (bytes = 4) => newId(bytes);
 
@@ -33,6 +33,7 @@ function complete(p) {
     for (const v of x.log) whole(v.plan);
   }
   if (!p.rows) ideasInside(p);
+  if (!p.edges) fromTheEdge(p);
   for (const t of p.turns) if (t.notes) t.notes = t.notes.map((n) => n.id ?? n); // 1.11.0 to 1.11.3 kept the whole note here
   for (const n of p.notes)
     if (n.by !== 'you' && !n.line && !n.region) {
@@ -69,6 +70,7 @@ export const newPrep = (more) => ({
   regions: [],
   links: [],
   rows: true, // ideas are rows in their answer
+  edges: true, // places on the right of a box count from its edge
   ...more,
 });
 

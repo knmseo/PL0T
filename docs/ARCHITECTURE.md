@@ -34,9 +34,9 @@ Plain JavaScript, no framework, nothing to build. The files you see are the file
 |---|---|
 | `shell/` | Panes, keys, commands, the finder, settings, themes, the first page, windows of their own |
 | `panels/` | One folder or file for each panel in Dev |
-| `prep/` | The page of Prep: boxes, the ideas in an answer, menus, memos, files, plans, finding |
-| `space/` | The open space Prep is drawn on. It uses nothing else of PL0T, so it can become an app of its own |
-| `shared/` | Formatted text, typing, copying, menus, small windows |
+| `prep/` | The page of Prep: boxes, the ideas in an answer, menus, memos, files, plans, finding. `ring.js` is what the right button offers, `shape.js` how wide a box gets for what is in it |
+| `space/` | The open space Prep is drawn on. It uses nothing else of PL0T, so it can become an app of its own. `hand.js` is what a press means, `drag.js` what a drag does, `keys.js` the keyboard |
+| `shared/` | Formatted text, typing, copying, menus, the ring on the right button, small windows |
 | `words/` | Every text on screen, English and Korean side by side |
 | `styles/` | One stylesheet for each part |
 

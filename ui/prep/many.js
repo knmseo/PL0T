@@ -1,4 +1,4 @@
-/* Several boxes at once: Shift-click them, then ask about them together, make one plan from them, or copy them. */
+/* Several boxes at once: drag a frame around them or Shift-click them, then move them, ask about them together, make one plan from them, and so on. */
 import { ideaIn, ideaText } from '../../shared/ideas.js';
 import { prepSay } from './ask.js';
 import { newKey, partsOf, turnIn } from './boxes.js';
@@ -6,19 +6,66 @@ import { fileIn } from './file-boxes.js';
 import { boxOf } from './ideas.js';
 import { memoIn } from './memos.js';
 import { drawPrep } from './prep.js';
+import { newArea } from './place.js';
 import { focusBlank } from './space.js';
 import { R, keepPrep, prepNow } from './state.js';
 import { copyOut } from '../shared/copy.js';
 import { say } from '../shared/menu.js';
 import { num, w } from '../shared/text.js';
+import { PLANE } from '../space/layout.js';
 
-/* A question stands for its answer */
+/* Adds one, or takes it out again. Also an idea that is a row in its answer. The box you were at is the first of them. */
 export function pickMany(id) {
-  const box = id[0] === 'q' ? R.plane.source(id) : id;
-  if (!box) return;
-  R.picked.has(box) ? R.picked.delete(box) : R.picked.add(box);
+  const first = R.plane.pick;
+  if (!R.picked.size && first && first !== boxOf(prepNow(), id)) R.picked.add(first);
+  R.picked.has(id) ? R.picked.delete(id) : R.picked.add(id);
+  pickedNow();
+}
+
+function pickedNow() {
   getSelection()?.removeAllRanges();
+  R.plane.choose(null);
   drawPrep();
+}
+
+/** What the space says you picked. how: true adds them, 'flip' adds or takes away, nothing starts over */
+export function pickBoxes(ids, how) {
+  if (how === 'flip') return ids.forEach(pickMany);
+  if (!how && ids.length < 2) {
+    pickNone();
+    if (ids.length) R.plane.choose(ids[0]);
+    return;
+  }
+  const before = how ? [...R.picked, ...(R.plane.pick ? [R.plane.pick] : [])] : [];
+  R.picked = new Set([...before, ...ids]);
+  pickedNow();
+}
+
+export const pickAll = () => pickBoxes(R.plane.boxes.filter((b) => !b.fresh).map((b) => b.id));
+
+/** Closes them all to their title, or opens them when they all are */
+export function shutMany(ids) {
+  const shut = !ids.every((id) => R.shut.has(id));
+  for (const id of ids) if (!R.plane.get(id)?.keepOpen) shut ? R.shut.add(id) : R.shut.delete(id);
+  keepPrep();
+  drawPrep();
+}
+
+/** A region around the lines they belong to */
+export function regionAroundMany() {
+  const pl = R.plane;
+  const roots = new Set([...R.picked].map((id) => pl.rootOf(boxOf(prepNow(), id))));
+  const l = pl.boxes.filter((b) => roots.has(pl.rootOf(b.id))).map((b) => pl.box.get(b.id));
+  if (!l.length) return;
+  const x = Math.min(...l.map((r) => r.x)) - PLANE.side;
+  const y = Math.min(...l.map((r) => r.y)) - PLANE.top;
+  pickNone();
+  newArea(null, {
+    x,
+    y,
+    w: Math.max(...l.map((r) => r.x + r.w)) + PLANE.side - x,
+    h: Math.max(...l.map((r) => r.y + r.h)) + PLANE.side - y,
+  });
 }
 
 export function pickNone() {
@@ -28,12 +75,16 @@ export function pickNone() {
   return true;
 }
 
-/* The answers and ideas among them. Memos are never sent. */
-const about = () =>
-  [...R.picked]
-    .map(partsOf)
-    .filter((x) => /[ai]/.test(x.kind))
-    .map(({ turn, idea }) => ({ turn, ...(idea ? { idea } : {}) }));
+/* The answers and ideas among them, each once. A question stands for its answer. Memos are never sent. */
+function about() {
+  const all = new Map();
+  for (const id of R.picked) {
+    const { kind, turn, idea } = partsOf(id);
+    if (/[qai]/.test(kind) && turnIn(prepNow(), id)?.full)
+      all.set(`${turn}.${idea || ''}`, { turn, ...(idea ? { idea } : {}) });
+  }
+  return [...all.values()];
+}
 
 /* When all of them sit in one region, the question goes in there too */
 function regionOfAll() {

@@ -1,14 +1,11 @@
 /* Asking on the open space: where a blank box goes, and asking about words you selected. */
 import { planeAreaAt, planeOthers, planeZoneOf } from './areas.js';
 import { planePartAt } from './draw.js';
-import { PLANE, planeAway, planeDown, planeNudge } from './layout.js';
+import { PLANE, planeAway, planeDown, planeNudge, toBox } from './layout.js';
 
 // ---------- asking ----------
 /* A blank box: right beside a box, or at a spot. It keeps clear of what is there, with room for an answer. */
-export function planeAsk(
-  plane,
-  { from = null, at = null, words = '', soft = false, area, part = null } = {},
-) {
+export function planeAsk(plane, { from = null, at = null, words = '', area, part = null } = {}) {
   if (!plane.view) return;
   planeHideAsk(plane);
   area = from
@@ -18,7 +15,7 @@ export function planeAsk(
         ? planeAreaAt(plane, at[0] + 20, at[1] + 20)
         : plane.zone
       : area;
-  plane.on.ask({ from, at: planeFreeSpot(plane, from, at, area, part), words, soft, area, part });
+  plane.on.ask({ from, at: planeFreeSpot(plane, from, at, area, part), words, area, part });
 }
 
 /* A question about one part starts level with it */
@@ -49,7 +46,7 @@ export function planeFreeSpot(plane, from = null, at = null, area = null, part =
     r.x = Math.max(r.x, a.x + 14);
     r.y = Math.max(r.y, a.y + PLANE.top - 10);
   }
-  return [Math.round(r.x - (p?.x || o[0])), Math.round(r.y - (p?.y || o[1]))];
+  return p ? toBox(p, r.x, r.y) : [Math.round(r.x - o[0]), Math.round(r.y - o[1])];
 }
 
 /* The box you'd ask from: this one, or the answer under it */

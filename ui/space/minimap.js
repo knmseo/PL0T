@@ -33,7 +33,7 @@ const SIZE = { w: 168, h: 112, far: 24 };
 function covers({ pane, view: v, box, boxes, pick }) {
   const left = pane.clientWidth - SIZE.w - SIZE.far;
   const top = pane.clientHeight - SIZE.h - SIZE.far;
-  const mine = boxes.filter((b) => b.fresh || b.id === pick).map((b) => box.get(b.id));
+  const mine = boxes.filter((b) => b.fresh || b.keepOpen || b.id === pick).map((b) => box.get(b.id));
   return mine.some(
     (b) =>
       b &&

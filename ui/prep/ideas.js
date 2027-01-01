@@ -1,14 +1,16 @@
 /* The ideas in an answer: a closed list of titles under what it comes down to. You open the ones you want, go on from them, decide on them, or take one out as a box of its own.
    An idea has an id like a box ('i', the answer, '.', the idea), also while it's a row in its answer. */
-import { ideaTree, piecesOf, shownIdeas } from '../../shared/ideas.js';
+import { ideaText, ideaTree, piecesOf, shownIdeas } from '../../shared/ideas.js';
 import { esc } from '../shared/dom.js';
 import { bareText, mdOnce } from '../shared/markdown.js';
 import { w } from '../shared/text.js';
+import { toBox } from '../space/layout.js';
 import { dots, partsOf, prepBoxes } from './boxes.js';
 import { drawPrep } from './prep.js';
+import { moved } from './place.js';
+import { wideFor } from './shape.js';
 import { R, keepPrep, prepDo, prepNow } from './state.js';
 
-const IDEA_WIDE = 380;
 export const ideaBoxId = (turn, idea) => `i${turn}.${idea}`;
 /* What belongs to an idea is never anywhere else than in that idea */
 const topOf = (idea) => idea.split('.')[0];
@@ -94,7 +96,7 @@ export function ideaBoxes(p, t) {
         part: id,
         side: 'beside',
         at: t.ipos?.[x.id] || null,
-        wide: IDEA_WIDE,
+        wide: wideFor(ideaText(t, x.id), { least: 36, more: 3 }),
         grab: true,
         cls: `i ik-${x.kind}${now ? ' is-' + now : ''}`,
         name: bareText(x.title),
@@ -171,36 +173,44 @@ export function openFor(id) {
 }
 
 // ---------- a box of its own ----------
-/* What hangs on an idea counts its place from the box it's in. When that box is another one, it stays where it was. */
-function keepKids(p, turn, top, [dx, dy]) {
-  const spots = {};
-  const memos = {};
-  const moved = ([x, y]) => [Math.round(x + dx), Math.round(y + dy)];
-  for (const t of p.turns)
-    if (t.from === turn && t.idea && topOf(t.idea) === top && t.pos) spots['q' + t.id] = t.pos = moved(t.pos);
-  for (const m of p.memos) {
-    const at = partsOf(m.up);
-    if (at.kind === 'i' && at.turn === turn && topOf(at.idea) === top && m.pos)
-      memos[m.id] = { pos: (m.pos = moved(m.pos)) };
-  }
-  return { spots, memos };
+/* Where everything is that you put beside this idea. It stays there when the idea gets a box, or goes back into its answer. */
+function kidsOf(p, turn, top) {
+  const mine = (up) => {
+    const at = partsOf(up);
+    return at.kind === 'i' && at.turn === turn && topOf(at.idea) === top;
+  };
+  const ids = [
+    ...p.turns
+      .filter((t) => t.pos && t.from === turn && t.idea && mine(ideaBoxId(turn, t.idea)))
+      .map((t) => 'q' + t.id),
+    ...p.memos.filter((m) => m.pos && mine(m.up)).map((m) => 'm' + m.id),
+  ];
+  return ids.filter((id) => R.plane.box.has(id)).map((id) => [id, R.plane.box.get(id)]);
 }
 
-/** at: where, counted from the answer's corner */
+/* After drawing, as only then it's known how broad the box is that they hang on now */
+function keepKids(kids, box) {
+  const up = R.plane.box.get(box);
+  if (up && kids.length)
+    moved({ spots: Object.fromEntries(kids.map(([id, r]) => [id, toBox(up, r.x, r.y)])) });
+}
+
+/** at: where, counted from the answer */
 export function takeOut(id, at = spotBeside(id)) {
   const p = prepNow();
   const { turn, idea } = partsOf(id);
   const t = p.turns.find((x) => x.id === turn);
   const top = topOf(idea);
   if (!t || t.out?.includes(top)) return;
-  const { spots, memos } = keepKids(p, turn, top, [-at[0], -at[1]]);
+  const kids = kidsOf(p, turn, top);
   const box = ideaBoxId(turn, top);
   t.out = [...(t.out || []), top];
   (t.ipos ||= {})[top] = at;
-  prepDo('place', { prep: p.id, out: { [turn]: t.out }, spots: { ...spots, [box]: at }, memos });
+  prepDo('place', { prep: p.id, out: { [turn]: t.out }, spots: { [box]: at } });
   R.row = null;
   R.folded.delete('a' + turn); // or it would be put away at once
   redraw();
+  keepKids(kids, box);
   R.plane.choose(box);
   R.plane.show(box);
 }
@@ -209,12 +219,12 @@ export function putBack(id) {
   const p = prepNow();
   const { turn, idea } = partsOf(id);
   const t = p.turns.find((x) => x.id === turn);
-  const [a, b] = [R.plane.box.get('a' + turn), R.plane.box.get(id)];
-  const { spots, memos } = keepKids(p, turn, idea, a && b ? [b.x - a.x, b.y - a.y] : [0, 0]);
+  const kids = kidsOf(p, turn, idea);
   t.out = t.out.filter((x) => x !== idea);
-  prepDo('place', { prep: p.id, out: { [turn]: t.out }, spots, memos });
+  prepDo('place', { prep: p.id, out: { [turn]: t.out } });
   R.shut.delete(id);
   drawPrep();
+  keepKids(kids, 'a' + turn);
   R.plane.choose('a' + turn);
 }
 

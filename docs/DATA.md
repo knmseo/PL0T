@@ -26,7 +26,7 @@ The page never keeps anything itself. Sign-ins belong to Claude Code, Codex and 
 
 ## A project in one file, `.pl0t`
 
-What **Export** in Prep makes, as JSON: `{ "pl0t": "prep", "version": 1, "project": …, "files": … }`. The project is as in `prep.json`, with each plan as text, and without anything that belongs to this computer, such as conversations with Claude or Codex. Files you added are in it as base64. What is read from it, and how it is checked, is in `core/prep/share.js`.
+What **Export** in Prep makes, as JSON: `{ "pl0t": "prep", "version": 2, "project": …, "files": … }`. The project is as in `prep.json`, with each plan as text, and without anything that belongs to this computer, such as conversations with Claude or Codex. Files you added are in it as base64. What is read from it, and how it is checked, is in `core/prep/share.js`. Version 1, from before 1.16, still opens.
 
 ## In your project
 
@@ -67,6 +67,7 @@ Lines before the first `line` belong to the region itself. The rest is what each
 | `notes` | What is known. `line` or `region` says by whom; without either, by every question. With `idea` it is something you decided about an idea |
 | `memos` | Yours alone. Never sent |
 | `rows` | Since 1.14: ideas are rows in their answer. Without it, the project comes from a time when each was a box |
+| `edges` | Since 1.16: a place beside a box counts from its right edge, as boxes have different widths. Such a place is `[x, y, 1]`, any other `[x, y]` from the corner |
 | `files` | Files on the open space: which copy, and where the box is. A question that hangs on one has its mark in `on` |
 | `plans` | Each with its versions in `log`. Which line knows which plan is `plan` on a question, from there on, or on a region |
 | `regions`, `links` | Boxes around lines, and answers that another line knows |

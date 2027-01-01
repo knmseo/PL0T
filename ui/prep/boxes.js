@@ -15,6 +15,7 @@ import { fileBox } from './file-boxes.js';
 import { boxOf, ideaBoxId, ideaBoxes, ideaList, ideaTitle, rowOf } from './ideas.js';
 import { memoBox } from './memos.js';
 import { rootsOf } from './notes.js';
+import { cells, titleWide, wideFor } from './shape.js';
 import { focusSpace } from './space.js';
 import { R, nameOfTurn, planTitle, prepNow } from './state.js';
 
@@ -81,6 +82,10 @@ function planTag(p, t) {
     : '';
 }
 
+/* What stands over the question counts too */
+const questionWide = (x, text = x.text) =>
+  wideFor(`${x.words || ''}\n${text}`.trim(), { least: x.refs?.length || x.plan ? 40 : 30 });
+
 const questionBox = (p, t) => ({
   id: 'q' + t.id,
   up: onFile(p, t) || hangsOn(p, t.from, t.idea),
@@ -91,6 +96,7 @@ const questionBox = (p, t) => ({
   area: t.from || onFile(p, t) ? null : t.region || null,
   also: alsoOf(p, t.id, t.about),
   cls: 'q',
+  wide: questionWide(t),
   head: `<b>${w('you')}</b><span class="dim">${ago(t.at)}</span>${planTag(p, t)}<span class="gap"></span>${dots()}`,
   body: aboutHtml(p, t) + said(t.text),
   far: esc(bareText(t.text, 120)),
@@ -145,12 +151,25 @@ const answerFlag = (p, t) =>
     ? `<span class="warn">${t.error ? '!' : '?'}</span>`
     : '';
 
+/* Broad enough for its title and its longest idea, so opening one doesn't change it. While it is being written it stays the same. */
+function answerWide(t) {
+  if (t.running) return null;
+  const { lead, ideas } = shownIdeas(t);
+  const least = Math.max(t.error || t.report?.asks.length ? 56 : 46, Math.min(66, cells(t.title || '') + 44));
+  if (!ideas.length) return wideFor(t.full || '', { least });
+  const head = lead || t.gist || '';
+  const long = ideas.reduce((a, x) => ((x.text || '').length > a.length ? x.text : a), '');
+  const list = ideas.filter((x) => !x.up).map((x) => `${x.title}        ${x.kind}`);
+  return wideFor(`${head}\n${list.join('\n')}\n${long}`, { least, more: 3 });
+}
+
 const answerBox = (p, t) => ({
   id: 'a' + t.id,
   up: 'q' + t.id,
   side: 'under',
   at: t.apos || null,
   grab: !t.running && !!t.full,
+  wide: answerWide(t),
   cls: `a${t.running ? ' busy' : ''}${shownIdeas(t).ideas.length ? ' listed' : ''}`,
   keepOpen: t.running,
   name:
@@ -174,7 +193,14 @@ function blankBox(p, b) {
     area: onFile(p, b) ? null : b.region || null,
     also: [...(b.links || []), ...alsoOf(p, b.id, b.about)],
   };
-  if (b.sent) return { ...box, cls: 'q', head: `<b>${w('you')}</b>`, body: aboutHtml(p, b) + said(b.sent) };
+  if (b.sent)
+    return {
+      ...box,
+      wide: questionWide(b, b.sent),
+      cls: 'q',
+      head: `<b>${w('you')}</b>`,
+      body: aboutHtml(p, b) + said(b.sent),
+    };
   const hint = w(b.about ? 'r_hintPicked' : b.from ? 'r_goon' : 'r_hint');
   const form = composer(blankKey(b), hint, w('r_send'), '', onFile(p, b) ? '' : filesHtml(b.refs, true));
   return {
@@ -196,6 +222,7 @@ function closable(b) {
   if (!shut) return { ...b, head: btn + b.head };
   return {
     ...b,
+    wide: titleWide(b.name),
     cls: b.cls + ' shut',
     head: `${btn}<b>${esc(b.name)}</b><span class="gap"></span>${b.flag || ''}${dots()}`,
     body: '',

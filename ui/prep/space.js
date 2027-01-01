@@ -1,14 +1,16 @@
 /* The open space of Prep: what happens when you ask, move, link, write a memo or draw a region on it. The space itself is in ui/space. */
 import { T } from '../panels/chat/state.js';
-import { boxMenu, dropBox, pressKey } from './box-menu.js';
+import { dropBox, pressKey } from './box-menu.js';
 import { blankKey, newKey, partsOf, prepAreas, prepBoxes, typed } from './boxes.js';
-import { manyTools, pickMany } from './many.js';
+import { manyTools, pickBoxes } from './many.js';
 import { fileIn } from './file-boxes.js';
 import { boxOf, everyBoxShut, openFor, takeOut, toggleBox } from './ideas.js';
 import { keepMemo, memoIn, writeMemo } from './memos.js';
-import { areaMenu, dropArea, linkTo, moved, newArea, pickedArea } from './place.js';
+import { dropArea, linkTo, moved, newArea, pickedArea } from './place.js';
 import { drawPrep } from './prep.js';
+import { showRing } from './ring.js';
 import { R, keepPrep, prepNow } from './state.js';
+import { seeUpload } from '../shared/attach.js';
 import { $ } from '../shared/dom.js';
 import { hideMenu, say } from '../shared/menu.js';
 import { put } from '../shared/parts.js';
@@ -72,7 +74,7 @@ const words = {
   },
 };
 
-function askFrom({ from, at, words: quoted, area, soft, part }) {
+function askFrom({ from, at, words: quoted, area, part }) {
   const { turn = null, idea } = partsOf(part || from);
   const file = fileIn(prepNow(), from);
   const same =
@@ -91,7 +93,7 @@ function askFrom({ from, at, words: quoted, area, soft, part }) {
   };
   R.blanks = [...R.blanks.filter(typed), b];
   drawPrep();
-  focusBlank(b, soft);
+  focusBlank(b);
 }
 
 /* You pressed somewhere else: a memo is kept, and blank boxes with nothing in them go. true when one went */
@@ -121,14 +123,17 @@ const prepSpace = () => ({
     R.at = id;
     if (R.row && boxOf(prepNow(), R.row) !== id) R.row = null;
   },
-  /* A click on a closed box opens it, and one on a memo's words is for writing in it */
-  tap(id, where) {
-    if (R.shut.has(id) && where === 'box') return (toggleBox(id), true);
-    const m = where === 'read' && memoIn(prepNow(), id);
-    if (m) writeMemo(m.id);
-    return !!m;
+  /* A double click opens a box, writes in a memo and shows a file. In an answer it selects a word. */
+  open(id, where) {
+    const m = memoIn(prepNow(), id);
+    const f = fileIn(prepNow(), id);
+    if (R.shut.has(id) || where === 'box') toggleBox(id);
+    else if (m) writeMemo(m.id);
+    else if (f) seeUpload(f.file);
   },
-  many: pickMany,
+  many: pickBoxes,
+  chosen: () => R.picked,
+  ring: showRing,
   pullOut: (part, id, at) => takeOut(part, at),
   press: pressKey,
   ask: askFrom,
@@ -142,9 +147,7 @@ const prepSpace = () => ({
   },
   newArea,
   dropArea,
-  areaMenu,
   drop: dropBox,
-  menu: boxMenu,
 });
 
 /* Shows a plan on the left, in whichever window that is. step: opens that one */
@@ -158,14 +161,11 @@ export const regionNotes = (id) => {
   const m = { do: 'prepsee', tab: 'notes', region: id };
   if (!elsewhere(prepWhat('plan'), m)) HEAR.prepsee(m);
 };
-export const focusBlank = (b, soft) => {
+export const focusBlank = (b) => {
   R.plane.lay();
   const f = $('prep').querySelector(`[data-keep="${blankKey(b)}"]`);
   f?.focus({ preventScroll: true });
-  const go = () => {
-    if (R.blanks.includes(b)) R.plane.show('q' + b.id, 60);
-  };
-  soft ? setTimeout(go, 320) : go();
+  R.plane.show('q' + b.id, 60);
 };
 export const dropBlank = (b) => {
   R.blanks = R.blanks.filter((x) => x !== b);

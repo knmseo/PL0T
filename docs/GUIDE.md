@@ -21,13 +21,19 @@ Every part of the app, and every key. To install it, see the [README](../README.
 
 Think an idea through before you build it. Claude looks things up on the web, but can't see or change any files on your computer, except to read the ones you add.
 
-You ask on an open space. Click an empty spot, type, and the answer hangs under your question on a line. Click an answer to go on from it, or drag from its edge to choose where. You can go on in as many directions as you like: each branch knows what is above it, and nothing of the others.
+You ask on an open space. Double-click an empty spot, type, and the answer hangs under your question on a line. Press `Enter` on an answer to go on from it, or drag from its edge to choose where. You can go on in as many directions as you like: each branch knows what is above it, and nothing of the others.
+
+**The mouse.** The left button picks and moves. A click picks a box. Dragging on open ground draws a frame, and everything it touches is picked. Drag one of the picked boxes and all of them move, also when you are zoomed out. A box that isn't picked takes along what was asked from it. To walk around, use the wheel or a trackpad, drag with the right button, or hold `Space` and drag.
+
+**The right button** opens a ring of what you can do at that spot. On open ground: a new question, memo, file or region, right there. On an answer, an idea, a memo, a file, a region or several picked boxes: what fits them. Every action always has the same direction, so after a while you don't have to look. The letter under a word is its key, in the ring and without it.
 
 **Ideas in an answer.** One question gives one answer box: a few sentences that say what it comes down to, and under them a closed list of its ideas. Click a title to open that idea where it is. The word at the end of the row says what kind it is: point, reason, option, worry, to do, question or example. In an open idea, **ask** goes on from just that one, and the line to your question starts at its row. **decide** and **drop** say what you think of it: every later question on that line hears it, and so does the region. Drag an idea out of the answer to make it a box of its own; its menu puts it back. `...` on the answer shows it as one text.
 
-**Closing boxes.** The `v` in the corner closes any box to just its title, and a click on the title opens it again. **Close all** does that to everything, which shows the whole project at a glance.
+**Closing boxes.** The `v` in the corner closes any box to just its title, and a double-click on the title opens it again. **Close all** does that to everything, which shows the whole project at a glance.
 
-**Several at once.** `Shift`-click answers, or the titles of ideas, also from different lines, then ask about them together, make one plan from them, or copy them.
+**Several at once.** Drag a frame around them, or `Shift`-click boxes and the titles of ideas, also from different lines. `Ctrl A` picks all. Then move them, ask about them together, make one plan from them, put a region around them, close, copy or remove them.
+
+**Every box has the shape of what is in it.** A short question is a small box, a long answer a broad one, and a picture keeps its proportions.
 
 **Memos** are notes for yourself. Nothing you write in one is ever sent to Claude or Codex. The memo's menu can turn it into a question when you want an answer after all.
 
@@ -144,8 +150,10 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | Open a panel in a new window | `[->]` in its title | `Alt` `W` |
 | Plan steps | Press a dot on the left | `Alt` + `S`, then arrows and `Enter` |
 | Where building stops | Drag the stop mark | `S` on a step |
-| Prep: ask something new | Click an empty spot | `N` |
-| Prep: go on from an answer | Click it, or drag from its edge | Arrows to it, then `Enter` |
+| Prep: what you can do here | Right-click | `Shift F10` |
+| Prep: ask something new | Double-click an empty spot | `N` |
+| Prep: go on from an answer | Right-click, **Go on**, or drag from its edge | Arrows to it, then `Enter` |
+| Prep: walk around | Wheel, drag with the right button, or `Space` and drag | |
 | Prep: open or close an idea | Click its title | `1` to `9` |
 | Prep: an idea as a box of its own | Drag its title out of the answer | |
 | Prep: close a box to its title, or open it | `v` in its corner | `C` |
@@ -155,11 +163,11 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | Prep: add a file | Drop it, or **+ File** | `A` |
 | Prep: save the project for another computer | `...` beside its name, **Export** | |
 | Prep: make a plan from here | **+ Plan** | `P` |
-| Prep: pick several boxes | `Shift` click | `S` on each, then `Enter` to ask |
+| Prep: pick several boxes | Drag a frame around them, or `Shift` click | `S` on each, `Ctrl A` or `⌘ A` for all |
 | Prep: find | **Find** | `Ctrl F` or `⌘ F` |
 | Prep: fold what comes after | `...` on the box | `F` |
 | Prep: ask about some words | Select them, then **Ask about this**, or drag them out | |
-| Prep: move a box and what follows it | Drag its title, with `Shift` only that box | `Shift` + arrows |
+| Prep: move a box and what follows it, or all you picked | Drag its title, with `Shift` only that box | `Shift` + arrows |
 | Prep: a region | **+ Region**, then drag a box | `G` around the line you're at |
 | Prep: link two lines | Drag from an answer onto the other line | |
 | Prep: undo a move | | `Ctrl` + `Z` |

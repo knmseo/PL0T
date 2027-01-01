@@ -7,9 +7,9 @@ import { w } from '../shared/text.js';
 import { dots, newKey } from './boxes.js';
 import { boxOf, rowOf, spotBeside } from './ideas.js';
 import { drawPrep } from './prep.js';
+import { wideFor } from './shape.js';
 import { R, prepDo, prepNow } from './state.js';
 
-const MEMO_WIDE = 320;
 export const memoKey = (id) => 'memo:' + id;
 export const memoIn = (p, id) => p.memos.find((m) => 'm' + m.id === id) || null;
 
@@ -24,7 +24,7 @@ export function memoBox(p, m) {
     side: 'beside',
     at: m.pos || null,
     area: m.up ? null : m.region || null,
-    wide: MEMO_WIDE,
+    wide: wideFor(writing ? T.draft[memoKey(m.id)] || '' : bareLines(m.text), { least: writing ? 40 : 36 }),
     cls: `memo${writing ? ' writing' : ''}`,
     head: `<b>${w('mm_one')}</b><span class="dim">${w('mm_only')}</span><span class="gap"></span>${dots()}`,
     body: writing
@@ -34,11 +34,11 @@ export function memoBox(p, m) {
   };
 }
 
-/* A new memo: beside a box, or where you are looking. The app hears of it once there is something in it. */
-export function newMemo(from = null) {
+/* A new memo: beside a box, at a spot, or where you are looking. The app hears of it once there is something in it. */
+export function newMemo(from = null, at = null) {
   const id = newKey();
-  const area = from ? null : R.plane.zone;
-  const pos = from ? spotBeside(from) : R.plane.freeSpot(null, null, area);
+  const area = from ? null : at ? R.plane.areaAt(at) : R.plane.zone;
+  const pos = from ? spotBeside(from) : R.plane.freeSpot(null, at, area);
   const where = from ? { up: from } : area ? { region: area } : {};
   prepNow().memos.push({ id, text: '', at: Date.now(), pos, ...where, blank: true });
   writeMemo(id);

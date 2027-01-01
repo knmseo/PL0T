@@ -83,6 +83,7 @@ const scrolls = (e, how) =>
  *   on.zoom(k, x, y)
  *   on.wheel()            'auto', 'scroll' or 'zoom'
  *   on.keepWheel(e)       true: leave this one to the browser
+ *   on.right              true: the right button too
  *   on.down(e)            what is dragged from here: { what: 'view' } or something of your own. null: nothing. false: not ours at all
  *   on.lift(drag, e)      it really moves now. Return false to let go
  *   on.drag(drag, e, dx, dy)   something other than the view moved
@@ -138,7 +139,7 @@ export function moveAround(pane, on) {
 
   pane.addEventListener('pointerdown', (e) => {
     state.dragged = false;
-    if (e.button > 1) return;
+    if (e.button > (on.right ? 2 : 1)) return;
     const what = on.down(e);
     if (what === false) return;
     fingers.set(e.pointerId, e);

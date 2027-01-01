@@ -132,7 +132,7 @@ async function main() {
       'Sell them on your own page, with a payment service behind it.',
     ),
   );
-  await page.click('.memo .md');
+  await page.dblclick('.memo .md');
   await page.waitForSelector('.memo textarea');
   check('a click writes on in it', (await page.inputValue('.memo textarea')).startsWith('SECRET'));
   await page.keyboard.press('Escape');
@@ -281,7 +281,7 @@ async function main() {
   await page.reload();
   await page.waitForSelector(`[data-box="i${t1}.1"]`);
   check('it stays out', (await page.locator('.pb.i').count()) === 1);
-  await evaluate((id) => R.plane.on.menu(id, 200, 200), `i${t1}.1`);
+  await evaluate((id) => boxMenu(id, 200, 200), `i${t1}.1`);
   await page.click('#menu button:has-text("Put it back")');
   await wait(300);
   check(
@@ -304,10 +304,10 @@ async function main() {
   );
   await box('a' + t1)
     .locator('.pbh b')
-    .click();
+    .dblclick();
   await wait();
   check(
-    'a click on the title opens it, and asks nothing',
+    'a double click on the title opens it, and asks nothing',
     (await high('a' + t1)) === tall && (await page.locator('.pnew').count()) === 0,
   );
   await evaluate((id) => R.plane.choose('q' + id), t1);
@@ -329,7 +329,7 @@ async function main() {
   await page.click('[data-r=shutall]');
   await wait(300);
   check('and open again, all at once', (await page.locator('.pb.shut').count()) === 0);
-  await evaluate((id) => R.plane.on.menu('a' + id, 200, 200), t1);
+  await evaluate((id) => boxMenu('a' + id, 200, 200), t1);
   await shot('menu');
   await page.click('#menu button:has-text("one text")');
   await wait(300);

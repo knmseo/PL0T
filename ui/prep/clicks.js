@@ -3,7 +3,7 @@ import { nextItem } from '../shared/typing.js';
 import { agentOptions } from '../panels/chat/state.js';
 import { talkKey } from '../panels/chat/talk-keys.js';
 import { prepAsk } from './ask.js';
-import { foldBox, markIdea, rowMenu } from './box-menu.js';
+import { boxMenu, foldBox, markIdea, rowMenu } from './box-menu.js';
 import { blankKey, typed } from './boxes.js';
 import { planFrom, planOfRegion } from './make.js';
 import { askMany, copyMany, pickNone, planFromMany } from './many.js';
@@ -12,6 +12,7 @@ import { goBox } from './find.js';
 import { boxOf, pickedHere, toggleAllBoxes, toggleBox, toggleIdea } from './ideas.js';
 import { newMemo } from './memos.js';
 import { NOTEKIND } from './notes.js';
+import { areaMenu } from './place.js';
 import { findStep, stepCount } from './plan.js';
 import { drawPrep } from './prep.js';
 import { exportPrep } from './share.js';
@@ -106,7 +107,7 @@ const BUTTONS = {
   regionmenu: ({ t, pl, d }) => {
     const b = t.getBoundingClientRect();
     pl.chooseArea(d.id);
-    return pl.on.areaMenu(d.id, b.left, b.bottom + 4);
+    return areaMenu(d.id, b.left, b.bottom + 4);
   },
   toregion: ({ what, d }) => {
     const see = { do: 'prepbox', id: what === 'toline' ? 'q' + d.id : d.id };
@@ -126,7 +127,7 @@ const BUTTONS = {
     const b = t.getBoundingClientRect();
     const id = t.closest('[data-box]').dataset.box;
     pl.choose(id);
-    return pl.on.menu(id, b.left, b.bottom + 4);
+    return boxMenu(id, b.left, b.bottom + 4);
   },
   lines: ({ t, p, pl }) => {
     const b = t.getBoundingClientRect();
@@ -318,7 +319,7 @@ const ALWAYS = new Set(['settings', 'projects', 'more', 'less']);
 /* A key for the blueprint, or for the space */
 function prepPanelKey(e, c, hot) {
   const combo = comboOf(e);
-  const mine = !hot || combo === 'Mod+KeyZ';
+  const mine = !hot || /^Mod\+Key[AZ]$/.test(combo);
   const button = e.target.matches('button,a') && /Enter|Space/.test(c);
   if (!mine || button) return;
   const bp = R.tab === 'blue' && $('prepPlan').querySelector('.bpbox')?.bp;

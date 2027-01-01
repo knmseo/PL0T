@@ -1,6 +1,6 @@
 /* Areas of the open space: boxes around some lines. Making, moving, sizing and dropping them. */
 import { planeLines, planeMark } from './draw.js';
-import { PLANE, placeOf, planeNudge, rounded } from './layout.js';
+import { PLANE, placeOf, planeNudge, rounded, toBox } from './layout.js';
 
 export function planeZoneOf(plane, id) {
   const r = planeRootOf(plane, id);
@@ -42,35 +42,73 @@ export function planeTree(plane, id) {
   return out;
 }
 
-/* A box moves with everything that hangs on it; alone, the rest stays where it is. The first box of a line can move into an area, or out of it: into says which, or leave it out to go by where it ends up. */
+/** The boxes that are picked together */
+export const planeMany = (plane) => [...(plane.on.chosen?.() || [])].filter((id) => plane.box.has(id));
+
+const hangs = (plane, b) => !!b.up && plane.box.has(b.up);
+
+/* A box moves with everything that hangs on it; alone, the rest stays where it is */
 export function planeShift(plane, id, dx, dy, alone, into) {
-  const b = plane.get(id);
-  const p = b.up && plane.box.get(b.up);
-  const ids = new Set(alone ? [id] : planeTree(plane, id));
-  const me = plane.box.get(id);
-  const was = planeZoneOf(plane, id);
-  const zone = p ? was : into === undefined ? planeAreaAt(plane, me.x + dx + me.w / 2, me.y + dy + 20) : into;
-  const group = [...ids].map((x) => {
-    const r = plane.box.get(x);
-    return { ...r, x: r.x + dx, y: r.y + dy };
+  planeShiftGroup(plane, alone ? [id] : planeTree(plane, id), dx, dy, into);
+}
+
+/* Finds free ground for a group. For a big one that takes too long, and then the others make room instead. */
+function settle(plane, group, zoneOf) {
+  const zones = new Set(group.map((r) => zoneOf(r.id)));
+  if (zones.size > 1 || group.length > 24) return [0, 0];
+  const [zone] = zones;
+  const mine = new Set(group.map((r) => r.id));
+  const was = new Set([...mine].map((id) => planeZoneOf(plane, id)));
+  const [dx, dy] = planeNudge(
+    group,
+    planeOthers(plane, zone, mine, was.size > 1 || !was.has(zone) ? null : zone),
+  );
+  return [dx, dy];
+}
+
+/* Moves these boxes and no others. Only the first box of a line can go into an area or out of it, and the rest of its line goes with it: into says which area, or leave it out to go by where each ends up. */
+export function planeShiftGroup(plane, ids, dx, dy, into) {
+  const mine = new Set(ids);
+  const zones = new Map();
+  const goesTo = (id) => {
+    if (into !== undefined) return into;
+    const r = plane.box.get(id);
+    return planeAreaAt(plane, r.x + dx + r.w / 2, r.y + dy + 20);
+  };
+  for (const id of ids) if (!hangs(plane, plane.get(id))) zones.set(id, goesTo(id));
+  const zoneOf = (id) => {
+    const root = planeRootOf(plane, id);
+    return zones.has(root) ? zones.get(root) : planeZoneOf(plane, root);
+  };
+  const moved = ids.map((id) => {
+    const r = plane.box.get(id);
+    return { ...r, id, x: r.x + dx, y: r.y + dy };
   });
-  const [nx, ny] = planeNudge(group, planeOthers(plane, zone, ids, zone !== was ? null : was));
-  const o = (!p && zone && plane.org.get(zone)) || [0, 0];
-  const to = [me.x + dx + nx, me.y + dy + ny];
-  const spots = { [id]: [Math.round(to[0] - (p?.x || o[0])), Math.round(to[1] - (p?.y || o[1]))] };
-  if (!p && zone) {
-    const a = plane.area.get(zone);
-    spots[id] = [
-      Math.max(spots[id][0], a.x - o[0] + 14),
-      Math.max(spots[id][1], a.y - o[1] + PLANE.top - 10),
-    ];
+  const [nx, ny] = settle(plane, moved, zoneOf);
+  const now = new Map(moved.map((r) => [r.id, { ...r, x: r.x + nx, y: r.y + ny }]));
+  const at = (id) => now.get(id) || plane.box.get(id);
+  const spots = {};
+  const places = {};
+  for (const id of ids) {
+    const b = plane.get(id);
+    const r = at(id);
+    if (!hangs(plane, b)) {
+      spots[id] = rootSpot(plane, zones.get(id), r);
+      if (zones.get(id) !== planeZoneOf(plane, id)) places[id] = zones.get(id);
+    } else if (!mine.has(b.up)) spots[id] = toBox(at(b.up), r.x, r.y);
+    /* What hangs on it and doesn't go along stays where it is */
+    for (const k of plane.kids.get(id) || [])
+      if (!mine.has(k.id)) spots[k.id] = toBox(r, at(k.id).x, at(k.id).y);
   }
-  if (alone)
-    for (const k of plane.kids.get(id) || []) {
-      const r = plane.box.get(k.id);
-      spots[k.id] = [Math.round(r.x - to[0]), Math.round(r.y - to[1])];
-    }
-  plane.remember({ spots, ...(!p && zone !== was ? { into: { [id]: zone } } : {}) });
+  plane.remember({ spots, ...(Object.keys(places).length ? { into: places } : {}) });
+}
+
+/* Counted from the corner of its area, and not over the area's name */
+function rootSpot(plane, zone, r) {
+  if (!zone) return rounded(r.x, r.y);
+  const o = plane.org.get(zone);
+  const a = plane.area.get(zone);
+  return rounded(Math.max(r.x - o[0], a.x - o[0] + 14), Math.max(r.y - o[1], a.y - o[1] + PLANE.top - 10));
 }
 
 /* An area moves with all that is in it. It stops where another one is. */

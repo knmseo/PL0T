@@ -4,7 +4,7 @@ import { PLANE, planeLayout, planeLine } from './layout.js';
 // ---------- drawing ----------
 const BOX_HTML =
   '<div class="pbh"></div><div class="pbb"></div><button class="pbm" tabindex="-1"></button><div class="pbf"></div><i class="pbe r"></i><i class="pbe b"></i><i class="pbe l"></i><div class="pfar" aria-hidden="true"></div>';
-const KEPT_CLASSES = ['away', 'pick', 'cut', 'open', 'lifted'];
+const KEPT_CLASSES = ['away', 'caught', 'pick', 'cut', 'open', 'lifted'];
 
 /* Another project: forget what was drawn and start from how it was left */
 function planeSwitch(plane, key) {
@@ -64,8 +64,8 @@ function drawBox(plane, b) {
     e.classList.add(...was);
     e.kind = c;
   }
-  const wide = b.wide || PLANE.w;
-  if (e.wide !== wide) e.style.width = (e.wide = wide) + 'px';
+  const wide = b.wide || PLANE.w + 'px';
+  if (e.wide !== wide) e.style.width = e.wide = wide;
   const [h, m, , f] = e.children;
   plane.on.put(h, b.head || '');
   plane.on.put(m, b.body || '');
@@ -107,7 +107,7 @@ export function planeLay(plane) {
   }
   for (const b of plane.boxes) {
     const e = plane.el.get(b.id);
-    b.w = b.wide || PLANE.w;
+    b.w = e.offsetWidth;
     b.h = e.offsetHeight;
   }
   for (const b of plane.boxes) b.out = b.up && b.part ? planePartAt(plane, b.up, b.part) : null;

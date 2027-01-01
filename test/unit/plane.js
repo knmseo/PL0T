@@ -1,6 +1,7 @@
 /* Checks where boxes go on Prep's open space: nothing covers anything, and nothing moves without a reason. */
 import assert from 'node:assert/strict';
-const { PLANE, planeHit, planeNudge, planeLayout, planeLine } = await import('../../ui/space/layout.js');
+const { PLANE, fromBox, toBox, planeHit, planeNudge, planeLayout, planeLine } =
+  await import('../../ui/space/layout.js');
 let seed = 7;
 const rnd = (n) => {
   seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -24,6 +25,45 @@ const tests = {
     assert.deepEqual(at(r, 'q1'), [100, 50]);
     assert.deepEqual(at(r, 'a1'), [100, 110 + PLANE.under]);
     assert.deepEqual(at(r, 'q2'), [100 + PLANE.w + PLANE.gx, 110 + PLANE.under]);
+  },
+  'what stands beside a box stays as far from it when the box gets wider'() {
+    const at = toBox({ x: 100, y: 50, w: 300 }, 480, 70);
+    assert.deepEqual(at, [80, 20, 1]);
+    assert.deepEqual(fromBox({ x: 100, y: 50, w: 500 }, at), [680, 70]);
+    const mk = (w) =>
+      at2(
+        planeLayout(
+          size([
+            { id: 'a', at: [0, 0], w },
+            { id: 'b', up: 'a', side: 'beside', at: [76, 5, 1] },
+          ]),
+        ),
+      );
+    const at2 = (r) => [r.box.get('b').x, r.box.get('b').y];
+    assert.deepEqual(
+      [mk(300), mk(600)],
+      [
+        [376, 5],
+        [676, 5],
+      ],
+    );
+  },
+  'what stands under or left of a box counts from its corner'() {
+    assert.deepEqual(toBox({ x: 100, y: 50, w: 300 }, 120, 400), [20, 350]);
+    assert.deepEqual(toBox({ x: 100, y: 50, w: 300 }, -200, 50), [-300, 0]);
+  },
+  'boxes of any width never cover each other'() {
+    for (let k = 0; k < 40; k++) {
+      const l = [];
+      for (let n = 1; n < 9; n++)
+        l.push(
+          ...turn(n, n > 1 && rnd(3) ? 1 + rnd(n - 1) : null, 40 + rnd(90), 40 + rnd(500)).map((b) => ({
+            ...b,
+            w: 200 + rnd(500),
+          })),
+        );
+      clear(planeLayout(size(l)));
+    }
   },
   'a second branch goes below the first, answer and all'() {
     const r = planeLayout(size([...turn(1, null, 60, 300, { at: [0, 0] }), ...turn(2, 1), ...turn(3, 1)]));

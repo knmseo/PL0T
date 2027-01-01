@@ -4,13 +4,13 @@
    A box: { id, up, side, at, grab, fresh, cls, head, body, foot, far }
      up     the box it hangs on, if any
      side   where it goes by itself: 'beside' its parent (a new thought) or 'under' it (the answer to it)
-     at     where you put it: from its parent's corner, or on the space when it hangs on nothing. Leave it out for the usual place
+     at     where you put it: from its parent (fromBox in layout.js), or on the space when it hangs on nothing. Leave it out for the usual place
      grab   true when you can ask from it
      fresh  a blank one you haven't sent yet: its line is dashed
      far    what it says when you're too far away to read the rest
      area   the area it sits in, for a box that hangs on nothing. What hangs on it goes along, and 'at' counts from the area's corner
      also   other boxes it's joined to, drawn as a thin line
-     wide   how wide it is, when it isn't as wide as the others
+     wide   how wide it is, as in a stylesheet, when it isn't as wide as the others
      part   which part of the box above it is about. A part is anything in a box with data-part; with data-pull on its title it can be dragged out
    An area: { id, at, w, h, head }. It's always big enough for what is in it, and w and h are the least it may be. Areas never touch, and nothing that isn't in one is ever drawn inside it. */
 import {
@@ -25,7 +25,8 @@ import {
 } from './areas.js';
 import { planeAsk, planeFreeSpot, planeHideAsk, planeShowAsk, planeSource } from './ask.js';
 import { planeDraw, planeLay, planeLines, planeMark, planeSight } from './draw.js';
-import { planeListen, planePress, planeSketch } from './hand.js';
+import { planeListen } from './hand.js';
+import { planePress, planeSketch } from './keys.js';
 import { PLANE } from './layout.js';
 import { drawMini, listenToMini } from './minimap.js';
 import { spotUnder, stepInto, zoomView } from './zoom.js';
@@ -33,14 +34,16 @@ import { spotUnder, stepInto, zoomView } from './zoom.js';
 export class Plane {
   /* on: what the owner does with it
        put(el, html)                 fills part of a box without losing what is being typed
-       ask({ from, at, words, area, soft, part }) make a blank box here. soft: after a click that may turn into a double click, so don't walk to it at once
+       ask({ from, at, words, area, part }) make a blank box here
        leave(id)                     you pressed somewhere else (id: the box, or null): drop blank boxes with nothing in them. true when one went
        moved({ spots, into, areas }, quiet)   what to remember: { box: [x, y] or null }, { box: area or null }, { area: { at, size } or null }. An id that's new is a new area
        link(from, to)                a line was drawn from one box to another
        area(id)                      an area was picked, or none
-       pick(id), drop(id), menu(id, x, y), areaMenu(id, x, y), keep(state), kept(key)
-       many(id)                      a box was clicked with Shift or Ctrl. Leave it out if there is nothing to do with several
-       tap(id, where)                a box was clicked, in its text ('read') or on its title ('box'). true: you did something with it, so don't ask from it
+       pick(id), drop(id), keep(state), kept(key)
+       many(ids, how)                these boxes were picked together. how: true adds them, 'flip' adds or takes away, nothing starts over
+       chosen()                      which boxes are picked together now
+       ring({ x, y, at, id, zone, part, many, onName })   what can be done here? After a click with the right button
+       open(id, where)               a double click on a box, in its text ('read') or on its title ('box')
        pullOut(part, id, at)         a part of a box was dragged out, to here
        press(combo, plane)           a key of your own. true: it was one
        wheel()                       'scroll', 'zoom' or 'auto'
@@ -84,8 +87,7 @@ export class Plane {
       if (now) this.room = now;
       if (!this.shown) return planeLay(this);
       if (!now || !was || (was[0] === now[0] && was[1] === now[1])) return;
-      this.view.x += (now[0] - was[0]) / 2;
-      this.view.y += (now[1] - was[1]) / 2;
+      this.view.x += (now[0] - was[0]) / 2; // not up or down: the tools below take one row or two, and that moves nothing
       this.look();
       if (this.pick) this.show(this.pick);
     });
@@ -112,6 +114,11 @@ export class Plane {
     Object.assign(e, { x, y });
     e.style.left = x + 'px';
     e.style.top = y + 'px';
+  }
+
+  /* Too far away to read more than titles */
+  isFar() {
+    return !!this.view && this.view.z < 0.5;
   }
 
   areaAt([x, y]) {
@@ -144,7 +151,7 @@ export class Plane {
   look() {
     const { x, y, z } = this.view;
     this.world.style.transform = `translate(${x}px,${y}px) scale(${z})`;
-    this.pane.classList.toggle('far', z < 0.5);
+    this.pane.classList.toggle('far', this.isFar());
     this.pane.style.backgroundPosition = `${x}px ${y}px`;
     const s = z < 0.5 ? 96 : z > 1.4 ? 24 : 48;
     this.pane.style.backgroundSize = `${s * z}px ${s * z}px`;

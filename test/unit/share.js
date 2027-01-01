@@ -109,11 +109,43 @@ const tests = {
     assert.equal(new Set([...ids(got), ...ids(again)]).size, ids(got).length + ids(again).length);
     assert.equal(again.memos.length, 0);
   },
+  'in a file from before 1.16, what stood beside a box stays beside it, whatever its width is now'() {
+    const old = {
+      title: 'Old',
+      turns: [
+        { id: 'a1', from: null, text: 'one', full: 'x', pos: [10, 20] },
+        { id: 'a2', from: 'a1', text: 'two', full: 'x', pos: [536, 30] },
+        { id: 'a3', from: 'a1', text: 'three', full: 'x', pos: [-500, 30] },
+      ],
+      memos: [
+        { id: 'm1', text: 'beside', up: 'aa1', pos: [500, 0] },
+        { id: 'm2', text: 'by an idea', up: 'ia1.1', pos: [470, 0] },
+        { id: 'm3', text: 'alone', pos: [900, 0] },
+      ],
+    };
+    const places = (version) => {
+      const x = theirs.get(shareIn(theirs, made(old, { version })).prep);
+      return [...x.turns, ...x.memos].map((y) => y.pos);
+    };
+    const moved = [
+      [10, 20],
+      [76, 30, 1],
+      [-500, 30],
+      [40, 0, 1],
+      [10, 0, 1],
+      [900, 0],
+    ];
+    assert.deepEqual(places(1), moved);
+    assert.deepEqual(
+      places(2),
+      [...old.turns, ...old.memos].map((y) => y.pos),
+    );
+  },
   'something else is refused, and changes nothing'() {
     const n = theirs.data.preps.length;
     for (const x of ['', 'hello', '[]', 'null', '{"pl0t":"prep","version":1}', made({}, { version: 0 })])
       assert.equal(shareIn(theirs, x).why, 'kind');
-    assert.equal(shareIn(theirs, made({}, { version: 2 })).why, 'newer');
+    assert.equal(shareIn(theirs, made({}, { version: 3 })).why, 'newer');
     assert.equal(theirs.data.preps.length, n);
   },
   'a file made to do harm only leaves odd words behind'() {

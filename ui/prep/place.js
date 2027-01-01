@@ -116,7 +116,7 @@ export function linkTo(from, to) {
 // ---------- regions ----------
 const nameField = (id) => $('prep').querySelector(`.pah [data-region="${id}"]`);
 
-function renameArea(id) {
+export function renameArea(id) {
   const f = nameField(id);
   f?.focus({ preventScroll: true });
   f?.select();

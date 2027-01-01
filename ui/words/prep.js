@@ -50,9 +50,10 @@ export default {
     r_drop: 'Delete this project',
     r_dropSure: 'Delete this project with its questions, memos, notes and plans? Plans already in Dev stay.',
     r_blank: 'Think it through before you build',
-    r_how1: 'Click an empty spot and ask. “How are game files usually structured?”',
-    r_how2: 'Click an answer to go on from it. Do that twice and you have two branches.',
-    r_how3: 'Drag from an answer’s edge to choose where. Select words first to ask about just those.',
+    r_how1: 'Double-click an empty spot and ask. “How are game files usually structured?”',
+    r_how2: 'Right-click anywhere for everything you can do there, such as going on from an answer.',
+    r_how3:
+      'Drag a frame around boxes to pick them, then move them together. Hold Space and drag to walk around.',
     rg_one: 'Region',
     rg_why: 'A box around lines that belong together. They know each other’s notes. Key: G',
     rg_draw: 'Drag a box around the lines that belong together, or on an empty spot.',
@@ -149,9 +150,11 @@ export default {
     r_drop: '프로젝트 지우기',
     r_dropSure: '이 프로젝트를 질문, 쪽지, 메모, 계획과 함께 지울까요? 이미 개발로 보낸 계획은 남습니다.',
     r_blank: '만들기 전에 충분히 생각하기',
-    r_how1: '빈 곳을 누르고 물어보세요. 예: “게임 파일은 보통 어떻게 나누나요?”',
-    r_how2: '답을 누르면 거기서 이어서 묻습니다. 한 답에서 두 번 하면 가지가 둘로 갈라집니다.',
-    r_how3: '답의 가장자리에서 끌면 놓는 곳에서 묻습니다. 글자를 고르면 그 부분만 물을 수 있습니다.',
+    r_how1: '빈 곳을 두 번 누르고 물어보세요. 예: “게임 파일은 보통 어떻게 나누나요?”',
+    r_how2:
+      '오른쪽 버튼을 누르면 그 자리에서 할 수 있는 일이 모두 나옵니다. 답에서 이어 묻기도 거기 있습니다.',
+    r_how3:
+      '빈 곳에서 끌면 상자를 여러 개 골라 함께 옮길 수 있습니다. 스페이스를 누른 채 끌면 화면이 움직입니다.',
     rg_one: '영역',
     rg_why: '함께 볼 갈래를 묶는 상자입니다. 서로의 메모를 압니다. 키: G',
     rg_draw: '함께 볼 갈래를 끌어서 둘러싸거나, 빈 곳에 그리세요.',

@@ -5,6 +5,13 @@ export const PLANE = { w: 460, gx: 76, gy: 28, under: 22, near: 10, low: 30, sid
 export const planeHit = (a, b, air = PLANE.near) =>
   a.x < b.x + b.w + air && b.x < a.x + a.w + air && a.y < b.y + b.h + air && b.y < a.y + a.h + air;
 
+/* Where something hangs on a box: from its left top corner, or, when it's beside it on the right, from its right edge ([x, y, 1]). So it stays as far away when the box gets wider. */
+export const fromBox = (p, [x, y, right]) => [p.x + x + (right ? p.w : 0), p.y + y];
+export const toBox = (p, x, y) =>
+  x >= p.x + p.w - 4
+    ? [Math.round(x - p.x - p.w), Math.round(y - p.y), 1]
+    : [Math.round(x - p.x), Math.round(y - p.y)];
+
 /* The first place from here down that's free */
 export function planeDown(r, taken) {
   const x = { ...r };
@@ -101,8 +108,10 @@ function putDown(todo, taken, put, kids) {
       const p = { x: r.x, y: r.y + d, w: b.w, h: b.h };
       put.set(b.id, p);
       for (const c of kids.get(b.id) || [])
-        if (c.side !== 'under' || c.at)
-          todo.push({ b: c, x: p.x + (c.at ? c.at[0] : b.w + PLANE.gx), y: p.y + (c.at ? c.at[1] : 0) });
+        if (c.side !== 'under' || c.at) {
+          const [x, y] = fromBox(p, c.at || [PLANE.gx, 0, 1]);
+          todo.push({ b: c, x, y });
+        }
     }
   }
 }

@@ -3,19 +3,30 @@ import { piecesOf } from '../../shared/ideas.js';
 import { prepAsk } from './ask.js';
 import { partsOf, turnIn, typed } from './boxes.js';
 import { planFrom, planOfRegion, sayFrom } from './make.js';
-import { askMany, boxText, lineText, pickMany, pickNone } from './many.js';
+import {
+  askMany,
+  boxText,
+  lineText,
+  pickAll,
+  pickMany,
+  pickNone,
+  planFromMany,
+  regionAroundMany,
+  shutMany,
+} from './many.js';
 import {
   boxOf,
   markOf,
   pickedHere,
   putBack,
+  rowOf,
   takeOut,
   toggleAllBoxes,
   toggleAllIdeas,
   toggleBox,
   toggleNth,
 } from './ideas.js';
-import { dropFile, fileIn, fileMenu, newFiles } from './file-boxes.js';
+import { dropFile, fileIn, fileMenu, newFiles, removeFile } from './file-boxes.js';
 import { dropMemo, memoIn, newMemo, writeMemo } from './memos.js';
 import { blankOf, newArea } from './place.js';
 import { drawPrep } from './prep.js';
@@ -60,6 +71,33 @@ export async function dropBox(id) {
   const text = n ? `${w('r_cutMany')} ${num(n, 'r_after')}` : w('r_cutOne');
   if (!(await sure(text, w('remove')))) return;
   prepDo('cut', { prep: p.id, turn: t.id });
+  R.plane.pane.focus({ preventScroll: true });
+}
+
+/* All that are picked. A question takes what was asked from it along, so only the first of each line has to be said. */
+export async function dropMany() {
+  const p = prepNow();
+  const ids = [...R.picked].filter((id) => !rowOf(p, id));
+  if (!ids.length || !(await sure(`${w('r_cutPicked')} ${num(ids.length, 'rn_boxesN')}`, w('remove'))))
+    return;
+  const gone = new Set(ids.map((id) => turnIn(p, id)?.id).filter(Boolean));
+  const inside = (t) => {
+    for (let x = t, n = 0; x?.from && n < 999; n++) {
+      if (gone.has(x.from)) return true;
+      x = p.turns.find((y) => y.id === x.from);
+    }
+    return false;
+  };
+  R.picked.clear();
+  for (const id of ids) {
+    const m = memoIn(p, id);
+    const f = fileIn(p, id);
+    if (m) dropMemo(p, m);
+    if (f) removeFile(p, f);
+  }
+  for (const turn of gone)
+    if (!inside(p.turns.find((t) => t.id === turn))) prepDo('cut', { prep: p.id, turn });
+  drawPrep();
   R.plane.pane.focus({ preventScroll: true });
 }
 
@@ -205,11 +243,22 @@ const KEYS = {
   KeyX: () => partsOf(pickedHere()).idea && markIdea(pickedHere(), 'rejected'),
 };
 
+/* The same, when several boxes are picked */
+const MANY_KEYS = {
+  Enter: () => askMany(),
+  KeyP: () => planFromMany(),
+  KeyG: () => regionAroundMany(),
+  KeyC: () => shutMany([...R.picked].filter((id) => R.plane.box.has(id))),
+  Delete: () => dropMany(),
+  Backspace: () => dropMany(),
+};
+
 export function pressKey(combo, pl) {
   if (combo === 'Escape') return pickNone();
+  if (combo === 'Mod+KeyA') return (pickAll(), true);
+  if (R.picked.size && Object.hasOwn(MANY_KEYS, combo)) return (MANY_KEYS[combo](), true);
   const m = combo === 'Enter' && memoIn(prepNow(), pl.pick || '');
   if (m) writeMemo(m.id);
-  else if (combo === 'Enter' && R.picked.size) askMany();
   else if (combo === 'Enter' && R.row && pickedHere() === R.row) pl.ask({ from: pl.pick, part: R.row });
   else if (/^Digit[1-9]$/.test(combo)) toggleNth(+combo.slice(5));
   else if (Object.hasOwn(KEYS, combo)) KEYS[combo](pl);

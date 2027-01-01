@@ -2,23 +2,25 @@
 import { newKey, dots } from './boxes.js';
 import { toggleBox } from './ideas.js';
 import { drawPrep } from './prep.js';
+import { pictureSize, wideFor } from './shape.js';
 import { R, prepDo, prepNow } from './state.js';
 import { chooseFiles, fileUrl, keepUploads, seeUpload, sizeText } from '../shared/attach.js';
 import { esc } from '../shared/dom.js';
 import { sure } from '../shared/parts.js';
 import { w } from '../shared/text.js';
 
-const FILE_WIDE = 340;
-const PICTURE_HIGH = 260;
 export const fileIn = (p, id) => p.files.find((f) => 'f' + f.id === id) || null;
 
 /* As big as it will be, also before the picture is there: then nothing moves when it comes */
 function pictureHtml({ w: wide, h: high, ...f }) {
-  const most = FILE_WIDE - 26;
-  const k = wide ? Math.min(1, most / wide, PICTURE_HIGH / high) : 0;
-  const size = k ? ` width="${Math.round(wide * k)}" height="${Math.round(high * k)}"` : '';
-  return `<button type="button" class="shot" data-see="${f.id}" data-kind="image" title="${w('at_open')}"><img src="${fileUrl(f)}" alt="${esc(f.name)}"${size}></button>`;
+  const [x, y] = pictureSize(wide, high);
+  return `<div class="shot"><img src="${fileUrl(f)}" alt="${esc(f.name)}" draggable="false"${wide ? ` width="${x}" height="${y}"` : ''}></div>`;
 }
+
+const wideOf = (x) =>
+  x.file.kind === 'image'
+    ? `${Math.max(220, pictureSize(x.file.w, x.file.h)[0] + 30)}px`
+    : wideFor(x.start || '', { least: Math.min(60, x.file.name.length + 12), more: 4 });
 
 export function fileBox(x) {
   const f = x.file;
@@ -29,14 +31,14 @@ export function fileBox(x) {
     up: null,
     at: x.pos || null,
     area: x.region || null,
-    wide: FILE_WIDE,
+    wide: wideOf(x),
     grab: true,
     cls: 'file2',
     name: f.name,
     head: `<b title="${esc(f.name)}">${esc(f.name)}</b><span class="gap"></span>${dots()}`,
     body: f.kind === 'image' ? pictureHtml(f) : start,
-    foot: `<span class="dim">${f.kind === 'pdf' ? 'PDF, ' : ''}${sizeText(f.size)}</span> ${f.kind === 'image' ? '' : open}`,
-    far: `<b>${esc(f.name)}</b>`,
+    foot: `<span class="dim">${f.kind === 'pdf' ? 'PDF, ' : ''}${sizeText(f.size)}</span> ${open}`,
+    far: f.kind === 'image' ? '' : `<b>${esc(f.name)}</b>`,
   };
 }
 
@@ -61,10 +63,13 @@ export async function putFiles(files, at = null) {
   R.plane.pane.focus({ preventScroll: true });
 }
 
-export const newFiles = async () => putFiles(await chooseFiles());
+export const newFiles = async (at) => putFiles(await chooseFiles(), at);
 
 export async function dropFile(p, f) {
-  if (!(await sure(w('at_dropSure'), w('remove')))) return;
+  if (await sure(w('at_dropSure'), w('remove'))) removeFile(p, f);
+}
+
+export function removeFile(p, f) {
   p.files = p.files.filter((x) => x !== f);
   for (const t of p.turns)
     if (t.on === f.id) {

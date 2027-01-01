@@ -1,6 +1,6 @@
 /* A project in Prep as one file, to open in PL0T on another computer: GET /api/export makes it, POST /api/import opens it.
 
-     { "pl0t": "prep", "version": 1, "project": { ... }, "files": { id: { name, data } } }
+     { "pl0t": "prep", "version": 2, "project": { ... }, "files": { id: { name, data } } }
 
    It holds the questions and answers, plans with every version, notes, regions, where everything is, and the files you added. Your memos only when you ask for it.
    It never holds what belongs to this computer: conversations with Claude or Codex, or where files are. The first new question on a line is told what was said above it, so any account can go on from there.
@@ -16,9 +16,9 @@ import { housed } from './plan.js';
 import { newPlan } from './plans.js';
 import { id, newPrep } from './prep.js';
 import { kindOf } from './regions.js';
-import { spot } from './space.js';
+import { fromTheEdge, spot } from './space.js';
 
-const VERSION = 1;
+const VERSION = 2; // 1: from before boxes had their own width
 const pick = (x, names) =>
   Object.fromEntries(names.split(' ').flatMap((k) => (x[k] === undefined ? [] : [[k, x[k]]])));
 
@@ -297,8 +297,9 @@ export function shareIn(preps, text) {
     return { why: 'kind' };
   }
   if (x?.pl0t !== 'prep' || !x.project || typeof x.project !== 'object') return { why: 'kind' };
-  if (x.version !== VERSION) return { why: x.version > VERSION ? 'newer' : 'kind' };
+  if (x.version !== 1 && x.version !== VERSION) return { why: x.version > VERSION ? 'newer' : 'kind' };
   const p = projectIn(preps.agent, x.project, x.files);
+  if (x.version === 1) fromTheEdge(p);
   /* What hung on a file that didn't come along stands on its own */
   for (const t of p.turns) if (t.on && !p.files.some((f) => f.id === t.on)) delete t.on;
   preps.data.preps.unshift(p);

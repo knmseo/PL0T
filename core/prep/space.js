@@ -21,10 +21,36 @@ const below = (p, id) => {
   }
   return out;
 };
+/* [x, y] from the corner of what it hangs on, or [x, y, 1] from its right edge */
 export const spot = (x) =>
-  Array.isArray(x) && x.length === 2 && x.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6)
+  Array.isArray(x) &&
+  (x.length === 2 || (x.length === 3 && x[2] === 1)) &&
+  x.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6)
     ? x.map(Math.round)
     : null;
+
+/* Before 1.16 every box had the same width, and places were counted from its corner only. What stood beside one on the right now counts from its edge, as boxes are as broad as what is in them. */
+const WAS_WIDE = { q: 460, a: 460, i: 380, f: 340 };
+export function fromTheEdge(p) {
+  const edge = (at, up) =>
+    at?.length === 2 && up && at[0] >= WAS_WIDE[up[0]] - 4 ? [at[0] - WAS_WIDE[up[0]], at[1], 1] : at;
+  const fix = (x, key, up) => {
+    if (x[key]) x[key] = edge(x[key], up);
+  };
+  for (const t of p.turns) {
+    fix(t, 'pos', t.from ? kindOf(p, t.from, t.idea) : t.on ? 'f' : null);
+    fix(t, 'apos', 'q');
+    for (const k of Object.keys(t.ipos || {})) fix(t.ipos, k, 'a');
+  }
+  for (const m of p.memos) {
+    const [, kind, turn, idea] = /^(.)([^.]*)\.?(.*)$/.exec(m.up || '') || [];
+    fix(m, 'pos', kind === 'i' ? kindOf(p, turn, idea) : kind);
+  }
+  p.edges = true;
+}
+/* An idea has a box only when you took it out. Else it is a row in its answer. */
+const kindOf = (p, turn, idea) =>
+  idea && p.turns.find((t) => t.id === turn)?.out?.includes(idea.split('.')[0]) ? 'i' : 'a';
 
 /* Its lines and its own notes stay */
 function dropRegion(preps, p, k) {

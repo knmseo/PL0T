@@ -2,6 +2,15 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.16.0, 2 January 2027
+- **In Prep the mouse now picks.** Drag a frame around boxes, or Shift-click them, and move them all together. It works the same when you are zoomed out.
+- **The right button opens a ring** of what you can do at that spot: a new question, memo, file or region right there, and on a box what fits that box. Every action has its own direction and shows its key.
+- **Boxes have the shape of what is in them.** A short question is small, a long answer broad instead of tall, and pictures keep their proportions. Zoomed out you still see the pictures.
+- New for several boxes at once: a region around them, close, open and remove. Ctrl A picks all.
+- **What changed for your hands:** a click no longer starts a question. Double-click an empty spot, or press Enter on an answer. To walk around, use the wheel or a trackpad, drag with the right button, or hold Space and drag.
+- In a narrow window the space no longer jumps a little when the tools at the bottom change.
+- Exported Prep projects from now on need this version to open. Older ones still open here.
+
 ## 1.15.1, 1 January 2027
 - **Big Prep projects are quick again.** Opening an idea, asking, dragging and walking around no longer slow down as the space fills up.
 
