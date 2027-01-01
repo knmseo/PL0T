@@ -2,6 +2,12 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.15.0, 1 January 2027
+- **Take a Prep project to another computer.** Press ... beside the project's name, then Export. It saves one file with the questions, answers, plans, notes and added files, and where everything is.
+- **Open a file,** under Prep on the first page, opens one. Dropping the file works too. It becomes a project of its own, and you can go on from any answer with your own Claude or Codex.
+- Your memos stay out of the file unless you tick them.
+- Both computers need this version.
+
 ## 1.14.0, 1 January 2027
 - **Prep is calmer: one question, one answer box.** An answer no longer breaks into a box for every idea. It shows what it comes down to, with its ideas as a closed list under it. Click a title, or press 1 to 9, to open one.
 - In an open idea: ask, decide or drop. The line to your next question starts at that idea, and the question says which one it is about.

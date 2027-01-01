@@ -24,6 +24,10 @@ Another place: set `PL0T_HOME`.
 
 The page never keeps anything itself. Sign-ins belong to Claude Code, Codex and gh; PL0T never sees them.
 
+## A project in one file, `.pl0t`
+
+What **Export** in Prep makes, as JSON: `{ "pl0t": "prep", "version": 1, "project": …, "files": … }`. The project is as in `prep.json`, with each plan as text, and without anything that belongs to this computer, such as conversations with Claude or Codex. Files you added are in it as base64. What is read from it, and how it is checked, is in `core/prep/share.js`.
+
 ## In your project
 
 Only `.pl0t/plans/*.md`, one file for each plan, so your team gets them with git. Undo uses snapshots in git's own storage, without touching your history or staged files.

@@ -2,6 +2,7 @@
 import { drawPrep } from '../prep/prep.js';
 import { putFiles } from '../prep/file-boxes.js';
 import { blankKey } from '../prep/boxes.js';
+import { importPrep, isProject } from '../prep/share.js';
 import { R, keepPrep, prepNow } from '../prep/state.js';
 import { addRef, lastUsed } from '../panels/chat/refs.js';
 import { T } from '../panels/chat/state.js';
@@ -23,7 +24,7 @@ function targetOf(el, point) {
     const at = point && R.plane.pane.contains(el) ? R.plane.spotOf(point) : null;
     return { space: true, at, mark: R.plane.pane };
   }
-  if (!P) return null;
+  if (!P) return { project: true, mark: $('home').querySelector('[data-side=prep]') };
   const pane = el.closest('.pane');
   const at = /^(chat|ask)$/.test(pane?.dataset.pane) ? pane.dataset.pane : lastUsed();
   return { at, mark: $('main').querySelector(`.pane[data-pane="${at}"]`) };
@@ -71,7 +72,11 @@ function dropped(e) {
   if (!hasFiles(e)) return;
   e.preventDefault();
   mark(null);
-  take([...e.dataTransfer.files], targetOf(e.target, e));
+  const files = [...e.dataTransfer.files];
+  const to = targetOf(e.target, e);
+  if (to?.project || (R.on && files.some(isProject)))
+    return void importPrep(files.find(isProject) || files[0]);
+  take(files, to);
 }
 
 // ---------- pasting ----------
@@ -90,7 +95,7 @@ function pasted(e) {
   const el = e.target instanceof HTMLElement ? e.target : document.body;
   if (el.matches('input, textarea') && !el.closest('[data-form]')) return;
   const to = targetOf(el);
-  if (!to) return;
+  if (!to || to.project) return;
   e.preventDefault();
   take(files.map(named), to);
 }

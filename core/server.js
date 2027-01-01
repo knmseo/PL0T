@@ -14,7 +14,7 @@ import { openProject } from './server/open-project.js';
 import { pageFile, startPage } from './server/page.js';
 import { Pages } from './server/pages.js';
 import { questionFor } from './server/questions.js';
-import { showUpload, takeUpload } from './server/uploads.js';
+import { giveProject, showUpload, takeProject, takeUpload } from './server/uploads.js';
 import * as news from './server/update.js';
 import { readJson, startedAs } from './shared/disk.js';
 import { openOut } from './shared/programs.js';
@@ -187,6 +187,9 @@ export function start(
     if (name === 'file') return showUpload(app, url, res, to);
     if (name === 'upload' && req.method === 'POST')
       return ownPage(req) ? takeUpload(app, req, url, to) : to.no(403, 'Not from the app');
+    if (name === 'export') return giveProject(app, url, to);
+    if (name === 'import' && req.method === 'POST')
+      return ownPage(req) ? takeProject(app, req, to) : to.no(403, 'Not from the app');
     const fn = questionFor(app, name);
     if (!fn) return to.no(404, 'Not found');
     if (fn === 'closed') return to.no(409, 'No project is open');

@@ -91,9 +91,9 @@ export async function keepUploads(files, has = []) {
 }
 
 /** The computer's own window to choose files with */
-export function chooseFiles() {
+export function chooseFiles(how = { multiple: true }) {
   return new Promise((ok) => {
-    const field = Object.assign(document.createElement('input'), { type: 'file', multiple: true });
+    const field = Object.assign(document.createElement('input'), { type: 'file', ...how });
     field.addEventListener('change', () => ok([...field.files]));
     field.addEventListener('cancel', () => ok([]));
     field.click();

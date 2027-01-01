@@ -41,6 +41,10 @@ You ask on an open space. Click an empty spot, type, and the answer hangs under 
 
 **Building it.** Open a project in Dev, set the chat to Plan and choose **Import from Prep**, for a whole plan or some of its parts. If the plan changes in Prep later, Dev offers to take the changes and keeps the steps that are done.
 
+**On another computer.** `...` beside the project's name, **Export**, saves the whole project as one file that ends in `.pl0t`: questions, answers, plans with every version, notes, regions, added files, and where everything is. Your memos stay out unless you tick them. Whoever gets the file can read all of it.
+
+To open one, choose **Open a file** under Prep on the first page, or drop the file there or on the open space. It becomes a new project, and the original knows nothing of it: changes don't travel between the two. You can go on from any answer with your own Claude or Codex, which is told what was said on that line. Both sides need PL0T 1.15 or newer.
+
 ## Writing and reading
 
 Everything is formatted, your own messages too: headings, lists, ticks, tables, quotes, links and code in colour. In a message, `Shift Enter` starts a new line and goes on with a list, `Ctrl B` and `Ctrl I` make words bold and slanted, `@` lists files to attach, and the up arrow brings back what you sent before.
@@ -149,6 +153,7 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | Prep: decide on an idea, or drop it | **decide**, **drop** | `D`, `X` |
 | Prep: a memo | **+ Memo** | `M` |
 | Prep: add a file | Drop it, or **+ File** | `A` |
+| Prep: save the project for another computer | `...` beside its name, **Export** | |
 | Prep: make a plan from here | **+ Plan** | `P` |
 | Prep: pick several boxes | `Shift` click | `S` on each, then `Enter` to ask |
 | Prep: find | **Find** | `Ctrl F` or `⌘ F` |

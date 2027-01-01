@@ -14,6 +14,7 @@ import { newMemo } from './memos.js';
 import { NOTEKIND } from './notes.js';
 import { findStep, stepCount } from './plan.js';
 import { drawPrep } from './prep.js';
+import { exportPrep } from './share.js';
 import { dropBlank, regionNotes, seePlan, seeTurn } from './space.js';
 import { R, keepPrep, nameOfTurn, newPrep, planNow, planTitle, prepDo, prepNow } from './state.js';
 import { $, esc } from '../shared/dom.js';
@@ -240,6 +241,7 @@ const BUTTONS = {
           if (v) prepDo('rename', { prep: p.id, title: v[0] });
         },
       ],
+      ['sh_export', () => exportPrep(p)],
       [
         'r_drop',
         async () => {

@@ -85,6 +85,8 @@ export const MOST = {
   image: 4.5e6, // the page makes a bigger picture smaller first
   uploadText: 100_000, // of a text file, for one message
   refs: 40, // on one message
+  share: 1e8, // all files in one project you export
+  turns: 5_000, // questions in a project you open from a file
   files: 200, // boxes of files in one project in Prep
 
   request: 2e6, // from the page to the server

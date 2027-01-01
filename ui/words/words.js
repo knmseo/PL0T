@@ -3,6 +3,7 @@
 import blueprint from './blueprint.js';
 import chat from './chat.js';
 import files from './files.js';
+import share from './share.js';
 import commands from './commands.js';
 import engines from './engines.js';
 import git from './git.js';
@@ -35,6 +36,7 @@ const topics = [
   prepSpace,
   preview,
   settings,
+  share,
   update,
 ];
 

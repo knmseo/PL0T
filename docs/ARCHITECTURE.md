@@ -20,7 +20,7 @@ Plain JavaScript, no framework, nothing to build. The files you see are the file
 |---|---|
 | `server/` | What the page can ask (`questions.js`) and do (`actions.js`), the open project, settings, noticing saves, updating PL0T |
 | `agent/` | Claude and Codex. `rules.js` has what they are told, `claude.js` and `codex.js` start them, `reply.js` takes an answer apart. `chat.js` is one message, `building.js` a plan step by step, `inquiries.js` the threads, `attach.js` the files you add |
-| `prep/` | Prep. `answers.js` is one question, `tell.js` what it is told, `plans.js` whose plan is whose, `regions.js` what lines share, `memos.js` what is only yours |
+| `prep/` | Prep. `answers.js` is one question, `tell.js` what it is told, `plans.js` whose plan is whose, `regions.js` what lines share, `memos.js` what is only yours, `share.js` a project as one file |
 | `project/` | Reads your code: which files there are (`files.js`), what is in them (`js/`, `other-readers.js`), and what uses what (`links.js`) |
 | `git/` | Git, GitHub through `gh`, downloads, and the snapshots behind Undo |
 | `preview/` | Runs and serves the project's page, and the mockups of Design |

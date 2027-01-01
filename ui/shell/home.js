@@ -2,6 +2,7 @@
 import { nameWindow } from './notice.js';
 import { T, running, stateOf } from '../panels/chat/state.js';
 import { stepCount } from '../prep/plan.js';
+import { chooseProject } from '../prep/share.js';
 import { R, newPrep, openPrep, pageSession, prepDo, prepTitle } from '../prep/state.js';
 import { api } from '../shared/api.js';
 import { $, esc } from '../shared/dom.js';
@@ -167,7 +168,7 @@ const prepSide = () =>
       })
       .join(''),
     'h_firstPrep',
-    `<button data-hprepnew${R.preps.length ? '' : ' class="main"'}>${w('r_new')}</button>`,
+    `<button data-hprepnew${R.preps.length ? '' : ' class="main"'}>${w('r_new')}</button><button data-hprepfile title="${w('sh_openWhy')}">${w('sh_open')}</button>`,
   );
 /* A new project starts as an empty folder */
 const makeHtml = (m, bad) =>
@@ -321,6 +322,7 @@ export function listenToHome() {
     if ('hopen' in d) openProject(d.hopen);
     else if ('hprep' in d) openPrep(d.hprep);
     else if ('hprepnew' in d) newPrep();
+    else if ('hprepfile' in d) chooseProject();
     else if ('hdrop' in d) {
       if (await sure(w('r_dropSure'), w('g_drop'))) {
         await prepDo('drop', { prep: d.hdrop });
