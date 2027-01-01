@@ -232,10 +232,20 @@ export function mdOnce(text) {
 export const preBox = (text, lang = '') =>
   `<div class="prebox">${lang ? `<span class="lang">${esc(lang)}</span>` : ''}<pre>${tintBlock(text, lang)}</pre>${cpBtn('pre')}</div>`;
 
-/** One line, without a paragraph around it. */
+/* The same texts are asked for each time something is drawn */
+const bare = new Map();
 /** The words without their signs, for where there is no room for more. Every line stays a line. */
-export const bareLines = (text) =>
-  String(text ?? '')
+export function bareLines(text) {
+  const key = String(text ?? '');
+  if (!bare.has(key)) {
+    if (bare.size > 3000) bare.clear();
+    bare.set(key, withoutSigns(key));
+  }
+  return bare.get(key);
+}
+
+const withoutSigns = (text) =>
+  text
     .split(/\r?\n/)
     .filter((line) => !/^[\s|:-]+$/.test(line))
     .map((line) =>
@@ -251,4 +261,5 @@ export const bareLines = (text) =>
 
 export const bareText = (text, max = Infinity) => bareLines(text).replace(/\n/g, ' ').slice(0, max);
 
+/** One line, without a paragraph around it. */
 export const inlineText = (s) => md(String(s)).replace(/^<p>|<\/p>$/g, '');

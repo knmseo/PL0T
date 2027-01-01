@@ -2,6 +2,9 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.15.1, 1 January 2027
+- **Big Prep projects are quick again.** Opening an idea, asking, dragging and walking around no longer slow down as the space fills up.
+
 ## 1.15.0, 1 January 2027
 - **Take a Prep project to another computer.** Press ... beside the project's name, then Export. It saves one file with the questions, answers, plans, notes and added files, and where everything is.
 - **Open a file,** under Prep on the first page, opens one. Dropping the file works too. It becomes a project of its own, and you can go on from any answer with your own Claude or Codex.

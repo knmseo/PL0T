@@ -149,15 +149,13 @@ export function toggleBox(id) {
 }
 
 /** Also counts what is folded away, but not a box you are typing in or one that is being written */
-export const everyBoxShut = (p = prepNow()) => prepBoxes(p).every((b) => b.keepOpen || R.shut.has(b.id));
+export const everyBoxShut = (boxes) => boxes.every((b) => b.keepOpen || R.shut.has(b.id));
 
 /** Closes every box, or opens them all when every one is closed */
 export function toggleAllBoxes() {
-  const l = prepBoxes(prepNow())
-    .filter((b) => !b.keepOpen)
-    .map((b) => b.id);
-  const shut = !everyBoxShut();
-  for (const id of l) shut ? R.shut.add(id) : R.shut.delete(id);
+  const l = prepBoxes(prepNow()).filter((b) => !b.keepOpen);
+  const shut = !everyBoxShut(l);
+  for (const { id } of l) shut ? R.shut.add(id) : R.shut.delete(id);
   redraw();
 }
 

@@ -16,7 +16,7 @@ import { drawPrep } from '../prep/prep.js';
 import { R } from '../prep/state.js';
 import { $ } from '../shared/dom.js';
 import { SOLO, store } from '../shared/store.js';
-import { lang, num, useLang, w } from '../shared/text.js';
+import { markLang, num, useLang, w } from '../shared/text.js';
 import { keyText } from './commands.js';
 import { drawHome } from './home.js';
 import { drawNew } from './news.js';
@@ -33,7 +33,7 @@ export function drawBars() {
   $('branch').textContent = branchText();
   $('branch').title = w('g_branchWhy');
   $('kFind').textContent = keyText('find');
-  document.documentElement.lang = lang;
+  markLang();
   for (const e of document.querySelectorAll('[data-w]')) e.textContent = w(e.dataset.w);
   const c = changedSet();
   $('bChanged').textContent = w('changed') + ' ' + c.set.size;

@@ -24,7 +24,7 @@ import {
   planeZoneOf,
 } from './areas.js';
 import { planeAsk, planeFreeSpot, planeHideAsk, planeShowAsk, planeSource } from './ask.js';
-import { planeDraw, planeLay, planeLines, planeMark } from './draw.js';
+import { planeDraw, planeLay, planeLines, planeMark, planeSight } from './draw.js';
 import { planeListen, planePress, planeSketch } from './hand.js';
 import { PLANE } from './layout.js';
 import { drawMini, listenToMini } from './minimap.js';
@@ -52,6 +52,8 @@ export class Plane {
       key: null,
       view: { x: 0, y: 0, z: 1 },
       el: new Map(),
+      byId: new Map(),
+      paths: new Map(),
       boxes: [],
       areas: [],
       box: new Map(),
@@ -66,10 +68,11 @@ export class Plane {
     });
     host.classList.add('plane');
     host.innerHTML =
-      '<div class="pview" tabindex="0"><div class="pworld"><div class="pareas"></div><svg class="plines"></svg><div class="pall"></div><div class="pghost" hidden></div></div><button class="pask" tabindex="-1" hidden></button><div class="pmini" aria-hidden="true" hidden></div></div>';
+      '<div class="pview" tabindex="0"><div class="pworld"><div class="pareas"></div><svg class="plines"><path class="pull" hidden /></svg><div class="pall"></div><div class="pghost" hidden></div></div><button class="pask" tabindex="-1" hidden></button><div class="pmini" aria-hidden="true" hidden></div></div>';
     this.pane = host.firstChild;
     [this.world, this.askBtn, this.mini] = this.pane.children;
     [this.zones, this.svg, this.all, this.ghost] = this.world.children;
+    this.pulled = this.svg.firstChild; // the line you are drawing
     this.sizes = new ResizeObserver(() => {
       cancelAnimationFrame(this.soon);
       this.soon = requestAnimationFrame(() => planeLay(this));
@@ -92,7 +95,7 @@ export class Plane {
   }
 
   get(id) {
-    return this.boxes.find((b) => b.id === id) || null;
+    return this.byId.get(id) || null;
   }
 
   draw(boxes, more) {
@@ -104,9 +107,11 @@ export class Plane {
   }
 
   set(id, x, y) {
-    const s = this.el.get(id).style;
-    s.left = x + 'px';
-    s.top = y + 'px';
+    const e = this.el.get(id);
+    if (e.x === x && e.y === y) return;
+    Object.assign(e, { x, y });
+    e.style.left = x + 'px';
+    e.style.top = y + 'px';
   }
 
   areaAt([x, y]) {
@@ -155,7 +160,10 @@ export class Plane {
   /* Drawn once for everything that changed at the same time */
   overview() {
     cancelAnimationFrame(this.minis);
-    this.minis = requestAnimationFrame(() => drawMini(this));
+    this.minis = requestAnimationFrame(() => {
+      planeSight(this);
+      drawMini(this);
+    });
   }
 
   keep() {

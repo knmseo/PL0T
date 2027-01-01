@@ -25,12 +25,15 @@ export const num = (n, unit) =>
       : w(unit) + ' ' + n
     : n + ' ' + (n === 1 ? w(unit).replace(/ies$/, 'y').replace(/s$/, '') : w(unit));
 
+/* Making one of these takes longer than everything else in a row of a list */
+const sayAgo = {};
+
 export const ago = (t) => {
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return w('justNow');
   const [n, u] =
     m < 60 ? [m, 'minute'] : m < 1440 ? [Math.round(m / 60), 'hour'] : [Math.round(m / 1440), 'day'];
-  return new Intl.RelativeTimeFormat(lang).format(-n, u);
+  return (sayAgo[lang] ||= new Intl.RelativeTimeFormat(lang)).format(-n, u);
 };
 
 /* What an answer used. The number is what was new; a click shows all of it, on every answer at once, so two can be compared. */
@@ -42,6 +45,12 @@ export const kilo = (n) =>
       : n < 999500
         ? Math.round(n / 1000) + 'k'
         : (n / 1e6).toFixed(1) + 'M';
+
+/** Tells the browser which language the page is in. Saying it again, even the same one, makes it style the whole page anew. */
+export function markLang() {
+  const page = document.documentElement;
+  if (page.lang !== lang) page.lang = lang;
+}
 
 export function useLang(value) {
   lang = value;

@@ -68,6 +68,10 @@
   top: 0;
   transform-origin: 0 0;
 }
+/* Out of sight: it keeps its size, but there is nothing to paint */
+.pb.away > * {
+  visibility: hidden;
+}
 .pworld.glide {
   transition: transform 0.18s ease-out;
 }

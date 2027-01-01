@@ -43,17 +43,25 @@ function covers({ pane, view: v, box, boxes, pick }) {
   );
 }
 
+/* The boxes, and how far they reach. Both stay the same while you only walk around. */
+function drawing(plane) {
+  const { mini, box, pick } = plane;
+  if (mini.box === box && mini.pick === pick) return mini.edges;
+  const e = edges(plane);
+  const kind = (id) => (id === pick ? 'on' : id[0] === 'q' ? 'q' : id[0] === 'm' ? 'memo' : 'a');
+  const boxes = [...box].map(([id, r]) => rect(r, kind(id)));
+  const areas = [...plane.area.values()].map((r) => rect(r, 'area'));
+  mini.innerHTML = `<svg viewBox="${e.x} ${e.y} ${e.w} ${e.h}">${areas.join('')}${boxes.join('')}<g></g></svg>`;
+  Object.assign(mini, { box, pick, edges: e });
+  return e;
+}
+
 export function drawMini(plane) {
   const { mini, pane } = plane;
   const small = pane.clientWidth < 620 || pane.clientHeight < 380;
   const none = small || !plane.view || plane.box.size < 5;
-  mini.hidden = none || holds(seen(plane), edges(plane)) || covers(plane);
-  if (mini.hidden) return;
-  const e = edges(plane);
-  const kind = (id) => (id === plane.pick ? 'on' : id[0] === 'q' ? 'q' : id[0] === 'm' ? 'memo' : 'a');
-  const boxes = [...plane.box].map(([id, r]) => rect(r, kind(id)));
-  const areas = [...plane.area.values()].map((r) => rect(r, 'area'));
-  mini.innerHTML = `<svg viewBox="${e.x} ${e.y} ${e.w} ${e.h}">${areas.join('')}${boxes.join('')}${rect(seen(plane), 'see')}</svg>`;
+  mini.hidden = none || holds(seen(plane), drawing(plane)) || covers(plane);
+  if (!mini.hidden) mini.querySelector('g').innerHTML = rect(seen(plane), 'see');
 }
 
 /* Puts what is under the pointer in the middle of the screen */

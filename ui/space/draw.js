@@ -4,7 +4,7 @@ import { PLANE, planeLayout, planeLine } from './layout.js';
 // ---------- drawing ----------
 const BOX_HTML =
   '<div class="pbh"></div><div class="pbb"></div><button class="pbm" tabindex="-1"></button><div class="pbf"></div><i class="pbe r"></i><i class="pbe b"></i><i class="pbe l"></i><div class="pfar" aria-hidden="true"></div>';
-const KEPT_CLASSES = ['pick', 'cut', 'open', 'lifted'];
+const KEPT_CLASSES = ['away', 'pick', 'cut', 'open', 'lifted'];
 
 /* Another project: forget what was drawn and start from how it was left */
 function planeSwitch(plane, key) {
@@ -64,7 +64,8 @@ function drawBox(plane, b) {
     e.classList.add(...was);
     e.kind = c;
   }
-  e.style.width = (b.wide || PLANE.w) + 'px';
+  const wide = b.wide || PLANE.w;
+  if (e.wide !== wide) e.style.width = (e.wide = wide) + 'px';
   const [h, m, , f] = e.children;
   plane.on.put(h, b.head || '');
   plane.on.put(m, b.body || '');
@@ -74,7 +75,7 @@ function drawBox(plane, b) {
 
 export function planeDraw(plane, boxes, { key, start, areas = [] } = {}) {
   if (key !== plane.key) planeSwitch(plane, key);
-  Object.assign(plane, { boxes, areas, start });
+  Object.assign(plane, { boxes, areas, start, byId: new Map(boxes.map((b) => [b.id, b])) });
   const zones = new Set(areas.map((a) => a.id));
   const now = new Set(boxes.map((b) => b.id));
   dropGone(plane.ael, zones);
@@ -137,26 +138,57 @@ export function planeLay(plane) {
     );
 }
 
-export function planeLines(plane) {
-  plane.svg.innerHTML =
-    plane.boxes
-      .filter((b) => b.up && plane.box.has(b.up))
-      .map(
-        (b) =>
-          `<path class="${b.side === 'under' ? 'u' : ''}${b.fresh ? ' new' : ''}${plane.pick && (b.id === plane.pick || b.up === plane.pick) ? ' on' : ''}" d="${planeLine(plane.box.get(b.up), plane.box.get(b.id), b.out)}"/>`,
-      )
-      .join('') +
-    plane.boxes
-      .flatMap((b) =>
-        (b.also || [])
-          .filter((x) => plane.box.has(x))
-          .map(
-            (x) =>
-              `<path class="also${plane.pick && (b.id === plane.pick || x === plane.pick) ? ' on' : ''}" d="${planeLine(plane.box.get(x), plane.box.get(b.id))}"/>`,
-          ),
-      )
-      .join('') +
-    '<path class="pull" hidden/>';
+/* Every line there is, or only those of these boxes: its name, how it looks and where it goes */
+function* linesOf(plane, only) {
+  const { box, pick } = plane;
+  const on = (...ids) => (pick && ids.includes(pick) ? ' on' : '');
+  for (const b of plane.boxes) {
+    const mine = !only || only.has(b.id);
+    if (b.up && box.has(b.up) && (mine || only.has(b.up))) {
+      const look = `${b.side === 'under' ? 'u' : ''}${b.fresh ? ' new' : ''}${on(b.id, b.up)}`;
+      yield [b.id, look, planeLine(box.get(b.up), box.get(b.id), b.out)];
+    }
+    for (const x of b.also || [])
+      if (box.has(x) && (mine || only.has(x)))
+        yield [`${x}>${b.id}`, `also${on(b.id, x)}`, planeLine(box.get(x), box.get(b.id))];
+  }
+}
+
+const newPath = (plane) =>
+  plane.svg.insertBefore(document.createElementNS('http://www.w3.org/2000/svg', 'path'), plane.pulled);
+
+/* Only touches the lines that changed. only: the boxes you are dragging, as nothing else can change then */
+export function planeLines(plane, only = null) {
+  const now = new Set();
+  for (const [id, look, d] of linesOf(plane, only)) {
+    now.add(id);
+    let e = plane.paths.get(id);
+    if (!e) plane.paths.set(id, (e = newPath(plane)));
+    if (e.look !== look) e.setAttribute('class', (e.look = look));
+    if (e.d !== d) e.setAttribute('d', (e.d = d));
+  }
+  if (!only) dropGone(plane.paths, now);
+}
+
+/* Painting every box for each step you walk is what makes a big space slow. Those out of sight are left empty, with half a screen to spare. */
+export function planeSight(plane) {
+  const { view: v, pane, box } = plane;
+  if (!v) return;
+  const [dx, dy] = [pane.clientWidth / 2, pane.clientHeight / 2];
+  const r = {
+    x0: (-dx - v.x) / v.z,
+    x1: (3 * dx - v.x) / v.z,
+    y0: (-dy - v.y) / v.z,
+    y1: (3 * dy - v.y) / v.z,
+  };
+  for (const [id, b] of box) {
+    const e = plane.el.get(id);
+    if (!e) continue;
+    const out = b.x > r.x1 || b.x + b.w < r.x0 || b.y > r.y1 || b.y + b.h < r.y0;
+    /* What you are typing in would lose the cursor */
+    const away = out && !plane.get(id)?.fresh && !e.contains(document.activeElement);
+    if (!!e.away !== away) e.classList.toggle('away', (e.away = away));
+  }
 }
 
 export function planeMark(plane) {

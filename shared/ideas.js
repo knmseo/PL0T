@@ -83,8 +83,19 @@ function itemIdea(text, id) {
   return { id, kind, title, text: [m?.[2], ...more].filter(Boolean).join('\n').trim(), up: null };
 }
 
-/** For an answer without headings: every item of its lists, and every paragraph after the first, is an idea. */
+/* An answer is looked through for its ideas many times each time the space is drawn, and its text never changes. Nobody may change what comes out. */
+const known = new Map();
 export function piecesOf(text) {
+  const key = text || '';
+  if (!known.has(key)) {
+    if (known.size >= 1000) known.clear();
+    known.set(key, findPieces(key));
+  }
+  return known.get(key);
+}
+
+/* For an answer without headings: every item of its lists, and every paragraph after the first, is an idea. */
+function findPieces(text) {
   const whole = ideasOf(text);
   if (whole.ideas.length > 1) return whole;
   const blocks = [];

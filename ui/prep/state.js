@@ -6,7 +6,7 @@ import { $ } from '../shared/dom.js';
 import { hideMenu, say } from '../shared/menu.js';
 import { askFor } from '../shared/parts.js';
 import { SOLO, store } from '../shared/store.js';
-import { lang, w } from '../shared/text.js';
+import { markLang, w } from '../shared/text.js';
 import { drawNew } from '../shell/news.js';
 import { OUT, PREP, post, takeLate } from '../shell/windows.js';
 import { blankKey, firstAsk, typed } from './boxes.js';
@@ -156,6 +156,6 @@ export function prepBar() {
   const part = PREP ? `${PREP.part === 'plan' ? w('plan1') : w('r_space')} - ` : '';
   nameWindow(part + prepTitle(p));
   $('branch').textContent = '';
-  document.documentElement.lang = lang;
+  markLang();
   drawNew();
 }

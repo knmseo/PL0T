@@ -23,7 +23,7 @@ const sideBtn = (what, id, sign, why) =>
   `<button class="x2" data-r="${what}"${id ? ` data-id="${id}"` : ''} aria-label="${w(why)}" title="${w(why)}">${sign}</button>`;
 
 /* The row under the space. With several boxes picked it is about those. */
-function spaceTools(p) {
+function spaceTools(p, boxes) {
   if (R.picked.size) return manyTools();
   const roots = p.turns.filter((t) => !t.from).length;
   const alone = OUT.has(prepWhat('plan'));
@@ -47,7 +47,7 @@ function spaceTools(p) {
       : '',
     `<button data-r="zout" aria-label="${w('c_zoomOut')}" title="${w('c_zoomOut')}">-</button><button data-r="zin" aria-label="${w('c_zoomIn')}" title="${w('c_zoomIn')}">+</button><button data-r="fit">${w('fit')}</button>`,
     p.turns.length + p.memos.length > 1
-      ? `<button data-r="shutall" title="${w('r_shutAllWhy')}">${w(everyBoxShut(p) ? 'r_openAll' : 'r_shutAll')}</button>`
+      ? `<button data-r="shutall" title="${w('r_shutAllWhy')}">${w(everyBoxShut(boxes) ? 'r_openAll' : 'r_shutAll')}</button>`
       : '',
     p.turns.length + p.memos.length > 1 ? `<button data-r="find" title="Ctrl F">${w('find')}</button>` : '',
     roots > 1 ? `<button data-r="lines">${w('r_lines')} ${roots} v</button>` : '',
@@ -193,9 +193,10 @@ export function drawSpace(el, p) {
       ? ''
       : `<div class="blank">${smallLogo()}<p class="hi">${w('r_blank')}</p><ul class="how">${[1, 2, 3, 4].map((k) => `<li>${w('r_how' + k)}</li>`).join('')}</ul></div>`,
   );
-  put(tools, spaceTools(p));
+  const boxes = prepBoxes(p);
+  put(tools, spaceTools(p, boxes));
   const last = [...p.turns].sort((a, b) => b.at - a.at)[0];
-  R.plane.draw(prepBoxes(p), { key: p.id, areas: prepAreas(p), start: last && 'q' + last.id });
+  R.plane.draw(boxes, { key: p.id, areas: prepAreas(p), start: last && 'q' + last.id });
   if (R.next && R.plane.box.has(R.next)) {
     const id = R.next;
     R.next = null;

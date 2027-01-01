@@ -28,6 +28,7 @@ A local app that shows a code project as a live map while Claude Code or Codex p
 - A file the user adds is told apart by what is in it, not by its name (`core/agent/attach.js`), and reaches an agent only inside a message.
 - A `.pl0t` file can come from anyone. `core/prep/share.js` reads only what it knows and gives everything a new id: a new field of a project goes there too, checked, or it is lost on the way.
 - Every change to the user's files can be undone: a snapshot before, one after.
+- Drawing again when nothing changed must touch nothing: write to the page only what is different (`test/screens/big.js`). Never set something on `<html>` or `#prep` without checking, as the browser then styles the whole page anew.
 - `ui/space/` and `shared/` import nothing from outside themselves.
 - Files at most 400 lines, functions at most 100 lines and 25 branches. Prefer a table of names and functions to a long row of `if`.
 - A file starts with a comment that says what it is for. Comments say why. Names are whole words.

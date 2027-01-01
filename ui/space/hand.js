@@ -225,7 +225,7 @@ function planeCarry(plane, group, dx, dy) {
     plane.box.set(id, n);
     plane.set(id, n.x, n.y);
   }
-  planeLines(plane);
+  planeLines(plane, new Set(group));
   plane.box = was;
 }
 
@@ -233,7 +233,7 @@ function planeLetGo(plane, d, e, stopped) {
   plane.hold = false;
   plane.pane.classList.remove('moving', 'pulling');
   plane.ghost.hidden = true;
-  plane.svg.querySelector('.pull')?.setAttribute('hidden', '');
+  plane.pulled.setAttribute('hidden', '');
   for (const x of plane.world.querySelectorAll('.lifted,.over,.aim'))
     x.classList.remove('lifted', 'over', 'aim');
   if (!stopped) setTimeout(() => planeShowAsk(plane));
@@ -341,7 +341,7 @@ const DRAG = {
 
   pull(plane, d, e) {
     const a = plane.box.get(d.id);
-    const line = plane.svg.querySelector('.pull');
+    const line = plane.pulled;
     const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.pb');
     line.removeAttribute('hidden');
     aimAt(d, t && plane.all.contains(t) && planeCanLink(plane, d.id, t.dataset.box) ? t : null);
