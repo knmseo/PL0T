@@ -3,11 +3,13 @@ import { nextItem } from '../shared/typing.js';
 import { agentOptions } from '../panels/chat/state.js';
 import { talkKey } from '../panels/chat/talk-keys.js';
 import { prepAsk } from './ask.js';
-import { foldBox, markIdea } from './box-menu.js';
+import { foldBox, markIdea, rowMenu } from './box-menu.js';
 import { blankKey, typed } from './boxes.js';
 import { planFrom, planOfRegion } from './make.js';
 import { askMany, copyMany, pickNone, planFromMany } from './many.js';
 import { newFiles } from './file-boxes.js';
+import { goBox } from './find.js';
+import { boxOf, pickedHere, toggleAllBoxes, toggleBox, toggleIdea } from './ideas.js';
 import { newMemo } from './memos.js';
 import { NOTEKIND } from './notes.js';
 import { findStep, stepCount } from './plan.js';
@@ -74,13 +76,22 @@ const boxAt = (t) => t.closest('[data-box]').dataset.box;
 const BUTTONS = {
   newask: ({ pl }) => pl.ask(),
   newfile: () => newFiles(),
-  newmemo: ({ pl }) => newMemo(pl.pick),
-  planhere: ({ pl }) => (pl.zone ? planOfRegion(pl.zone) : planFrom(pl.pick)),
+  newmemo: () => newMemo(pickedHere()),
+  planhere: ({ pl }) => (pl.zone ? planOfRegion(pl.zone) : planFrom(pickedHere())),
   regionplan: ({ d }) => planOfRegion(d.id),
   plans: ({ t, p }) => plansMenu(t, p),
   seeplan: ({ d }) => seePlan(d.id),
   find: () => showFinder(),
-  mark: ({ t, d }) => markIdea(boxAt(t), d.as),
+  mark: ({ d }) => markIdea(d.id, d.as),
+  idea: ({ d }) => toggleIdea(d.id),
+  toidea: ({ d }) => goBox(d.id),
+  askidea: ({ pl, d }) => pl.ask({ from: boxOf(prepNow(), d.id), part: d.id }),
+  ideamenu: ({ t, d }) => {
+    const b = t.getBoundingClientRect();
+    rowMenu(d.id, b.left, b.bottom + 4);
+  },
+  shut: ({ t }) => toggleBox(boxAt(t)),
+  shutall: () => toggleAllBoxes(),
   unfold: ({ t }) => foldBox(boxAt(t)),
   askmany: () => askMany(),
   planmany: () => planFromMany(),

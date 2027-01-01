@@ -23,9 +23,11 @@ Think an idea through before you build it. Claude looks things up on the web, bu
 
 You ask on an open space. Click an empty spot, type, and the answer hangs under your question on a line. Click an answer to go on from it, or drag from its edge to choose where. You can go on in as many directions as you like: each branch knows what is above it, and nothing of the others.
 
-**Answers in pieces.** An answer with several ideas comes as a small map: what it comes down to, and one box for each idea. The word in the corner says what kind it is: point, reason, option, worry, to do, question or example. Click an idea to go on from just that one. **decide** and **drop** say what you think of it: every later question on that line hears it, and so does the region. `...` on the answer shows it as one text again.
+**Ideas in an answer.** One question gives one answer box: a few sentences that say what it comes down to, and under them a closed list of its ideas. Click a title to open that idea where it is. The word at the end of the row says what kind it is: point, reason, option, worry, to do, question or example. In an open idea, **ask** goes on from just that one, and the line to your question starts at its row. **decide** and **drop** say what you think of it: every later question on that line hears it, and so does the region. Drag an idea out of the answer to make it a box of its own; its menu puts it back. `...` on the answer shows it as one text.
 
-**Several at once.** `Shift`-click answers or ideas, also from different lines, then ask about them together, make one plan from them, or copy them.
+**Closing boxes.** The `v` in the corner closes any box to just its title, and a click on the title opens it again. **Close all** does that to everything, which shows the whole project at a glance.
+
+**Several at once.** `Shift`-click answers, or the titles of ideas, also from different lines, then ask about them together, make one plan from them, or copy them.
 
 **Memos** are notes for yourself. Nothing you write in one is ever sent to Claude or Codex. The memo's menu can turn it into a question when you want an answer after all.
 
@@ -35,7 +37,7 @@ You ask on an open space. Click an empty spot, type, and the answer hangs under 
 
 **Plans.** A line starts without a plan. Pick an answer and press **+ Plan**: the plan is made from that line up to there, and only what you ask from there on knows it. Other lines never hear of it. With a region picked, the plan is made from what all its lines decided, and all of them know it. A project can hold as many plans as you like; the name above the plan switches between them. Every change is a version that you can open and go back to. The menu of a question can let its line know the plan you are looking at, or forget the one it has.
 
-**Finding your way.** `Ctrl F` finds a question, an answer, an idea, a memo or a step. The small overview in the corner shows where you are; click in it to go there. `F` folds away what comes after a box.
+**Finding your way.** `Ctrl F` finds a question, an answer, an idea, a memo or a step. The small overview in the corner shows where you are; click in it to go there. `F` folds away what comes after a box, and `C` closes the box itself.
 
 **Building it.** Open a project in Dev, set the chat to Plan and choose **Import from Prep**, for a whole plan or some of its parts. If the plan changes in Prep later, Dev offers to take the changes and keeps the steps that are done.
 
@@ -140,6 +142,10 @@ To run it from a terminal instead, in your normal browser: `node core/server.js`
 | Where building stops | Drag the stop mark | `S` on a step |
 | Prep: ask something new | Click an empty spot | `N` |
 | Prep: go on from an answer | Click it, or drag from its edge | Arrows to it, then `Enter` |
+| Prep: open or close an idea | Click its title | `1` to `9` |
+| Prep: an idea as a box of its own | Drag its title out of the answer | |
+| Prep: close a box to its title, or open it | `v` in its corner | `C` |
+| Prep: close or open all boxes | **Close all** | `Shift` `C` |
 | Prep: decide on an idea, or drop it | **decide**, **drop** | `D`, `X` |
 | Prep: a memo | **+ Memo** | `M` |
 | Prep: add a file | Drop it, or **+ File** | `A` |

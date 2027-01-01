@@ -361,6 +361,54 @@ const tests = {
     assert.equal(planOn(o, [o.turns[0], o.turns[1]]), x);
     assert.equal(planOn(o, [turn(4)]), null);
   },
+  async 'a project from when every idea was a box: nothing is lost, and what hung on an idea goes beside the answer'() {
+    const where = path.join(tmp, 'boxes');
+    fs.mkdirSync(where);
+    const A = new Agent(where, () => {});
+    fs.mkdirSync(A.dir, { recursive: true });
+    const old = {
+      id: 'ob',
+      title: 'Boxes',
+      plans: [],
+      notes: [{ id: 'n1', kind: 'decision', text: 'One', by: 'you', line: 't1', turn: 't1', idea: '1' }],
+      memos: [
+        { id: 'm1', text: 'mine', up: 'it1.1', pos: [9, 9] },
+        { id: 'm2', text: 'free', pos: [1, 2] },
+      ],
+      turns: [
+        {
+          id: 't1',
+          from: null,
+          text: 'a',
+          full: 'x\n## One\n## Two',
+          split: true,
+          pos: [3, 4],
+          ipos: { 1: [5, 6] },
+        },
+        { id: 't2', from: 't1', idea: '1', text: 'b', full: 'plain', pos: [7, 8] },
+        { id: 't3', from: 't2', text: 'c', full: 'plain', pos: [7, 8] },
+      ],
+    };
+    fs.writeFileSync(path.join(A.dir, 'prep.json'), JSON.stringify({ preps: [old] }));
+    const B = new Prep(A, () => {});
+    const [o] = B.data.preps;
+    assert.deepEqual(
+      o.turns.map((t) => [t.pos, t.ipos, t.idea]),
+      [
+        [[3, 4], undefined, undefined],
+        [undefined, undefined, '1'],
+        [[7, 8], undefined, undefined],
+      ],
+    );
+    assert.deepEqual(
+      [o.notes.length, o.memos[0].up, o.memos[0].pos, o.memos[1].pos],
+      [1, 'it1.1', undefined, [1, 2]],
+    );
+    /* only once: a place you choose after that is kept */
+    o.turns[1].pos = [11, 12];
+    B.flush();
+    assert.deepEqual(new Prep(A, () => {}).data.preps[0].turns[1].pos, [11, 12]);
+  },
   async 'a region is one file, and its lines know each other’s notes'() {
     const root = path.join(tmp, 'g');
     fs.mkdirSync(root);
@@ -600,8 +648,15 @@ const tests = {
       heard(),
       /asks about them together:\n- From the answer to "how to sell tickets":\n> Your own page\n> You keep[^\n]*\n> \n> Refunds are yours[\s\S]*- From the answer to "How are game files[\s\S]*do these fit\?$/,
     );
-    R.place({ prep: m.id, spots: { ['i' + t.id + '.1.1']: [5, 6] }, show: { [t.id]: false } });
-    assert.deepEqual([t.ipos, t.split], [{ 1.1: [5, 6] }, undefined]);
+    /* an idea can be taken out as a box of its own, with what belongs to it, and put back */
+    R.place({
+      prep: m.id,
+      spots: { ['i' + t.id + '.1']: [5, 6] },
+      out: { [t.id]: ['1', '1', '1.1', '9', 7] },
+    });
+    assert.deepEqual([t.out, t.ipos], [['1'], { 1: [5, 6] }]);
+    R.place({ prep: m.id, out: { [t.id]: [] }, show: { [t.id]: false } });
+    assert.deepEqual([t.out, t.ipos, t.split], [undefined, undefined, undefined]);
     R.drop({ prep: m.id });
   },
   async 'answers without headings can still be taken apart, and code never counts as a heading'() {

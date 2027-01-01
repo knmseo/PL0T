@@ -3,7 +3,7 @@ import { shownIdeas } from '../../shared/ideas.js';
 import { esc } from '../shared/dom.js';
 import { bareText } from '../shared/markdown.js';
 import { w } from '../shared/text.js';
-import { ideaBoxId } from './boxes.js';
+import { boxOf, ideaBoxId, openFor, rowOf } from './ideas.js';
 import { drawPrep } from './prep.js';
 import { seePlan } from './space.js';
 import { R, nameOfTurn, planTitle, prepNow, keepPrep } from './state.js';
@@ -12,13 +12,16 @@ import { R, nameOfTurn, planTitle, prepNow, keepPrep } from './state.js';
 export function goBox(id) {
   const pl = R.plane;
   if (!pl) return;
-  if (!pl.box.has(id) && R.folded.size) {
+  const box = boxOf(prepNow(), id);
+  if (!pl.box.has(box) && R.folded.size) {
     R.folded.clear();
     keepPrep();
     drawPrep();
   }
-  pl.choose(id);
-  pl.show(id, 120);
+  openFor(id);
+  pl.choose(box);
+  R.row = rowOf(prepNow(), id);
+  pl.show(box, 120);
   pl.pane.focus({ preventScroll: true });
 }
 

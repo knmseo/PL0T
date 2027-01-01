@@ -9,7 +9,7 @@ import {
   planeTree,
   planeZoneOf,
 } from './areas.js';
-import { planeAsk, planeChosen, planeHideAsk, planeShowAsk, planeSource } from './ask.js';
+import { partOf, planeAsk, planeChosen, planeHideAsk, planeShowAsk, planeSource } from './ask.js';
 import { planeLay, planeLines } from './draw.js';
 import { PLANE, planeLine } from './layout.js';
 import { ARROWS, aimAt, moveAround, nearestBox, putAt, zoomKey } from './zoom.js';
@@ -116,7 +116,7 @@ export function planeListen(plane) {
   });
   plane.askBtn.addEventListener('click', () => {
     const c = planeChosen(plane);
-    if (c) planeAsk(plane, { from: c.id, words: c.words });
+    if (c) planeAsk(plane, { from: c.id, words: c.words, part: c.part });
   });
   p.addEventListener('contextmenu', (e) => {
     const id = idOf(e.target);
@@ -156,6 +156,7 @@ function planeWhatFrom(plane, e, id, zone, words, edge) {
     if (!live && zone && e.target.closest('.pas')) return 'size';
     if (!live && zone && e.target.closest('.pah')) return 'area';
   }
+  if (e.button === 0 && id && live?.matches('[data-pull]')) return 'part';
   if (live && !id) return null;
   if (e.button === 1 || !id) return 'view';
   if (words || edge) return 'pull';
@@ -172,7 +173,7 @@ function planeGrab(plane, e, id, zoneHere) {
   const dropped = plane.on.leave(id);
   if (!words) planeHideAsk(plane);
   const what = planeWhatFrom(plane, e, id, zone, words, edge);
-  plane.hold = /^(pull|box|area|size|sketch)$/.test(what) || e.button === 1;
+  plane.hold = /^(pull|box|part|area|size|sketch)$/.test(what) || e.button === 1;
   if (what === 'view') getSelection()?.removeAllRanges();
   return (
     what && {
@@ -180,6 +181,7 @@ function planeGrab(plane, e, id, zoneHere) {
       id,
       from: plane.spotOf(e),
       words: words?.words || '',
+      part: words ? words.part : partOf(e.target),
       dropped,
       side: edge?.classList[1],
       alone: e.shiftKey,
@@ -192,12 +194,19 @@ function planeGrab(plane, e, id, zoneHere) {
 function planeLiftUp(plane, d) {
   if (d.what === 'read') return false; // you're selecting words
   if (d.what !== 'view') plane.pane.classList.add(d.what === 'pull' ? 'pulling' : 'moving');
+  if (d.what === 'part') d.size = partSize(plane, d);
   if (d.what === 'box') d.group = d.alone ? [d.id] : planeTree(plane, d.id);
   if (d.what === 'area') {
     d.group = plane.boxes.filter((b) => planeZoneOf(plane, b.id) === d.zone).map((b) => b.id);
     plane.ael.get(d.zone).classList.add('lifted');
   }
   for (const id of d.group || []) plane.el.get(id).classList.add('lifted');
+}
+
+/* As big as the part is in its box */
+function partSize(plane, d) {
+  const e = plane.el.get(d.id).querySelector(`[data-part="${CSS.escape(d.part)}"]`);
+  return { w: e.offsetWidth, h: e.offsetHeight };
 }
 
 /* Shows a box that isn't there yet */
@@ -259,6 +268,7 @@ export function planeSketch(plane, on = !plane.sketching) {
 
 /* A click: beside an answer, on an area's name, or on open ground. After a blank box went away, that was what the click was for. */
 function planeTap(plane, g) {
+  if (g.what === 'part') return; // its button does the rest
   plane.pane.focus({ preventScroll: true });
   if (g.what === 'sketch') {
     planeSketch(plane, false);
@@ -273,13 +283,14 @@ function planeTap(plane, g) {
   }
   if (g.many && plane.on.many) return plane.on.many(g.id);
   plane.choose(g.id);
-  if (g.what === 'read' && plane.on.tap?.(g.id)) return;
+  if (plane.on.tap?.(g.id, g.what)) return;
   if (plane.get(g.id)?.grab)
     planeAsk(plane, {
       from: g.id,
       at: null,
       words: g.what === 'pull' ? g.words : '',
       soft: g.what === 'read',
+      part: g.part,
     });
 }
 
@@ -322,6 +333,12 @@ const DRAG = {
     planeCarry(plane, d.group, d.dx, d.dy);
   },
 
+  part(plane, d, e) {
+    const [x, y] = plane.spotOf(e);
+    d.spot = { x: x - 24, y: y - 14, ...d.size };
+    planeGhostAt(plane, d.spot);
+  },
+
   pull(plane, d, e) {
     const a = plane.box.get(d.id);
     const line = plane.svg.querySelector('.pull');
@@ -354,6 +371,14 @@ const DROP = {
     if (d.r.w > 60 && d.r.h > 40) plane.on.newArea(null, d.r);
   },
 
+  /* Let go over its own box, it stays in */
+  part(plane, d, e) {
+    const a = plane.box.get(d.id);
+    const [x, y] = plane.spotOf(e);
+    const inside = x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h;
+    if (!inside) plane.on.pullOut(d.part, d.id, [Math.round(d.spot.x - a.x), Math.round(d.spot.y - a.y)]);
+  },
+
   pull(plane, d, e) {
     if (d.to) return plane.on.link(d.id, d.to.dataset.box);
     const a = plane.box.get(d.id);
@@ -361,6 +386,6 @@ const DROP = {
     const [x, y] = plane.spotOf(e);
     const r = planeSpotFor(plane, a, x, y);
     const onItself = x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h;
-    planeAsk(plane, { from: d.id, words: d.words, at: onItself ? null : [r.x, r.y] });
+    planeAsk(plane, { from: d.id, words: d.words, part: d.part, at: onItself ? null : [r.x, r.y] });
   },
 };

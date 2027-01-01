@@ -277,7 +277,7 @@ const tests = {
     assert.equal(r.session, p.turns[0].session);
     assert.match(r.asked, /SAID EARLIER IN THIS CONVERSATION:\n- The user asked: and sounds\?/);
     assert.doesNotMatch(r.asked, /make a plan/);
-    fs.rmSync(path.join(CH, 'sessions', p.turns.at(-1).session));
+    p.turns.at(-1).session = 'gone-401-login'; // a name that looks like trouble with signing in
     await go('hello?', X);
     r = last();
     assert.equal(r.kind, 'start');

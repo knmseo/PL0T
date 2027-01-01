@@ -59,9 +59,10 @@ Lines before the first `line` belong to the region itself. The rest is what each
 
 | | |
 |---|---|
-| `turns` | Questions with their answers. `from` is the answer it was asked from, `idea` the part of it, `about` what you picked. `split` shows it in pieces |
+| `turns` | Questions with their answers. `from` is the answer it was asked from, `idea` the part of it, `about` what you picked. `split` shows its ideas as a list, `out` has the ideas you made boxes of their own, and `ipos` where those are |
 | `notes` | What is known. `line` or `region` says by whom; without either, by every question. With `idea` it is something you decided about an idea |
 | `memos` | Yours alone. Never sent |
+| `rows` | Since 1.14: ideas are rows in their answer. Without it, the project comes from a time when each was a box |
 | `files` | Files on the open space: which copy, and where the box is. A question that hangs on one has its mark in `on` |
 | `plans` | Each with its versions in `log`. Which line knows which plan is `plan` on a question, from there on, or on a region |
 | `regions`, `links` | Boxes around lines, and answers that another line knows |

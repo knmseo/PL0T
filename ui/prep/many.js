@@ -3,6 +3,7 @@ import { ideaIn, ideaText } from '../../shared/ideas.js';
 import { prepSay } from './ask.js';
 import { newKey, partsOf, turnIn } from './boxes.js';
 import { fileIn } from './file-boxes.js';
+import { boxOf } from './ideas.js';
 import { memoIn } from './memos.js';
 import { drawPrep } from './prep.js';
 import { focusBlank } from './space.js';
@@ -36,7 +37,7 @@ const about = () =>
 
 /* When all of them sit in one region, the question goes in there too */
 function regionOfAll() {
-  const all = new Set([...R.picked].map((id) => R.plane.zoneOf(id)));
+  const all = new Set([...R.picked].map((id) => R.plane.zoneOf(boxOf(prepNow(), id))));
   return all.size === 1 ? [...all][0] : null;
 }
 

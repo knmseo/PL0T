@@ -2,6 +2,15 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.14.0, 1 January 2027
+- **Prep is calmer: one question, one answer box.** An answer no longer breaks into a box for every idea. It shows what it comes down to, with its ideas as a closed list under it. Click a title, or press 1 to 9, to open one.
+- In an open idea: ask, decide or drop. The line to your next question starts at that idea, and the question says which one it is about.
+- Want an idea as a box of its own? Drag it out of the answer. Its menu puts it back.
+- **Every box can be closed to just its title,** with the v in its corner or C. Close all does that to everything at once.
+- Answers give at most five ideas, and small questions none.
+- Codex: a conversation it no longer has is now always started again by itself. Now and then PL0T asked you to sign in instead.
+- Your projects open in the new look. Every question, answer and decision is still there; what hung on an idea is beside its answer now.
+
 ## 1.13.0, 31 December 2026
 - **Add files** in Chat, Inquiries and Prep: drag them in, paste a screenshot, or press + File. Pictures, PDFs and text files, up to 10 on one message. Click one to see it large.
 - **Files in Prep** can be a box of their own on the open space. Ask from it as often as you like. Only those lines know the file, and Prep still can't open anything else on your computer.

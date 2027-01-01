@@ -12,6 +12,7 @@ import { pickScreen, sendDesign } from '../panels/preview/design.js';
 import { sayInChat } from '../panels/preview/frame.js';
 import { prepAsk } from '../prep/ask.js';
 import { firstAsk } from '../prep/boxes.js';
+import { openFor } from '../prep/ideas.js';
 import { drawPrep } from '../prep/prep.js';
 import { seeTurn } from '../prep/space.js';
 import { R } from '../prep/state.js';
@@ -67,7 +68,7 @@ export const HEAR = {
     const pl = R.plane;
     if (!pl) return;
     if (pl.area.has(m.id)) pl.chooseArea(m.id);
-    else pl.choose(m.id);
+    else pl.choose(openFor(m.id));
     pl.show(m.id, 200);
   },
   prepask: (m) => prepAsk(m.text || '', m.plan),

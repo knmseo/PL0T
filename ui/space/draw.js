@@ -86,6 +86,12 @@ export function planeDraw(plane, boxes, { key, start, areas = [] } = {}) {
   planeLay(plane);
 }
 
+/* How far down in its box a part is, or null when it can't be seen */
+export function planePartAt(plane, id, part) {
+  const e = plane.el.get(id)?.querySelector(`[data-part="${CSS.escape(part)}"]`);
+  return e?.offsetParent ? e.offsetTop + 14 : null;
+}
+
 export function planeLay(plane) {
   if (plane.hand.dragging() || !plane.key || !plane.pane.clientWidth) return;
   for (const b of plane.boxes) {
@@ -103,6 +109,7 @@ export function planeLay(plane) {
     b.w = b.wide || PLANE.w;
     b.h = e.offsetHeight;
   }
+  for (const b of plane.boxes) b.out = b.up && b.part ? planePartAt(plane, b.up, b.part) : null;
   const L = planeLayout(plane.boxes, plane.areas);
   plane.box = L.box;
   plane.kids = L.kids;
@@ -136,7 +143,7 @@ export function planeLines(plane) {
       .filter((b) => b.up && plane.box.has(b.up))
       .map(
         (b) =>
-          `<path class="${b.side === 'under' ? 'u' : ''}${b.fresh ? ' new' : ''}${plane.pick && (b.id === plane.pick || b.up === plane.pick) ? ' on' : ''}" d="${planeLine(plane.box.get(b.up), plane.box.get(b.id))}"/>`,
+          `<path class="${b.side === 'under' ? 'u' : ''}${b.fresh ? ' new' : ''}${plane.pick && (b.id === plane.pick || b.up === plane.pick) ? ' on' : ''}" d="${planeLine(plane.box.get(b.up), plane.box.get(b.id), b.out)}"/>`,
       )
       .join('') +
     plane.boxes

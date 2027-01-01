@@ -1,5 +1,6 @@
 /* Where boxes and regions sit, and which line a question belongs to. */
-import { str } from '../shared/values.js';
+import { ideaIn } from '../../shared/ideas.js';
+import { list, str } from '../shared/values.js';
 import { id } from './prep.js';
 
 /* From the first question of a line down to this one */
@@ -70,6 +71,14 @@ function placeBox(p, key, at) {
   else delete t[what];
 }
 
+/* Which ideas of an answer are boxes of their own. Only whole ideas: what belongs to one goes along. */
+function takeOut(t, ideas) {
+  const l = [...new Set(list(ideas))].filter((x) => /^\d{1,3}$/.test(x) && ideaIn(t, x));
+  if (l.length) t.out = l;
+  else delete t.out;
+  for (const k of Object.keys(t.ipos || {})) if (!l.includes(k)) placeBox({ turns: [t] }, `i${t.id}.${k}`);
+}
+
 /* A memo or a file, which stand on their own */
 export function placeOwn(p, m, v) {
   if (!m || !v) return;
@@ -86,8 +95,8 @@ export function placeOwn(p, m, v) {
 
 /* Where boxes and regions sit. spots: q and the id for a question, a and the id for an answer. A question counts from the answer it hangs on, from the corner of its region, or from the middle of the space; an answer from its question.
    into: the first question of a line -> the region it's in now, or null. regions: id -> { pos, size, name }, new ones too, or null to take one away. Without a spot a box goes in the usual place.
-   memos, files: id -> { pos, region }. show: an answer -> true for a box per idea, false for one text */
-export function placeAll(preps, { prep, spots, into, regions, memos, files, show }) {
+   memos, files: id -> { pos, region }. show: an answer -> true for a list of ideas, false for one text. out: an answer -> the ideas that are boxes of their own */
+export function placeAll(preps, { prep, spots, into, regions, memos, files, show, out }) {
   const p = preps.get(prep);
   const all = (x) => (x && typeof x === 'object' ? Object.entries(x) : []);
   if (!p) return;
@@ -116,6 +125,10 @@ export function placeAll(preps, { prep, spots, into, regions, memos, files, show
     if (!t) continue;
     if (v) t.split = true;
     else delete t.split;
+  }
+  for (const [k, v] of all(out)) {
+    const t = p.turns.find((x) => x.id === k);
+    if (t) takeOut(t, v);
   }
   preps.spaces?.sync(p, () => id(2));
   preps.send({ type: 'prep', prep: preps.view(p) });

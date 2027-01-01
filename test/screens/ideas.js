@@ -64,38 +64,50 @@ async function main() {
   await evaluate(() => R.plane.fit());
   await wait(350);
   await shot('pieces');
-  check('it comes in pieces, one idea each', (await page.locator('.pb.i').count()) === 5);
+  check('one question, one answer: two boxes', (await page.locator('.pb').count()) === 2);
+  check('its ideas are closed rows in it', (await page.locator('.pb.a .idea').count()) === 4);
   check(
     'each says what kind of idea it is',
-    (await page.locator('.ik').allInnerTexts()).join() === 'option,worry,option,reason,to do',
+    (await page.locator('.ik').allInnerTexts()).join() === 'option,option,reason,to do',
   );
-  check(
-    'the answer itself keeps only what it comes down to',
-    (await page.innerText('.pb.a .md')).length < 90,
-  );
+  check('over them only what it comes down to', (await page.innerText('.pb.a .md')).length < 90);
   check('your own words are formatted too', (await page.locator('.asked b').innerText()) === 'How');
-  check('a table is a table', (await page.locator('.pb.i table td').count()) === 4);
   check('nothing covers anything', await clear());
 
   const t1 = await evaluate(() => prepNow().turns[0].id);
-  const idea = (k) => `[data-box="i${t1}.${k}"]`;
-  await page.hover(idea(1));
-  await page.click(`${idea(1)} .mk.decision`);
-  await page.hover(idea(2));
+  const idea = (k) => `.idea[data-part="i${t1}.${k}"]`;
+  const open = () => page.locator('.idea.open').count();
+  await page.click(`${idea(1)} .ih`);
+  check(
+    'a click opens one where it is, with what belongs to it',
+    (await open()) === 1 && (await page.innerText(`${idea(1)} .sub`)).includes('Refunds are yours'),
+  );
+  check('and asks nothing by itself', (await page.locator('.pnew').count()) === 0);
+  await page.keyboard.press('KeyD');
+  await page.waitForSelector(`${idea(1)}.is-decision`);
+  check('D decides on the one you opened', true);
+  await page.keyboard.press('Digit3');
+  check('3 opens the third', (await page.locator(`${idea(3)}.open table td`).count()) === 4);
+  await shot('open');
+  await page.keyboard.press('Digit3');
+  await page.click(`${idea(2)} .ih`);
   await page.click(`${idea(2)} .mk.rejected`);
   await page.waitForSelector(`${idea(2)}.is-rejected`);
+  await page.click(`${idea(2)} .ih`);
+  check('closed again, its row still says so', (await page.innerText(`${idea(2)} .mkd`)) === 'rejected');
   check(
     'decide on one, drop another: both are notes of the line',
     await evaluate(() => prepNow().notes.filter((n) => n.idea).length === 2),
   );
-  await page.click(`${idea(1)} .it`);
+  await page.click(`${idea(1)} [data-r=askidea]`);
   await page.waitForSelector('.pnew textarea');
   await wait(400);
   await page.keyboard.type('what does it cost?\n');
   await idle(2);
   check(
-    'asked from an idea: it hangs there, and the agent hears which one and what you decided',
-    (await evaluate((id) => R.plane.get('q' + prepNow().turns[1].id).up === id, `i${t1}.1`)) &&
+    'asked from an idea: it hangs on the answer, says which one, and the agent hears it and what you decided',
+    (await evaluate((id) => R.plane.get('q' + prepNow().turns[1].id).up === id, `a${t1}`)) &&
+      (await page.locator('.pb.q .quoted').innerText()) === 'Your own page' &&
       lastPrompt().includes('About this part of your answer: "Your own page"') &&
       lastPrompt().includes('DECIDED: Your own page') &&
       lastPrompt().includes('REJECTED: A ticket service'),
@@ -135,9 +147,9 @@ async function main() {
   // several at once
   await evaluate(() => R.plane.fit());
   await wait(350);
-  await page.click(`${idea(1)} .it`, { modifiers: ['Shift'] });
-  await page.click(`${idea(4)} .it`, { modifiers: ['Shift'] });
-  check('Shift-click picks several', (await page.locator('.pb.many').count()) === 2);
+  await page.click(`${idea(1)} .ih`, { modifiers: ['Shift'] });
+  await page.click(`${idea(4)} .ih`, { modifiers: ['Shift'] });
+  check('Shift-click picks several', (await page.locator('.idea.many').count()) === 2);
   await shot('many');
   await page.click('[data-r=askmany]');
   await page.waitForSelector('.pnew textarea');
@@ -208,7 +220,7 @@ async function main() {
   const n0 = await page.locator('.pb').count();
   await evaluate((id) => foldBox(id), 'a' + t1);
   await wait();
-  check('fold: what comes after is put away', (await page.locator('.pb').count()) < n0 - 5);
+  check('fold: what comes after is put away', (await page.locator('.pb').count()) < n0 - 2);
   await shot('folded');
   await evaluate((id) => R.plane.show('a' + id), t1);
   await wait(400);
@@ -229,9 +241,94 @@ async function main() {
   await page.keyboard.press('Enter');
   await wait(400);
   check(
-    'it goes there, also when it was folded away',
-    await evaluate((id) => R.plane.pick === id, `i${t1}.4`),
+    'it goes to the answer and opens that idea',
+    (await evaluate((id) => R.plane.pick === id, `a${t1}`)) &&
+      (await page.locator(`${idea(4)}.open`).count()) === 1,
   );
+
+  // an idea as a box of its own
+  await evaluate((id) => foldBox('a' + id), t1);
+  await wait();
+  await evaluate((id) => R.plane.show('a' + id), t1);
+  await wait(400);
+  const at = async (sel) => page.locator(sel).boundingBox();
+  const title = await at(`${idea(1)} .ih`);
+  const whole = await at(`[data-box="a${t1}"]`);
+  const kid = () => evaluate(() => R.plane.box.get('q' + prepNow().turns[1].id));
+  const was = await kid();
+  await page.mouse.move(title.x + 60, title.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(title.x - 40, whole.y + whole.height + 30, { steps: 6 });
+  await page.mouse.move(title.x + 40, whole.y + whole.height + 60, { steps: 3 });
+  await page.mouse.up();
+  await page.waitForSelector(`[data-box="i${t1}.1"]`);
+  check(
+    'drag an idea out: a box of its own, with what belongs to it',
+    (await page.locator('.pb.i .sub').count()) === 1,
+  );
+  check(
+    'what was asked about it hangs on it now, and didn’t move',
+    await evaluate(
+      ([id, x]) => {
+        const q = R.plane.get('q' + prepNow().turns[1].id);
+        return q.up === id && Math.abs(R.plane.box.get(q.id).x - x) < 2;
+      },
+      [`i${t1}.1`, was.x],
+    ),
+  );
+  check('nothing covers anything then either', await clear());
+  await shot('out');
+  await page.reload();
+  await page.waitForSelector(`[data-box="i${t1}.1"]`);
+  check('it stays out', (await page.locator('.pb.i').count()) === 1);
+  await evaluate((id) => R.plane.on.menu(id, 200, 200), `i${t1}.1`);
+  await page.click('#menu button:has-text("Put it back")');
+  await wait(300);
+  check(
+    'and goes back in',
+    (await page.locator('.pb.i').count()) === 0 && Math.abs((await kid()).x - was.x) < 2,
+  );
+
+  // closing boxes to their title
+  const box = (id) => page.locator(`[data-box="${id}"]`);
+  const high = async (id) => evaluate((x) => R.plane.box.get(x).h, id);
+  const tall = await high('a' + t1);
+  await box('a' + t1)
+    .locator('.shut1')
+    .click();
+  await wait();
+  check('a box closes to just its title', (await high('a' + t1)) < 45 && tall > 150);
+  check(
+    'with the title on it',
+    (await box('a' + t1).innerText()).includes(await evaluate(() => prepNow().turns[0].title)),
+  );
+  await box('a' + t1)
+    .locator('.pbh b')
+    .click();
+  await wait();
+  check(
+    'a click on the title opens it, and asks nothing',
+    (await high('a' + t1)) === tall && (await page.locator('.pnew').count()) === 0,
+  );
+  await evaluate((id) => R.plane.choose('q' + id), t1);
+  await page.keyboard.press('KeyC');
+  await wait();
+  check('C closes the one you’re at', (await box('q' + t1).getAttribute('class')).includes('shut'));
+  await page.click('[data-r=shutall]');
+  await wait(300);
+  check('or all of them at once', (await page.locator('.pb:not(.shut)').count()) === 0);
+  check('still nothing covers anything', await clear());
+  await evaluate(() => R.plane.fit());
+  await wait(350);
+  check('the button then opens them', (await page.innerText('[data-r=shutall]')) === 'Open all');
+  await shot('shut');
+  await page.reload();
+  await page.waitForSelector('.pb.shut');
+  await wait(300);
+  check('closed boxes stay closed', (await page.locator('.pb:not(.shut)').count()) === 0);
+  await page.click('[data-r=shutall]');
+  await wait(300);
+  check('and open again, all at once', (await page.locator('.pb.shut').count()) === 0);
   await evaluate((id) => R.plane.on.menu('a' + id, 200, 200), t1);
   await shot('menu');
   await page.click('#menu button:has-text("one text")');

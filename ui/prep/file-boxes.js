@@ -1,5 +1,6 @@
 /* Files as boxes on the open space: a picture, a PDF or a text you can ask several things about. */
 import { newKey, dots } from './boxes.js';
+import { toggleBox } from './ideas.js';
 import { drawPrep } from './prep.js';
 import { R, prepDo, prepNow } from './state.js';
 import { chooseFiles, fileUrl, keepUploads, seeUpload, sizeText } from '../shared/attach.js';
@@ -31,6 +32,7 @@ export function fileBox(x) {
     wide: FILE_WIDE,
     grab: true,
     cls: 'file2',
+    name: f.name,
     head: `<b title="${esc(f.name)}">${esc(f.name)}</b><span class="gap"></span>${dots()}`,
     body: f.kind === 'image' ? pictureHtml(f) : start,
     foot: `<span class="dim">${f.kind === 'pdf' ? 'PDF, ' : ''}${sizeText(f.size)}</span> ${f.kind === 'image' ? '' : open}`,
@@ -76,6 +78,7 @@ export async function dropFile(p, f) {
 export const fileMenu = (p, id, f) => [
   ['at_ask', () => R.plane.ask({ from: id }), 'Enter'],
   ['at_open', () => seeUpload(f.file)],
+  ['r_' + (R.shut.has(id) ? 'openBox' : 'closeBox'), () => toggleBox(id), 'C'],
   null,
   ['remove', () => dropFile(p, f), 'Del'],
 ];

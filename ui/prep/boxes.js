@@ -1,5 +1,5 @@
 /* What is on the open space as boxes: questions, answers, the ideas in an answer, your memos, and the regions around them. */
-import { piecesOf, shownIdeas } from '../../shared/ideas.js';
+import { shownIdeas } from '../../shared/ideas.js';
 import { composer } from '../panels/chat/chat.js';
 import { tokensHtml } from '../panels/chat/engines.js';
 import { asksBox } from '../panels/chat/questions.js';
@@ -12,6 +12,7 @@ import { AI, ago, num, w } from '../shared/text.js';
 import { narrow } from '../shell/panes.js';
 import { PREP } from '../shell/windows.js';
 import { fileBox } from './file-boxes.js';
+import { boxOf, ideaBoxId, ideaBoxes, ideaList, ideaTitle, rowOf } from './ideas.js';
 import { memoBox } from './memos.js';
 import { rootsOf } from './notes.js';
 import { focusSpace } from './space.js';
@@ -23,34 +24,28 @@ export const typed = (b) =>
   (T.draft[blankKey(b)] || '').trim() || b.sent || (b.refs?.length && !b.on ? ' ' : '');
 export const newKey = () => Math.random().toString(36).slice(2, 12).padEnd(8, '0');
 
-const IDEA_WIDE = 340;
 const oneLine = (text, max) => text.replace(/\s+/g, ' ').slice(0, max);
 const said = (text) => `<div class="asked md">${mdOnce(text)}</div>`;
 export const dots = () =>
   `<button class="x2" data-r="boxmenu" aria-label="${w('r_more')}" title="${w('r_more')}">...</button>`;
 
-/* 'i' + the answer + '.' + the idea. What a box's id stands for: { turn, idea } */
-export const ideaBoxId = (turn, idea) => `i${turn}.${idea}`;
+/* What a box's id stands for: { kind, turn, idea } */
 export function partsOf(id) {
   const [, kind, turn, idea] = /^([qaimf])(\w+)(?:\.([\d.]+))?$/.exec(id || '') || [];
   return { kind, turn, idea };
 }
 export const turnIn = (p, id) => p.turns.find((t) => t.id === partsOf(id).turn) || null;
 
-/* Where something asked from an answer hangs: on the idea it was about when that is shown, or on the answer */
-function hangsOn(p, from, idea) {
-  if (!from) return null;
-  const t = p.turns.find((x) => x.id === from);
-  return idea && t && shownIdeas(t).ideas.some((x) => x.id === idea) ? ideaBoxId(from, idea) : 'a' + from;
-}
+/* Where something asked from an answer hangs: on the answer, or on an idea that was taken out of it. part: the row it's about, so its line starts there */
+const hangsOn = (p, from, idea) => from && boxOf(p, idea ? ideaBoxId(from, idea) : 'a' + from);
+const rowFor = (p, from, idea) => from && idea && rowOf(p, ideaBoxId(from, idea));
 
 // ---------- questions ----------
 const wordsHtml = (x) => (x ? `<blockquote class="quoted">${esc(x)}</blockquote>` : '');
 
 function ideaName(p, { turn, idea }) {
   const t = p.turns.find((x) => x.id === turn);
-  const x = t && idea && piecesOf(t.full || '').ideas.find((y) => y.id === idea);
-  return x?.title || (t ? nameOfTurn(t) : '');
+  return (t && idea && ideaTitle(t, idea)) || (t ? nameOfTurn(t) : '');
 }
 
 /* A line can hang on the box of a file */
@@ -62,12 +57,14 @@ const filesHtml = (refs, edit) =>
 function aboutHtml(p, x) {
   const { words, about, from, idea } = x;
   const files = onFile(p, x) ? '' : filesHtml(x.refs); // the box it hangs on shows it already
-  const lost = from && idea && hangsOn(p, from, idea)[0] === 'a' ? ideaName(p, { turn: from, idea }) : '';
+  const part = !words && rowFor(p, from, idea) ? ideaName(p, { turn: from, idea }) : '';
   const picked = (about || []).map(
     (x) => `<span class="chip">${esc(oneLine(ideaName(p, x), 60).replace(/[*\`]/g, ''))}</span>`,
   );
   return (
-    files + wordsHtml(words || lost) + (picked.length ? `<div class="chips">${picked.join('')}</div>` : '')
+    files +
+    wordsHtml(words || bareText(part)) +
+    (picked.length ? `<div class="chips">${picked.join('')}</div>` : '')
   );
 }
 
@@ -87,6 +84,8 @@ function planTag(p, t) {
 const questionBox = (p, t) => ({
   id: 'q' + t.id,
   up: onFile(p, t) || hangsOn(p, t.from, t.idea),
+  part: rowFor(p, t.from, t.idea),
+  name: bareText(t.text, 120),
   side: 'beside',
   at: t.pos || null,
   area: t.from || onFile(p, t) ? null : t.region || null,
@@ -106,13 +105,13 @@ function answerHead(t) {
   return `<b title="${esc(title)}">${esc(title || who)}</b><span class="dim">${by}${took}</span>${tokensHtml(t.tokens)}<span class="gap"></span>${t.full ? cpBtn('turn:' + t.id, 'x2') : ''}${dots()}`;
 }
 
-/* While it is being written you can read along. Once it's there, an answer in pieces only keeps what it comes down to. */
-function answerBody(t) {
+/* While it is being written you can read along. Once it's there: what it comes down to, and its ideas as a closed list. */
+function answerBody(p, t) {
   if (t.running) return liveBox(t) + doing(t.doing, t.at, t.id);
   const failed = t.error ? trouble(t, `<button data-r="again" data-id="${t.id}">${w('again')}</button>`) : '';
   const { lead, ideas } = shownIdeas(t);
   const words = ideas.length ? lead || t.gist || '' : t.full;
-  return (words ? `<div class="md">${mdOnce(words)}</div>` : '') + failed;
+  return (words ? `<div class="md">${mdOnce(words)}</div>` : '') + ideaList(p, t) + failed;
 }
 
 /* What the answer left behind: a version of a plan, notes, and questions for you */
@@ -140,47 +139,36 @@ function answerFar(t) {
   return (t.title ? `<b>${esc(t.title)}</b>` : '') + words;
 }
 
+/* What you'd miss when the box is closed: it failed, or it asks you something */
+const answerFlag = (p, t) =>
+  t.error || (t.report?.asks.length && !p.turns.some((y) => y.from === t.id && y.reply))
+    ? `<span class="warn">${t.error ? '!' : '?'}</span>`
+    : '';
+
 const answerBox = (p, t) => ({
   id: 'a' + t.id,
   up: 'q' + t.id,
   side: 'under',
   at: t.apos || null,
   grab: !t.running && !!t.full,
-  cls: `a${t.running ? ' busy' : ''}`,
+  cls: `a${t.running ? ' busy' : ''}${shownIdeas(t).ideas.length ? ' listed' : ''}`,
+  keepOpen: t.running,
+  name:
+    t.title || bareText(shownIdeas(t).lead || t.gist, 120) || (t.error ? w('err_' + t.error, t.engine) : ''),
+  flag: answerFlag(p, t),
   head: answerHead(t),
-  body: answerBody(t),
+  body: answerBody(p, t),
   foot: answerFoot(p, t),
   far: answerFar(t),
 });
-
-/* Each idea of an answer. What you decided about it is one of the line's notes. */
-export const markOf = (p, turn, idea) =>
-  p.notes.find((n) => n.turn === turn && n.idea === idea && /decision|rejected/.test(n.kind))?.kind || '';
-const markBtn = (now, as, word, why) =>
-  `<button class="mk ${as}" data-r="mark" data-as="${as}" aria-pressed="${now === as}" title="${w(why)}">${w(word)}</button>`;
-
-function ideaBox(p, t, x) {
-  const id = ideaBoxId(t.id, x.id);
-  const now = markOf(p, t.id, x.id);
-  return {
-    id,
-    up: x.up ? ideaBoxId(t.id, x.up) : 'a' + t.id,
-    side: 'beside',
-    at: t.ipos?.[x.id] || null,
-    wide: IDEA_WIDE,
-    grab: true,
-    cls: `i ik-${x.kind}${now ? ' is-' + now : ''}`,
-    head: `<span class="ik">${w('ik_' + x.kind)}</span><span class="gap"></span>${markBtn(now, 'decision', now === 'decision' ? 'nk_decided' : 'ik_decide', 'ik_yes')}${markBtn(now, 'rejected', now === 'rejected' ? 'nk_rejected' : 'ik_drop', 'ik_no')}${dots()}`,
-    body: `<div class="md"><div class="it">${mdOnce(x.title).replace(/^<p>|<\/p>$/g, '')}</div>${mdOnce(x.text)}</div>`,
-    far: `<b>${esc(x.title.replace(/[*`]/g, ''))}</b>`,
-  };
-}
 
 // ---------- a box you are typing in, or one that was just sent ----------
 function blankBox(p, b) {
   const box = {
     id: 'q' + b.id,
     up: onFile(p, b) || hangsOn(p, b.from, b.idea),
+    part: rowFor(p, b.from, b.idea),
+    keepOpen: true,
     side: 'beside',
     at: b.at,
     area: onFile(p, b) ? null : b.region || null,
@@ -199,6 +187,23 @@ function blankBox(p, b) {
 }
 
 // ---------- all of them ----------
+/* Every box can be closed to just its title. Not the one you're typing in, or one that is being written. */
+function closable(b) {
+  if (b.keepOpen) return b;
+  const shut = R.shut.has(b.id);
+  const word = w(shut ? 'r_openBox' : 'r_closeBox');
+  const btn = `<button class="shut1" data-r="shut" aria-expanded="${!shut}" aria-label="${word}" title="${word}">${shut ? '&gt;' : 'v'}</button>`;
+  if (!shut) return { ...b, head: btn + b.head };
+  return {
+    ...b,
+    cls: b.cls + ' shut',
+    head: `${btn}<b>${esc(b.name)}</b><span class="gap"></span>${b.flag || ''}${dots()}`,
+    body: '',
+    foot: '',
+    far: esc(b.name),
+  };
+}
+
 /* A folded box puts away everything that hangs on it, apart from the answer right under a question */
 function putAway(boxes) {
   if (!R.folded.size) return boxes;
@@ -231,16 +236,14 @@ function putAway(boxes) {
 const picked = (b) => (R.picked.has(b.id) ? { ...b, cls: b.cls + ' many' } : b);
 
 export const prepBoxes = (p) =>
-  putAway([
-    ...p.turns.flatMap((t) => [
-      questionBox(p, t),
-      answerBox(p, t),
-      ...shownIdeas(t).ideas.map((x) => ideaBox(p, t, x)),
-    ]),
-    ...p.memos.map((m) => memoBox(p, m)),
-    ...p.files.map((f) => fileBox(f)),
-    ...R.blanks.map((b) => blankBox(p, b)),
-  ]).map(picked);
+  putAway(
+    [
+      ...p.turns.flatMap((t) => [questionBox(p, t), answerBox(p, t), ...ideaBoxes(p, t)]),
+      ...p.memos.map((m) => memoBox(p, m)),
+      ...p.files.map((f) => fileBox(f)),
+      ...R.blanks.map((b) => blankBox(p, b)),
+    ].map(closable),
+  ).map(picked);
 
 // ---------- regions ----------
 /* A name's field is as wide as its words; a Korean letter takes two places */

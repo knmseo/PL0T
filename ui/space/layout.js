@@ -174,8 +174,8 @@ export function planeLayout(boxes, areas = []) {
   return L;
 }
 
-/* The line from a box to one that hangs on it: out of the side that faces it */
-export function planeLine(a, b) {
+/* The line from a box to one that hangs on it: out of the side that faces it. out: how far down it leaves, when it's about one part of the box */
+export function planeLine(a, b, out = null) {
   const pin = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
   const curve = (x1, y1, x2, y2, flat) => {
     const k = Math.max(18, (flat ? Math.abs(x2 - x1) : Math.abs(y2 - y1)) / 2);
@@ -185,8 +185,9 @@ export function planeLine(a, b) {
       : `M${x1} ${y1}C${x1} ${y1 + k * s} ${x2} ${y2 - k * s} ${x2} ${y2}`;
   };
   const by = b.y + Math.min(18, b.h / 2);
-  if (b.x >= a.x + a.w - 4) return curve(a.x + a.w, pin(by, a.y + 18, a.y + a.h - 12), b.x, by, true);
-  if (b.x + b.w <= a.x + 4) return curve(a.x, pin(by, a.y + 18, a.y + a.h - 12), b.x + b.w, by, true);
+  const ay = pin(out === null ? by : a.y + out, a.y + Math.min(18, a.h / 2), a.y + a.h - 12);
+  if (b.x >= a.x + a.w - 4) return curve(a.x + a.w, ay, b.x, by, true);
+  if (b.x + b.w <= a.x + 4) return curve(a.x, ay, b.x + b.w, by, true);
   const x = b.x + 24;
   return b.y >= a.y + a.h - 4
     ? curve(pin(x, a.x + 24, a.x + a.w - 24), a.y + a.h, x, b.y, false)

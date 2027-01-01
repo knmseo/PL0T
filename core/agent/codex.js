@@ -119,14 +119,11 @@ function spent(agent, out, was, u) {
   remember(all, out.session, now);
 }
 
-const why = (m) =>
-  /not logged in|log ?in|sign in|401|unauthorized|refresh token|missing bearer/i.test(m)
-    ? 'signin'
-    : /unrecognized subcommand|unexpected argument|no rollout found|session not found|thread.{0,40}not found/i.test(
-          m,
-        )
-      ? 'lost'
-      : 'failed';
+/* A lost conversation first: the message names it, and a name can have a 401 in it */
+const LOST =
+  /unrecognized subcommand|unexpected argument|no rollout found|session not found|thread.{0,40}not found/i;
+const SIGNED_OUT = /not logged in|log ?in|sign in|\b401\b|unauthorized|refresh token|missing bearer/i;
+const why = (m) => (LOST.test(m) ? 'lost' : SIGNED_OUT.test(m) ? 'signin' : 'failed');
 /* What went wrong, without Codex's own wrapping */
 const clean = (m) => {
   try {

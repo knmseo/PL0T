@@ -11,6 +11,7 @@
      area   the area it sits in, for a box that hangs on nothing. What hangs on it goes along, and 'at' counts from the area's corner
      also   other boxes it's joined to, drawn as a thin line
      wide   how wide it is, when it isn't as wide as the others
+     part   which part of the box above it is about. A part is anything in a box with data-part; with data-pull on its title it can be dragged out
    An area: { id, at, w, h, head }. It's always big enough for what is in it, and w and h are the least it may be. Areas never touch, and nothing that isn't in one is ever drawn inside it. */
 import {
   planeAddArea,
@@ -32,14 +33,15 @@ import { spotUnder, stepInto, zoomView } from './zoom.js';
 export class Plane {
   /* on: what the owner does with it
        put(el, html)                 fills part of a box without losing what is being typed
-       ask({ from, at, words, area, soft }) make a blank box here. soft: after a click that may turn into a double click, so don't walk to it at once
+       ask({ from, at, words, area, soft, part }) make a blank box here. soft: after a click that may turn into a double click, so don't walk to it at once
        leave(id)                     you pressed somewhere else (id: the box, or null): drop blank boxes with nothing in them. true when one went
        moved({ spots, into, areas }, quiet)   what to remember: { box: [x, y] or null }, { box: area or null }, { area: { at, size } or null }. An id that's new is a new area
        link(from, to)                a line was drawn from one box to another
        area(id)                      an area was picked, or none
        pick(id), drop(id), menu(id, x, y), areaMenu(id, x, y), keep(state), kept(key)
        many(id)                      a box was clicked with Shift or Ctrl. Leave it out if there is nothing to do with several
-       tap(id)                       a box was clicked. true: you did something with it, so don't ask from it
+       tap(id, where)                a box was clicked, in its text ('read') or on its title ('box'). true: you did something with it, so don't ask from it
+       pullOut(part, id, at)         a part of a box was dragged out, to here
        press(combo, plane)           a key of your own. true: it was one
        wheel()                       'scroll', 'zoom' or 'auto'
        words                         { more, less, ask } for the few buttons it has itself */
@@ -237,8 +239,8 @@ export class Plane {
     return planeAsk(this, options);
   }
 
-  freeSpot(from, at, area) {
-    return planeFreeSpot(this, from, at, area);
+  freeSpot(from, at, area, part) {
+    return planeFreeSpot(this, from, at, area, part);
   }
 
   source(id) {

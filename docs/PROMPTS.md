@@ -16,7 +16,7 @@ What Claude Code may use in each is in `toolsFor()` in `core/agent/claude.js`; C
 
 ## The shape of an answer
 
-First the words for you. In Prep these are written as ideas: a few sentences, then headings such as `## option: Sell on your own page`. PL0T makes a box of each. Nothing is sent twice for that.
+First the words for you. In Prep these are written as ideas: a few sentences, then at most five headings such as `## option: Sell on your own page`. PL0T makes a closed list of them. Nothing is sent twice for that.
 
 Then, when the plan changes, a block of plan lines. Only the lines that differ, so a small change to a long plan stays small:
 

@@ -19,6 +19,9 @@ export const R = {
   tab: 'plan',
   plan: null, // which of its plans is on the left
   folded: new Set(), // boxes whose follow-ups are put away
+  shut: new Set(), // boxes closed to their title
+  rows: new Set(), // ideas that are open in their answer
+  row: null, // the one you opened last
   picked: new Set(), // several boxes at once
   memo: null, // the memo you are writing
   blanks: [],
@@ -58,6 +61,8 @@ export const keepPrep = () => {
       tab: R.tab,
       plan: R.plan,
       folded: [...R.folded],
+      shut: [...R.shut],
+      rows: [...R.rows],
       blanks: R.blanks.filter(typed).map(({ sent, ...b }) => ({ ...b, text: T.draft[blankKey(b)] || sent })),
     });
 };
@@ -111,6 +116,9 @@ export function openPrep(id) {
     tab: k.tab || 'plan',
     plan: k.plan || null,
     folded: new Set(k.folded || []),
+    shut: new Set(k.shut || []),
+    rows: new Set(k.rows || []),
+    row: null,
     picked: new Set(),
     memo: null,
     plane: null,

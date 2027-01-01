@@ -1,10 +1,14 @@
 /* Asking on the open space: where a blank box goes, and asking about words you selected. */
 import { planeAreaAt, planeOthers, planeZoneOf } from './areas.js';
+import { planePartAt } from './draw.js';
 import { PLANE, planeAway, planeDown, planeNudge } from './layout.js';
 
 // ---------- asking ----------
 /* A blank box: right beside a box, or at a spot. It keeps clear of what is there, with room for an answer. */
-export function planeAsk(plane, { from = null, at = null, words = '', soft = false, area } = {}) {
+export function planeAsk(
+  plane,
+  { from = null, at = null, words = '', soft = false, area, part = null } = {},
+) {
   if (!plane.view) return;
   planeHideAsk(plane);
   area = from
@@ -14,10 +18,13 @@ export function planeAsk(plane, { from = null, at = null, words = '', soft = fal
         ? planeAreaAt(plane, at[0] + 20, at[1] + 20)
         : plane.zone
       : area;
-  plane.on.ask({ from, at: planeFreeSpot(plane, from, at, area), words, soft, area });
+  plane.on.ask({ from, at: planeFreeSpot(plane, from, at, area, part), words, soft, area, part });
 }
 
-export function planeFreeSpot(plane, from = null, at = null, area = null) {
+/* A question about one part starts level with it */
+const partTop = (plane, id, part) => Math.max(0, ((part && planePartAt(plane, id, part)) || 0) - 18);
+
+export function planeFreeSpot(plane, from = null, at = null, area = null, part = null) {
   const p = from && plane.box.get(from);
   const zone = from ? planeZoneOf(plane, from) : area;
   const o = (!from && zone && plane.org.get(zone)) || [0, 0];
@@ -29,7 +36,7 @@ export function planeFreeSpot(plane, from = null, at = null, area = null) {
   };
   let r;
   if (at) r = near({ x: at[0], y: at[1], ...size, h: 110 });
-  else if (p) r = planeDown({ x: p.x + p.w + PLANE.gx, y: p.y, ...size }, taken);
+  else if (p) r = planeDown({ x: p.x + p.w + PLANE.gx, y: p.y + partTop(plane, from, part), ...size }, taken);
   else if (zone) {
     const a = plane.area.get(zone);
     r = planeAway({ x: a.x + PLANE.side, y: a.y + PLANE.top, ...size }, taken);
@@ -55,6 +62,10 @@ export function planeSource(plane, id) {
       : (plane.kids.get(id) || []).find((k) => k.side === 'under' && k.grab)?.id || null;
 }
 
+/* The part of a box that something is in */
+export const partOf = (n) =>
+  (n?.nodeType === 1 ? n : n?.parentElement)?.closest('[data-part]')?.dataset.part || null;
+
 /* What is selected, when it's inside one box you can ask from */
 export function planeChosen(plane) {
   const s = getSelection();
@@ -64,7 +75,9 @@ export function planeChosen(plane) {
   if (!a || a !== at(s.focusNode) || !plane.all.contains(a)) return null;
   const id = a.parentElement.dataset.box;
   const words = s.toString().trim();
-  return words && plane.get(id)?.grab ? { id, words, range: s.getRangeAt(0) } : null;
+  return words && plane.get(id)?.grab
+    ? { id, words, range: s.getRangeAt(0), part: partOf(s.anchorNode) }
+    : null;
 }
 
 export function planeShowAsk(plane) {

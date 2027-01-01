@@ -4,6 +4,7 @@ import { boxMenu, dropBox, pressKey } from './box-menu.js';
 import { blankKey, newKey, partsOf, prepAreas, prepBoxes, typed } from './boxes.js';
 import { manyTools, pickMany } from './many.js';
 import { fileIn } from './file-boxes.js';
+import { boxOf, everyBoxShut, openFor, takeOut, toggleBox } from './ideas.js';
 import { keepMemo, memoIn, writeMemo } from './memos.js';
 import { areaMenu, dropArea, linkTo, moved, newArea, pickedArea } from './place.js';
 import { drawPrep } from './prep.js';
@@ -45,6 +46,9 @@ function spaceTools(p) {
       ? `<button data-r="planhere" title="${w('pl_why')}">+ ${w('plan1')}</button>`
       : '',
     `<button data-r="zout" aria-label="${w('c_zoomOut')}" title="${w('c_zoomOut')}">-</button><button data-r="zin" aria-label="${w('c_zoomIn')}" title="${w('c_zoomIn')}">+</button><button data-r="fit">${w('fit')}</button>`,
+    p.turns.length + p.memos.length > 1
+      ? `<button data-r="shutall" title="${w('r_shutAllWhy')}">${w(everyBoxShut(p) ? 'r_openAll' : 'r_shutAll')}</button>`
+      : '',
     p.turns.length + p.memos.length > 1 ? `<button data-r="find" title="Ctrl F">${w('find')}</button>` : '',
     roots > 1 ? `<button data-r="lines">${w('r_lines')} ${roots} v</button>` : '',
     moved || p.regions.length > 1
@@ -68,8 +72,8 @@ const words = {
   },
 };
 
-function askFrom({ from, at, words: quoted, area, soft }) {
-  const { turn = null, idea } = partsOf(from);
+function askFrom({ from, at, words: quoted, area, soft, part }) {
+  const { turn = null, idea } = partsOf(part || from);
   const file = fileIn(prepNow(), from);
   const same =
     !quoted &&
@@ -115,14 +119,17 @@ const prepSpace = () => ({
   },
   pick: (id) => {
     R.at = id;
+    if (R.row && boxOf(prepNow(), R.row) !== id) R.row = null;
   },
-  /* A click on a memo's words is for writing in it */
-  tap(id) {
-    const m = memoIn(prepNow(), id);
+  /* A click on a closed box opens it, and one on a memo's words is for writing in it */
+  tap(id, where) {
+    if (R.shut.has(id) && where === 'box') return (toggleBox(id), true);
+    const m = where === 'read' && memoIn(prepNow(), id);
     if (m) writeMemo(m.id);
     return !!m;
   },
   many: pickMany,
+  pullOut: (part, id, at) => takeOut(part, at),
   press: pressKey,
   ask: askFrom,
   leave: leaveBox,
@@ -205,6 +212,8 @@ export const addTo = (p) => {
 export function seeTurn(id) {
   if (PREP?.part === 'plan') return void elsewhere('main', { do: 'prepturn', id });
   if (!SOLO && elsewhere(prepWhat('space'), { do: 'prepturn', id })) return;
-  R.plane?.choose('a' + id);
-  R.plane?.show('a' + id);
+  if (!R.plane) return;
+  openFor('a' + id);
+  R.plane.choose('a' + id);
+  R.plane.show('a' + id);
 }

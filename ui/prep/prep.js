@@ -12,6 +12,7 @@ import { showLive } from '../panels/chat/turn.js';
 import { prepReply, prepSay } from './ask.js';
 import { blankKey, typed } from './boxes.js';
 import { prepClick, prepEdit } from './clicks.js';
+import { pickMany } from './many.js';
 import { keepMemo, saveMemo } from './memos.js';
 import { noteList } from './notes.js';
 import { findStep, planLog, planTree, stepCount } from './plan.js';
@@ -168,8 +169,9 @@ async function clicked(e) {
   } else if (d.answers) sendAnswers(turnOf2(d.answers));
   else if (d.stop) prepDo('stop', { id: d.stop });
   else if ('accounts' in d) openSettings('accounts');
+  else if (d.r === 'idea' && (e.shiftKey || e.ctrlKey || e.metaKey)) pickMany(d.id);
   else if (d.r) {
-    if (/^(menu|lines|boxmenu|regionmenu|notekind|plans)$/.test(d.r)) e.stopPropagation(); // a click that gets further closes the menu it opened
+    if (/^(menu|lines|boxmenu|ideamenu|regionmenu|notekind|plans)$/.test(d.r)) e.stopPropagation(); // a click that gets further closes the menu it opened
     prepClick(d.r, d, prepNow(), t);
   }
 }

@@ -32,6 +32,7 @@ function complete(p) {
     whole(x.plan);
     for (const v of x.log) whole(v.plan);
   }
+  if (!p.rows) ideasInside(p);
   for (const t of p.turns) if (t.notes) t.notes = t.notes.map((n) => n.id ?? n); // 1.11.0 to 1.11.3 kept the whole note here
   for (const n of p.notes)
     if (n.by !== 'you' && !n.line && !n.region) {
@@ -41,6 +42,17 @@ function complete(p) {
         n.line = lineTo(p, t)[0].id;
       }
     }
+}
+
+/* Before 1.14 every idea was a box of its own, and what hung on one counted its place from there. Now ideas are rows in their answer, so that goes back to its usual place. */
+function ideasInside(p) {
+  const split = new Set(p.turns.filter((t) => t.split).map((t) => t.id));
+  for (const t of p.turns) {
+    delete t.ipos;
+    if (split.has(t.from)) delete t.pos;
+  }
+  for (const m of p.memos) if (/^i/.test(m.up) || split.has(m.up?.slice(1))) delete m.pos;
+  p.rows = true;
 }
 
 /* A project with nothing in it yet */
@@ -56,6 +68,7 @@ export const newPrep = (more) => ({
   turns: [],
   regions: [],
   links: [],
+  rows: true, // ideas are rows in their answer
   ...more,
 });
 

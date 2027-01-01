@@ -90,7 +90,9 @@ export async function askAgain(preps, { prep, turn, options }) {
 }
 
 /* What is left of an earlier try, when a question is asked again */
-const TRIED = 'error detail full gist took session tokens report odd v of title notes split'.split(' ');
+const TRIED = 'error detail full gist took session tokens report odd v of title notes split out ipos'.split(
+  ' ',
+);
 
 async function answerTurn(preps, p, t, options) {
   const me = engineOf(options);
@@ -118,7 +120,7 @@ async function answerTurn(preps, p, t, options) {
     report: { asks: tidyAsks(rep.asks) },
   });
   if (r.error) delete t.gist;
-  else if (ideasOf(s.text).ideas.length > 1) t.split = true; // shown as a box for each idea
+  else if (ideasOf(s.text).ideas.length > 1) t.split = true; // shown as a list of ideas
   if (r.session && r.error !== 'signin' && r.error !== 'missing') t.session = r.session;
   if (!preps.data.preps.includes(p) || !p.turns.includes(t)) return { gone: true };
   takeNotes(p, t, line[0].id, rep);

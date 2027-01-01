@@ -1,4 +1,4 @@
-/* An answer as a mind map: what it comes down to, and one box per idea. Nothing is sent twice for this: the headings the agent writes are the map.
+/* An answer as what it comes down to and a list of ideas. Nothing is sent twice for this: the headings the agent writes are the list.
 
      The answer itself, in a sentence or three.
 
@@ -105,7 +105,7 @@ export function piecesOf(text) {
   };
 }
 
-/** The ideas of an answer in Prep, the way it's shown. One by one it has been split; as one text it has none. */
+/** The ideas of an answer in Prep, the way it's shown. As a list it has been split; as one text it has none. */
 export const shownIdeas = (turn) =>
   turn.split && turn.full && !turn.running ? piecesOf(turn.full) : { lead: turn.full || '', ideas: [] };
 
@@ -120,6 +120,11 @@ export function ideaText(turn, id) {
     .filter((x) => x.id === id || x.id.startsWith(id + '.'))
     .map(row)
     .join('\n\n');
+}
+
+/** The ideas of an answer as they belong together: those on their own, each with what is under it ('under', the same way). */
+export function ideaTree(ideas, up = null) {
+  return ideas.filter((x) => x.up === up).map((x) => ({ ...x, under: ideaTree(ideas, x.id) }));
 }
 
 /** An idea in one sentence, for a note: its title, and the first sentence under it when the title says little. */

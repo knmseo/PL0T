@@ -5,6 +5,7 @@ import { bareLines, mdOnce } from '../shared/markdown.js';
 import { tall } from '../shared/parts.js';
 import { w } from '../shared/text.js';
 import { dots, newKey } from './boxes.js';
+import { boxOf, rowOf, spotBeside } from './ideas.js';
 import { drawPrep } from './prep.js';
 import { R, prepDo, prepNow } from './state.js';
 
@@ -16,7 +17,10 @@ export function memoBox(p, m) {
   const writing = R.memo === m.id;
   return {
     id: 'm' + m.id,
-    up: m.up || null,
+    up: m.up ? boxOf(p, m.up) : null,
+    part: m.up && rowOf(p, m.up),
+    keepOpen: writing,
+    name: bareLines(m.text).split('\n')[0],
     side: 'beside',
     at: m.pos || null,
     area: m.up ? null : m.region || null,
@@ -34,7 +38,7 @@ export function memoBox(p, m) {
 export function newMemo(from = null) {
   const id = newKey();
   const area = from ? null : R.plane.zone;
-  const pos = R.plane.freeSpot(from, null, area);
+  const pos = from ? spotBeside(from) : R.plane.freeSpot(null, null, area);
   const where = from ? { up: from } : area ? { region: area } : {};
   prepNow().memos.push({ id, text: '', at: Date.now(), pos, ...where, blank: true });
   writeMemo(id);
@@ -43,6 +47,7 @@ export function newMemo(from = null) {
 export function writeMemo(id) {
   const m = prepNow().memos.find((x) => x.id === id);
   if (!m) return;
+  R.shut.delete('m' + id);
   R.memo = id;
   T.draft[memoKey(id)] = m.text;
   drawPrep();

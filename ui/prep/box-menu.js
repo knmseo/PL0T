@@ -1,9 +1,20 @@
 /* What you can do with one box: its menu, its keys, and what you decided about an idea. */
 import { piecesOf } from '../../shared/ideas.js';
 import { prepAsk } from './ask.js';
-import { markOf, partsOf, turnIn, typed } from './boxes.js';
+import { partsOf, turnIn, typed } from './boxes.js';
 import { planFrom, planOfRegion, sayFrom } from './make.js';
 import { askMany, boxText, lineText, pickMany, pickNone } from './many.js';
+import {
+  boxOf,
+  markOf,
+  pickedHere,
+  putBack,
+  takeOut,
+  toggleAllBoxes,
+  toggleAllIdeas,
+  toggleBox,
+  toggleNth,
+} from './ideas.js';
 import { dropFile, fileIn, fileMenu, newFiles } from './file-boxes.js';
 import { dropMemo, memoIn, newMemo, writeMemo } from './memos.js';
 import { blankOf, newArea } from './place.js';
@@ -68,6 +79,7 @@ export function foldBox(id) {
 
 const memoMenu = (p, id, m) => [
   ['mm_edit', () => writeMemo(m.id), 'Enter'],
+  ['r_' + (R.shut.has(id) ? 'openBox' : 'closeBox'), () => toggleBox(id), 'C'],
   ['mm_ask', () => prepAsk(m.text)],
   ['r_copy', () => copyOut(m.text)],
   ...(m.up && m.pos ? [['r_usual', () => R.plane.remember({ spots: { [id]: null } })]] : []),
@@ -75,17 +87,35 @@ const memoMenu = (p, id, m) => [
   ['remove', () => dropBox(id), 'Del'],
 ];
 
+/* What you can do with an idea, wherever it is */
 const ideaMenu = (id) => [
   ['nk_decided', () => markIdea(id, 'decision'), 'D'],
   ['nk_rejected', () => markIdea(id, 'rejected'), 'X'],
   ['r_deeper', () => sayFrom(id, w('r_deeperText'))],
 ];
 
-/* An answer as a box for each idea, or as one text */
+/* An idea that is a row in its answer */
+export function rowMenu(id, x, y) {
+  const p = prepNow();
+  const t = turnIn(p, id);
+  openMenu(x, y, [
+    ['r_beside', () => R.plane.ask({ from: boxOf(p, id), part: id }), 'Enter'],
+    ...ideaMenu(id),
+    ['pl_from', () => planFrom(id), 'P'],
+    ['mm_beside', () => newMemo(id), 'M'],
+    null,
+    ['ik_out', () => takeOut(id)],
+    ['r_copy', () => copyOut(boxText(p, id))],
+    ['r_copyLine', () => copyOut(lineText(p, t))],
+  ]);
+}
+
+/* An answer as a list of ideas, or as one text */
 function piecesLine(p, t) {
   if (piecesOf(t.full || '').ideas.length < 2) return [];
   const on = !t.split;
   return [
+    ...(on ? [] : [['r_allIdeas', () => toggleAllIdeas(t)]]),
     [
       on ? 'r_pieces' : 'r_whole',
       () => {
@@ -137,6 +167,8 @@ export function boxMenu(id, x, y) {
     ['pl_from', from ? () => planFrom(id) : null, 'P'],
     ['mm_beside', () => newMemo(id), 'M'],
     null,
+    ['r_' + (R.shut.has(id) ? 'openBox' : 'closeBox'), () => toggleBox(id), 'C'],
+    ...(kind === 'i' ? [['ik_back', () => putBack(id)]] : []),
     ...(long ? [[pl.open.has(id) ? 'r_less' : 'r_all', () => pl.more(id), 'Space']] : []),
     ...(kind === 'a' ? piecesLine(p, t) : []),
     ...(folded || pl.kids.get(id)?.length ? [[folded ? 'r_unfold' : 'r_fold', () => foldBox(id), 'F']] : []),
@@ -163,12 +195,14 @@ export function boxMenu(id, x, y) {
 /* Keys that only mean something here. true: it was one of them */
 const KEYS = {
   KeyA: () => newFiles(),
-  KeyM: (pl) => newMemo(pl.pick),
-  KeyP: (pl) => (pl.zone ? planOfRegion(pl.zone) : planFrom(pl.pick)),
+  KeyC: (pl) => toggleBox(pl.pick),
+  'Shift+KeyC': () => toggleAllBoxes(),
+  KeyM: () => newMemo(pickedHere()),
+  KeyP: (pl) => (pl.zone ? planOfRegion(pl.zone) : planFrom(pickedHere())),
   KeyF: (pl) => pl.pick && foldBox(pl.pick),
-  KeyS: (pl) => pl.pick && pickMany(pl.pick),
-  KeyD: (pl) => partsOf(pl.pick).idea && markIdea(pl.pick, 'decision'),
-  KeyX: (pl) => partsOf(pl.pick).idea && markIdea(pl.pick, 'rejected'),
+  KeyS: (pl) => pl.pick && pickMany(pickedHere()),
+  KeyD: () => partsOf(pickedHere()).idea && markIdea(pickedHere(), 'decision'),
+  KeyX: () => partsOf(pickedHere()).idea && markIdea(pickedHere(), 'rejected'),
 };
 
 export function pressKey(combo, pl) {
@@ -176,6 +210,8 @@ export function pressKey(combo, pl) {
   const m = combo === 'Enter' && memoIn(prepNow(), pl.pick || '');
   if (m) writeMemo(m.id);
   else if (combo === 'Enter' && R.picked.size) askMany();
+  else if (combo === 'Enter' && R.row && pickedHere() === R.row) pl.ask({ from: pl.pick, part: R.row });
+  else if (/^Digit[1-9]$/.test(combo)) toggleNth(+combo.slice(5));
   else if (Object.hasOwn(KEYS, combo)) KEYS[combo](pl);
   else return false;
   return true;
