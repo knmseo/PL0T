@@ -68,6 +68,8 @@ export const WAIT = {
   previewKill: 2.5 * SECOND,
   app: 400, // after a save, before building your app again
   appAgent: SECOND, // an agent is still writing code: look again
+  picture: 30 * SECOND, // for Windows or macOS to take a picture of a window
+  window: 6 * SECOND, // for the window of an app to appear
   appSwap: 4 * SECOND, // for your app to say it took the new code
 };
 
@@ -103,6 +105,7 @@ export const MOST = {
   previewLines: 500,
   previewPages: 400,
   appErrors: 50,
+  pictureWide: 1400, // pixels of the longer side. An agent sees no more than that
 
   conversations: 300, // Codex conversations it remembers the rules and cost of
 };
@@ -137,6 +140,10 @@ export const FREE = [
   'node --test',
   'node --check',
   'npx tsc --noEmit',
+  'cmake -S',
+  'cmake --build',
+  'ctest',
+  'cargo build',
   'cargo test',
   'cargo check',
   'go test',

@@ -9,11 +9,12 @@ import { inProject, result, runAgent } from './run-agent.js';
 const MODEL = /^[a-z0-9][\w.:/@[\]-]{0,120}$/i; // a name, never something that could be read as another option
 const SHELL = /^(Bash|PowerShell)$/;
 const EDIT = /^(Edit|Write|NotebookEdit)$/;
+const LOOK = 'mcp__pl0t__see_app';
 const free = FREE.flatMap((command) => [`Bash(${command} *)`, `PowerShell(${command} *)`]);
 const never = ['Bash', 'PowerShell'].flatMap((shell) => NEVER.map((command) => `${shell}(${command} *)`));
 
 /* What each mode may do */
-function toolsFor(mode) {
+function toolsFor(mode, look) {
   if (mode === 'code')
     return [
       '--permission-mode',
@@ -22,6 +23,7 @@ function toolsFor(mode) {
       TOOLS.write,
       '--allowedTools',
       ...free,
+      ...(look ? [LOOK] : []),
       '--disallowedTools',
       ...never,
       ...TOOLS.off,
@@ -32,7 +34,7 @@ function toolsFor(mode) {
     'plan',
     '--tools',
     web ? TOOLS.web : TOOLS.read,
-    ...(web ? ['--allowedTools', ...TOOLS.web.split(',')] : []),
+    ...(web ? ['--allowedTools', ...TOOLS.web.split(',')] : look ? ['--allowedTools', LOOK] : []),
     '--strict-mcp-config',
     '--disallowedTools',
     ...TOOLS.off,
@@ -56,6 +58,13 @@ function allowing(dir, commands) {
   return ['--settings', settings];
 }
 
+/* How Claude Code starts the tool that shows your app */
+function lookIn(dir, mode, look) {
+  const file = path.join(dir, `look-${mode}.json`);
+  writeText(file, JSON.stringify({ mcpServers: { pl0t: look } }));
+  return file;
+}
+
 /* Words alone go in as they are. With pictures or PDFs the message is one line of JSON that holds them. */
 function inputFor(prompt, media) {
   if (!media.length) return prompt;
@@ -68,7 +77,7 @@ function inputFor(prompt, media) {
   return JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n';
 }
 
-function argsFor(dir, mode, rules, { session, fork, allow, options, media }) {
+function argsFor(dir, mode, rules, { session, fork, allow, options, media, look }) {
   const file = path.join(dir, `system-${mode}.txt`);
   writeText(file, rules);
   return [
@@ -82,7 +91,8 @@ function argsFor(dir, mode, rules, { session, fork, allow, options, media }) {
     'none',
     '--append-system-prompt-file',
     file,
-    ...toolsFor(mode),
+    ...toolsFor(mode, look),
+    ...(look ? ['--mcp-config', lookIn(dir, mode, look)] : []),
     ...(mode === 'code' && allow.length ? allowing(dir, allow) : []),
     ...(MODEL.test(options.model || '') ? ['--model', options.model] : []),
     ...(options.effort ? ['--effort', options.effort] : []),
@@ -118,6 +128,7 @@ const KINDS = [
   [SHELL, 'run'],
   [/^(Grep|Glob)$/, 'search'],
   [/^Web/, 'web'],
+  [/^mcp__pl0t__/, 'look'],
 ];
 const kindOf = (tool) => (KINDS.find(([name]) => name.test(tool)) || [null, 'work'])[1];
 
@@ -136,7 +147,7 @@ export function run(
   key,
   mode,
   prompt,
-  { session, fork, allow = [], options = {}, media = [] },
+  { session, fork, allow = [], options = {}, media = [], look = null },
   on,
   rules,
 ) {
@@ -157,7 +168,13 @@ export function run(
     const i = input || {};
     const file = inProject(agent.root, i.file_path || i.notebook_path || i.path);
     if (file && EDIT.test(name)) out.touched.push(file);
-    tell(kindOf(name), str(file || i.command || i.pattern || i.query || i.url || i.description || name, 160));
+    tell(
+      kindOf(name),
+      str(
+        file || i.command || i.pattern || i.query || i.url || i.description || (name === LOOK ? '' : name),
+        160,
+      ),
+    );
   };
 
   const speaks = (event) => {
@@ -190,7 +207,7 @@ export function run(
 
   return runAgent({
     name: 'claude',
-    args: argsFor(agent.dir, mode, rules, { session, fork, allow, options, media }),
+    args: argsFor(agent.dir, mode, rules, { session, fork, allow, options, media, look }),
     cwd: agent.root,
     input: inputFor(prompt, media),
     live: agent.live,

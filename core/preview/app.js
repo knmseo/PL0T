@@ -12,6 +12,7 @@ import { SKIP } from '../project/files.js';
 import { find, places } from '../shared/programs.js';
 import { str, whenQuiet } from '../shared/values.js';
 import { endPage } from './command.js';
+import { LookOut } from './look.js';
 import { appOf, problemsIn, programIn, stampOf } from './find-app.js';
 
 const SOURCE =
@@ -56,6 +57,8 @@ export class App {
     this.changed = new Set(); // saved since the last build began
     this.ended = 0; // when the last build did
     this.bumped = new Map();
+    this.lookOut = new LookOut(this);
+    this.waiting = []; // who wants to know what comes of a build
     this.reset();
     this.saved = whenQuiet(WAIT.app, () => this.again());
   }
@@ -120,6 +123,8 @@ export class App {
     else if (what === 'build' && this.on) this.build();
     else if (what === 'start') {
       this.fresh = true; // also when nothing changed
+      this.preview.set.app = { ...this.set, trusted: true }; // from now on an agent may start it too
+      this.preview.keep();
       this.on = true;
       this.build();
     }
@@ -129,6 +134,23 @@ export class App {
     this.log.push(line.slice(0, 500));
     if (this.log.length > MOST.previewLines) this.log.splice(0, MOST.previewLines * 0.2);
     this.preview.tell();
+  }
+
+  /** Builds now, and starts it when it doesn't run. Resolves once it's clear what came of it. */
+  make() {
+    this.saved.stop();
+    clearTimeout(this.later);
+    this.on = true;
+    return new Promise((ok) => {
+      this.waiting.push(ok);
+      this.build();
+    });
+  }
+
+  /* It's clear what came of a build */
+  settle() {
+    this.preview.tell();
+    for (const ok of this.waiting.splice(0)) ok();
   }
 
   touched(name) {
@@ -199,7 +221,7 @@ export class App {
     this.need = tool && !find(tool) ? tool : null;
     if (this.need) {
       this.status = this.child ? 'running' : 'failed';
-      return this.preview.tell();
+      return this.settle();
     }
     const from = Date.now();
     const lines = [];
@@ -243,7 +265,7 @@ export class App {
     this.problems = problemsIn(lines, this.preview.root, [this.dir, path.join(this.dir, named)]);
     if (lines.some((l) => NO_COMPILER.test(l))) this.need = 'compiler';
     this.status = this.child ? 'running' : 'failed';
-    this.preview.tell();
+    this.settle();
   }
 
   /* What to do with what came out */
@@ -256,11 +278,11 @@ export class App {
     if (!this.program && !this.set.run) {
       this.status = this.child ? 'running' : 'failed';
       this.need = 'program';
-      return this.preview.tell();
+      return this.settle();
     }
     const note = (how, why = '') => {
       this.last = { how, why, at: Date.now(), took: Date.now() - from };
-      this.preview.tell();
+      this.settle();
     };
     const fresh = this.fresh;
     this.fresh = false;
@@ -349,5 +371,6 @@ export class App {
     if (b && b.exitCode == null) endPage(b);
     this.end();
     this.reset();
+    this.settle();
   }
 }

@@ -31,6 +31,7 @@ export class Agent {
     this.halted = new Set(); // stopped before there was a program
     this.sent = new Map();
     this.kept = new Map();
+    this.look = null; // how it sees your app, set by the server for code projects
     this.design = null; // set by the server for code projects
     this.dir = dataDir(root);
     this.file = path.join(this.dir, 'talk.json');
@@ -97,7 +98,10 @@ export class Agent {
     if (this.halted.delete(key)) return { ...result(), error: 'stopped' };
     const engine = me === 'codex' ? codex : claude;
     const whole = words ? `${words}\n\n${prompt}` : prompt;
-    return engine.run(this, key, mode, whole, { session, fork, allow, options, media }, on, SYSTEM[mode]);
+    const look = this.look ? await this.look(mode) : null;
+    if (this.halted.delete(key)) return { ...result(), error: 'stopped' };
+    const more = { session, fork, allow, options, media, look };
+    return engine.run(this, key, mode, whole, more, on, SYSTEM[mode]);
   }
 
   /* Stops one answer. Just after you sent something there is no program yet: the project is still being saved for undo. Then it won't start. */

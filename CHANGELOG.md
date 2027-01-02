@@ -2,6 +2,10 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.17.1, 2 January 2027
+- **Claude and Codex can see your app.** They build it with their changes, put the new code into the running app, and look at a picture of its window, instead of asking you for a screenshot. Press Build and run in Preview once first. On a Mac it needs Screen Recording.
+- Building with CMake or Cargo no longer waits for your OK, as with other builds.
+
 ## 1.17.0, 2 January 2027
 - **Preview builds and runs apps with their own window**, such as a game in C++. It finds CMake, Cargo and Make projects, shows whether the app runs and what it prints, and lists the errors of a build. Click one to open that line.
 - **Saving a file builds again.** When the build fails, the running app is left alone. While Claude or Codex writes code it waits.

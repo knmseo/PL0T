@@ -20,6 +20,7 @@ export function openProject(dir, send) {
   agent.keepPlans();
   sweepUploads(agent, agent.data);
   const preview = new Preview(dir, agent.dir, send);
+  agent.look = (mode) => preview.tool(mode);
   preview.coding = () =>
     agent.data.chats.some((c) => c.building || c.turns.some((t) => t.running && t.mode === 'code'));
   const design = (agent.design = new Design(dir, agent.dir, send, () => preview.html().web));

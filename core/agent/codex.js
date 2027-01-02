@@ -47,7 +47,22 @@ function winSandbox() {
   return ['-c', 'windows.sandbox="unelevated"'];
 }
 
-export function argsFor(root, mode, { session, fork, net, model, effort, media = [] }) {
+/* The tool that shows your app. It runs outside the sandbox, and only does what PL0T does with it. */
+function lookIn(look) {
+  if (!look) return [];
+  const q = JSON.stringify;
+  const env = Object.entries(look.env).map(([k, v]) => `${k}=${q(v)}`);
+  const set = {
+    command: q(look.command),
+    args: q(look.args),
+    env: `{${env.join(',')}}`,
+    tool_timeout_sec: 1800, // a first build can take long
+    default_tools_approval_mode: '"approve"',
+  };
+  return Object.entries(set).flatMap(([k, v]) => ['-c', `mcp_servers.pl0t.${k}=${v}`]);
+}
+
+export function argsFor(root, mode, { session, fork, net, model, effort, media = [], look = null }) {
   const code = mode === 'code';
   const a = [
     'exec',
@@ -68,7 +83,7 @@ export function argsFor(root, mode, { session, fork, net, model, effort, media =
   if (mode === 'prep') a.push('-c', 'features.shell_tool=false'); // Prep has no files to look at
   if (/^[\w.:/-]{1,80}$/.test(model || '')) a.push('-m', model);
   if (/^[a-z]{1,20}$/.test(effort || '')) a.push('-c', `model_reasoning_effort="${effort}"`);
-  a.push(...winSandbox());
+  a.push(...winSandbox(), ...lookIn(look));
   if (session) a.push(fork ? 'fork' : 'resume', session);
   for (const { path: file } of media) a.push(`--image=${file}`);
   a.push('-');
@@ -144,7 +159,7 @@ export function run(
   key,
   mode,
   prompt,
-  { session, fork, allow = [], options = {}, media = [] },
+  { session, fork, allow = [], options = {}, media = [], look = null },
   on,
   rules,
 ) {
@@ -199,7 +214,8 @@ export function run(
     else if (item.type === 'file_change' && Array.isArray(item.changes))
       changedFiles(item.changes, completed);
     else if (item.type === 'web_search') on({ k: 'web', t: str(item.query, 160) });
-    else if (/tool_call|todo_list/.test(item.type || '')) on({ k: 'work', t: str(item.tool || '', 160) });
+    else if (/tool_call|todo_list/.test(item.type || ''))
+      on(item.tool === 'see_app' ? { k: 'look', t: '' } : { k: 'work', t: str(item.tool || '', 160) });
   };
 
   return runAgent({
@@ -209,6 +225,7 @@ export function run(
       fork,
       net,
       media,
+      look,
       model: options.cxModel,
       effort: options.cxEffort,
     }),

@@ -23,7 +23,7 @@ Plain JavaScript, no framework, nothing to build. The files you see are the file
 | `prep/` | Prep. `answers.js` is one question, `tell.js` what it is told, `plans.js` whose plan is whose, `regions.js` what lines share, `memos.js` what is only yours, `share.js` a project as one file |
 | `project/` | Reads your code: which files there are (`files.js`), what is in them (`js/`, `other-readers.js`), and what uses what (`links.js`) |
 | `git/` | Git, GitHub through `gh`, downloads, and the snapshots behind Undo |
-| `preview/` | Runs and serves the project's page, and the mockups of Design. `app.js` builds and runs programs with a window of their own, and `hot/pl0t_hot.h` goes into such a project for hot reload |
+| `preview/` | Runs and serves the project's page, and the mockups of Design. `app.js` builds and runs programs with a window of their own, and `hot/pl0t_hot.h` goes into such a project for hot reload. `look.js` and `picture.js` let an agent see that window, through `agent/look-tool.js` |
 | `shared/` | Small helpers: files, ids, texts, starting programs |
 
 **`shared/`** can't use anything outside itself, because the page and the app both load it. `plan/` reads, writes, changes, checks and merges plans. `ideas.js` finds the ideas in an answer.

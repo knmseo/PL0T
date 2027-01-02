@@ -184,6 +184,12 @@ export class Preview {
     return this.state();
   }
 
+  /** The tool an agent sees your app with. null when this project has no app with a window. */
+  async tool(mode) {
+    const has = ['code', 'plan', 'ask'].includes(mode) && this.state().kind === 'app';
+    return has ? this.app.lookOut.tool(mode).catch(() => null) : null;
+  }
+
   /* Whether that is a folder of this project */
   holds(dir) {
     const away = path.relative(this.root, path.resolve(this.root, dir));
@@ -207,6 +213,7 @@ export class Preview {
     clearTimeout(this.t);
     clearTimeout(this.soon);
     this.app.stop();
+    this.app.lookOut.close();
     stopPage(this);
     for (const r of this.pages) r.end();
     this.server?.close();
