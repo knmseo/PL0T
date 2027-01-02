@@ -10,6 +10,7 @@ import { openPage } from '../../shell/start.js';
 import { P, S, bodyOf } from '../../shell/state.js';
 import { Tiles } from '../../shell/tiles.js';
 import { setMode } from '../chat/chat.js';
+import { APP_BUTTONS, appNote, appSetup } from './app.js';
 import { designClick, drawDesign } from './design.js';
 import { FR, fitFrame, frameOf, livePage, pickBtn, pickIn, sayInChat, showIn, sizeSeg } from './frame.js';
 
@@ -30,7 +31,7 @@ async function loadPreview() {
   drawPreview();
 }
 
-async function previewDo(what, more = {}) {
+export async function previewDo(what, more = {}) {
   const r = await api('preview', { do: what, ...more }).catch((e) => ({ why: 'failed', said: e.message }));
   if (r.why) {
     say(r.said || w('pv_' + r.why), 5000);
@@ -61,11 +62,12 @@ function previewSetup(s) {
     `<label class="pvkind${can ? '' : ' dim'}"><input type="radio" name="pvkind" value="${kind}"${now === kind ? ' checked' : ''}${can ? '' : ' disabled'}><span><b>${w(title)}</b><br><span class="dim">${w(why)}</span>${body}</span></label>`;
   return `<form class="pvset" data-pvset><h2>${w('pv_what')}</h2>${line('files', 'pv_files', s.pages.length ? 'pv_filesWhy' : 'pv_noPages', '', s.pages.length > 0)}
     ${line('run', 'pv_run', 'pv_runWhy', `<span class="pvrow"><input type="text" name="cmd" list="pvcmds" value="${esc(s.cmd)}" placeholder="npm run dev" aria-label="${w('pv_run')}" spellcheck="false" autocomplete="off"><datalist id="pvcmds">${s.found.map((f) => `<option value="${esc(f.cmd)}">${esc(f.does)}</option>`).join('')}</datalist><input type="text" name="dir" value="${esc(s.dir)}" placeholder="${w('pv_dir')}" aria-label="${w('pv_dir')}" spellcheck="false" autocomplete="off"></span>`)}
+    ${line('app', 'pa_app', 'pa_appWhy', appSetup(s.app))}
     ${line('address', 'pv_address', 'pv_addressWhy', `<span class="pvrow"><input type="text" name="url" value="${esc(s.url)}" placeholder="http://localhost:3000" aria-label="${w('pv_address')}" spellcheck="false" autocomplete="off"></span>`)}
     <div class="acts"><button class="main">${w('pv_show')}</button>${now !== 'none' ? `<button type="button" data-pv="setup">${w('cancel')}</button>` : ''}</div></form>`;
 }
 
-const logBox = (s) => (s.log ? `<pre class="pvlog">${esc(s.log)}</pre>` : '');
+export const logBox = (s) => (s.log ? `<pre class="pvlog">${esc(s.log)}</pre>` : '');
 
 function previewNote(s) {
   if (PV.setup || s.kind === 'none')
@@ -74,6 +76,7 @@ function previewNote(s) {
         ? `<div class="blank"><p class="hi">${w('pv_none')}</p><p class="dim">${w('pv_noneWhy')}</p></div>`
         : '') + previewSetup(s)
     );
+  if (s.kind === 'app') return appNote(s.app);
   if (s.kind === 'files')
     return `<div class="blank"><p class="hi">${w('pv_noPages')}</p><div class="acts"><button data-pv="setup">${w('pv_else')}</button></div></div>`;
   const cmd = `<pre>${esc(s.cmd)}${s.dir ? `   <span class="dim">${w('pv_in')} ${esc(s.dir)}/</span>` : ''}</pre>`;
@@ -138,7 +141,13 @@ export function drawPreview() {
     PV.errs = [];
   }
   if (live) showPage(f, s);
-  else put(f.note, previewNote(s));
+  else {
+    const was = f.note.querySelector('.pvlog');
+    const up = was && was.scrollHeight - was.scrollTop - was.clientHeight > 30 ? was.scrollTop : null; // you are reading further up
+    put(f.note, previewNote(s));
+    const said = f.note.querySelector('.pvlog');
+    if (said) said.scrollTop = up ?? said.scrollHeight;
+  }
   f.foot.hidden = !live || (!n && PV.open !== 'log');
   if (f.foot.hidden) return;
   put(f.foot, previewFoot(s, n));
@@ -201,6 +210,7 @@ const BUTTONS = {
       ...(s.kind === 'run' ? [null, ['pv_stop', () => previewDo('stop')]] : []),
     ]),
 };
+Object.assign(BUTTONS, APP_BUTTONS);
 BUTTONS.stop = BUTTONS.start;
 BUTTONS.install = BUTTONS.start;
 BUTTONS.log = BUTTONS.errs;
@@ -225,6 +235,9 @@ export function listenToPreview() {
         cmd: v.get('cmd'),
         dir: String(v.get('dir') || '').replace(/^\/+|\/+$/g, ''),
         url: v.get('url'),
+        build: v.get('build'),
+        run: v.get('run'),
+        ...(kind === 'app' ? { dir: String(v.get('appdir') || '').replace(/^\/+|\/+$/g, '') } : {}),
       }).then((ok) => {
         if (ok) {
           PV.setup = false;
@@ -235,6 +248,9 @@ export function listenToPreview() {
         }
       });
     }
+  });
+  $('main').addEventListener('change', (e) => {
+    if (e.target.matches('[data-pvsave]')) previewDo('app', { what: 'save', on: e.target.checked });
   });
   /* Typing a command or an address also chooses that line */
   $('main').addEventListener('input', (e) => {

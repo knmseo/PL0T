@@ -2,6 +2,12 @@
 
 Each version starts with its number and date, then one line for each change. PL0T shows these in the app.
 
+## 1.17.0, 2 January 2027
+- **Preview builds and runs apps with their own window**, such as a game in C++. It finds CMake, Cargo and Make projects, shows whether the app runs and what it prints, and lists the errors of a build. Click one to open that line.
+- **Saving a file builds again.** When the build fails, the running app is left alone. While Claude or Codex writes code it waits.
+- **Hot reload for C++.** New code goes into the running app, without closing it or losing its state. **Set up hot reload** asks Claude to prepare your project for it.
+- It says what is missing when there is no CMake or compiler, and how to get it.
+
 ## 1.16.0, 2 January 2027
 - **In Prep the mouse now picks.** Drag a frame around boxes, or Shift-click them, and move them all together. It works the same when you are zoomed out.
 - **The right button opens a ring** of what you can do at that spot: a new question, memo, file or region right there, and on a box what fits that box. Every action has its own direction and shows its key.

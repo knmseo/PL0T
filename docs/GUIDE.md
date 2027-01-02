@@ -12,7 +12,7 @@ Every part of the app, and every key. To install it, see the [README](../README.
 | Chat, set to Design | Claude draws a screen as a mockup before it is built | Nothing |
 | Chat, set to Code | Claude edits files, ticks off steps and flags files outside the plan | Files. Tests and builds run; any other command waits for you |
 | Inquiries | Questions as posts with branching replies. They run beside the chat | Nothing |
-| Preview | Your page as it runs. Point at a part to ask for a change | |
+| Preview | Your page as it runs. Point at a part to ask for a change. Apps with a window of their own are built and run from here | |
 | Design | The mockups, with every version | |
 | Git, Diff | Commit by plan step, push and pull, branches, history, conflicts, pull requests, issues | Nothing. Only you press these buttons |
 | Details, files, Code | What a file uses, its variables, functions and loops, and the code itself | |
@@ -73,6 +73,10 @@ To point at a file of the project itself, use `@` or its menu on the map. Then n
 ## The parts of Dev
 
 **Preview.** Shows your page inside PL0T and reloads it when a file is saved. For plain HTML files it works at once. When the project has a command that runs it, such as `npm run dev`, PL0T shows the command and waits for you to press Start, because that runs the project's own code. You can also type another command, or the address of something you already run. **Point** lets you click a part of the page; the part goes to the chat, where you say what should change. Errors on the page are listed under it.
+
+**Preview, for an app with its own window.** For a project with a `CMakeLists.txt`, `Cargo.toml` or a `Makefile` with C or C++, Preview offers **Build and run**. The app opens in its own window; the panel shows whether it runs, what it prints, and what went wrong in a build. Click an error to open that line. When you save, PL0T builds again. If that fails, the running app is left alone. While Claude or Codex writes code, PL0T waits until they are done. Your own build and run commands go under **Something else**.
+
+**Hot reload in C++.** Normally a change starts the app again. With hot reload the new code goes into the running app: the window stays open and the game goes on where it was. The project has to be made for it, so **Set up hot reload** writes the request and adds the file `pl0t_hot.h`; Claude plans it and you press Build. After that the app is a small program that owns the window and the state, and a library with the code you work on. Changing the library swaps it. Changing the main program or what the state consists of starts the app again, because the old state no longer fits. Variables inside the library start over with each swap. It works without PL0T too: teammates who build in another editor get the same.
 
 **Design.** Set the chat to Design and describe a screen. Claude reads the project for its colours, fonts and parts, and draws the screen as a real page. Each change is a version (A1, A2). Another version starts a new letter (B1). **Use this** gives the mockup to a step of your plan, and Code builds from it. Mockups are kept in PL0T's folder, so nothing is added to the project. They are shown sealed: they can use the project's styles, pictures and fonts, but not the internet, so fonts from Google Fonts look different in a mockup.
 

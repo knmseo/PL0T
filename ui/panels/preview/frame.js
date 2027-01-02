@@ -12,6 +12,7 @@ import { P, S, bodyOf } from '../../shell/state.js';
 import { elsewhere } from '../../shell/windows.js';
 import { focusPrompt } from '../chat/refs.js';
 import { T } from '../chat/state.js';
+import { appTitle } from './app.js';
 import { drawDesign, screenName, screenNow } from './design.js';
 import { PV, drawPreview } from './preview.js';
 
@@ -117,7 +118,9 @@ export const livePage = (s) =>
 
 export const frameTitle = (id) =>
   id === 'preview'
-    ? PV.title || (PV.s && livePage(PV.s) ? PV.at : '')
+    ? PV.s?.kind === 'app'
+      ? appTitle(PV.s.app)
+      : PV.title || (PV.s && livePage(PV.s) ? PV.at : '')
     : screenNow()
       ? screenName(screenNow())
       : '';

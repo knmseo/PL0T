@@ -66,6 +66,9 @@ export const WAIT = {
   previewTry: 300, // between two looks whether the project's own server answers
   previewReload: { files: 150, server: 700 }, // its own server needs a moment first
   previewKill: 2.5 * SECOND,
+  app: 400, // after a save, before building your app again
+  appAgent: SECOND, // an agent is still writing code: look again
+  appSwap: 4 * SECOND, // for your app to say it took the new code
 };
 
 /* How much of something is kept or sent. Texts are in characters, files in bytes. */
@@ -99,6 +102,7 @@ export const MOST = {
   gitFiles: 3_000,
   previewLines: 500,
   previewPages: 400,
+  appErrors: 50,
 
   conversations: 300, // Codex conversations it remembers the rules and cost of
 };

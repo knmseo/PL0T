@@ -1,7 +1,8 @@
-/* Shows the project's own page. Three ways:
+/* Shows the project's own page. Four ways:
    files    the project's HTML files, served as they are
    run      the project's own command, such as "npm run dev", started only when you press Start
    address  something you already run yourself
+   app      a program with a window of its own, built first (app.js)
    The page gets an address of its own, apart from PL0T, so its code can't reach PL0T. Pages pass through here (serve.js) to add inside.js,
    which is how pointing, errors and reloading work. Nothing is written to the project. */
 import fs from 'fs';
@@ -10,6 +11,7 @@ import path from 'path';
 import { HOST, MOST, WAIT } from '../config.js';
 import { SKIP } from '../project/files.js';
 import { readJson, writeText } from '../shared/disk.js';
+import { App, hotHeader } from './app.js';
 import { commandsOf, startPage, stopPage } from './command.js';
 import { listen } from './files.js';
 import { passSocket, serve } from './serve.js';
@@ -28,6 +30,7 @@ export class Preview {
     this.hot = false;
     this.port = 0;
     this.set = readJson(this.file, {});
+    this.app = new App(this);
     if (this.set.kind === 'address') this.target = this.set.url;
   }
 
@@ -92,7 +95,8 @@ export class Preview {
     const { web, list } = this.html();
     this.web = web;
     const [first] = found;
-    this.kind = this.set.kind || (first ? 'run' : list.length ? 'files' : 'none');
+    const app = this.app.state();
+    this.kind = this.set.kind || (first ? 'run' : app.found ? 'app' : list.length ? 'files' : 'none');
     const running = this.kind === 'run';
     const { cmd = '', dir = '' } = (this.set.cmd ? this.set : first) || {};
     return {
@@ -110,6 +114,7 @@ export class Preview {
       pm: first?.pm || 'npm',
       log: this.log.slice(-200).join('\n'),
       code: this.code ?? null,
+      app,
     };
   }
 
@@ -145,12 +150,7 @@ export class Preview {
           .slice(0, 500);
         const dir = String(b.dir || '');
         if (!cmd) return { why: 'nocmd' };
-        if (
-          dir &&
-          (path.relative(this.root, path.resolve(this.root, dir)).startsWith('..') ||
-            !fs.existsSync(path.join(this.root, dir)))
-        )
-          return { why: 'nofolder' };
+        if (!this.holds(dir)) return { why: 'nofolder' };
         stopPage(this);
         this.set = { ...this.set, kind: 'run', cmd, dir };
         this.target = null;
@@ -158,10 +158,18 @@ export class Preview {
         stopPage(this);
         this.set = { ...this.set, kind: 'files' };
         this.target = null;
+      } else if (b.kind === 'app') {
+        const why = this.app.choose(b);
+        if (why) return { why };
+        stopPage(this);
+        this.target = null;
       }
+      if (this.set.kind !== 'app') this.app.stop();
       this.hot = false;
       this.keep();
-    } else if (b.do === 'start') startPage(this);
+    } else if (b.do === 'app') this.app.act(b);
+    else if (b.do === 'hot') return { code: hotHeader() };
+    else if (b.do === 'start') startPage(this);
     else if (b.do === 'stop') stopPage(this);
     else if (b.do === 'install') startPage(this, true);
     else if (b.do === 'other') {
@@ -174,6 +182,12 @@ export class Preview {
     }
     this.tell();
     return this.state();
+  }
+
+  /* Whether that is a folder of this project */
+  holds(dir) {
+    const away = path.relative(this.root, path.resolve(this.root, dir));
+    return !dir || (!/^\.\.|^[A-Za-z]:|^\//.test(away) && fs.existsSync(path.join(this.root, dir)));
   }
 
   /* Only addresses on this computer: PL0T never becomes a way to reach other machines */
@@ -192,6 +206,7 @@ export class Preview {
   close() {
     clearTimeout(this.t);
     clearTimeout(this.soon);
+    this.app.stop();
     stopPage(this);
     for (const r of this.pages) r.end();
     this.server?.close();
@@ -201,6 +216,7 @@ export class Preview {
 
   // ---------- a file was saved ----------
   touched(name) {
+    this.app.touched(name);
     if (/\.html?$|(^|[\\/])package\.json$/i.test(name)) this.tell(); // the list of pages or commands may have changed
     if (
       !this.pages.size ||

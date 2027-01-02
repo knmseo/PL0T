@@ -9,12 +9,18 @@ import { MAC, MOST, WAIT, WINDOWS } from '../config.js';
 export function places() {
   const h = os.homedir();
   const list = (process.env.PATH || '').split(path.delimiter);
-  list.push(path.join(h, '.local', 'bin'), path.join(h, '.claude', 'local'), path.dirname(process.execPath)); // the last one is where npm puts programs when Node came from a version manager
+  list.push(
+    path.join(h, '.local', 'bin'),
+    path.join(h, '.claude', 'local'),
+    path.join(h, '.cargo', 'bin'),
+    path.dirname(process.execPath),
+  ); // the last one is where npm puts programs when Node came from a version manager
   if (WINDOWS)
     list.push(
       path.join(process.env.APPDATA || '', 'npm'),
       'C:\\Program Files\\Git\\cmd',
       'C:\\Program Files\\GitHub CLI',
+      'C:\\Program Files\\CMake\\bin',
       path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Git', 'cmd'),
       path.join(process.env.LOCALAPPDATA || '', 'Programs', 'OpenAI', 'Codex', 'bin'),
     );

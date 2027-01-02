@@ -145,3 +145,23 @@
 #prep.nospace {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
+
+/* ---------- an app with its own window ---------- */
+.pvapp {
+  max-width: 760px;
+}
+.pvapp > * {
+  margin: 0 0 10px;
+}
+.pvapp pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pvapp .pverrs {
+  padding: 0;
+  list-style: none;
+}
+.pvapp .pverrs li {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}

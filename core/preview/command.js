@@ -160,7 +160,8 @@ export function stopPage(preview) {
   if (c && c.exitCode == null) endPage(c);
 }
 
-function endPage(c) {
+/** Ends a program and everything it started */
+export function endPage(c) {
   if (WINDOWS)
     spawn('taskkill', ['/pid', String(c.pid), '/T', '/F'], { windowsHide: true }).on('error', () => {});
   else {
